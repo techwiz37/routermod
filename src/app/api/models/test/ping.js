@@ -6,8 +6,6 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 
 const CLI_TOKEN_SALT = "9r-cli-auth";
 
-// A model test must fail fast so users can try another model without waiting.
-// Require an actual response within one minute, including reading its body.
 const PROBE_TIMEOUT_MS = 60000;
 
 function createSilentWavFile() {
@@ -63,8 +61,6 @@ async function getInternalHeaders(options = {}) {
 
 export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:${process.env.PORT || UPDATER_CONFIG.appPort}`, requestedModel = model, signal, options = {}) {
   const headers = { ...await getInternalHeaders(options), ...(options?.headers || {}) };
-  // Send the public ID in the probe body so the normal request logger records
-  // the same custom ID shown in the model-test dialog.
   const probeModel = requestedModel || model;
   const benchmark = options?.benchmark === true;
   const start = Date.now();
@@ -178,12 +174,6 @@ export async function pingModelByKind(model, kind, baseUrl = `http://127.0.0.1:$
     return { ok: true, latencyMs, error: null, status: res.status };
   }
 
-  // When withTools is set, mirror a real coding-agent request: some models
-  // answer fine to a plain chat but fail as soon as a tool schema is present.
-  // Realistic by default: every model-test surface in RouterMod (UI buttons,
-  // bulk test, provider health check, WhatsApp .models) must verify the model
-  // answers when a tool schema is present, like a real coding agent does.
-  // Pass { withTools: false } explicitly only for a plain-chat-only probe.
   const withTools = options.withTools !== false;
   const probeBody = {
     model: probeModel,

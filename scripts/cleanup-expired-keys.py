@@ -8,7 +8,6 @@ def cleanup_expired_keys():
         conn = sqlite3.connect('/root/.routermod/db/routermod.sqlite')
         cursor = conn.cursor()
         
-        # Get expired keys
         now = datetime.now(timezone.utc).isoformat()
         cursor.execute("""
             SELECT id, name, key FROM apiKeys 
@@ -22,7 +21,6 @@ def cleanup_expired_keys():
             print(f"[{datetime.now().isoformat()}] No expired keys found")
             return 0
         
-        # Delete expired keys
         deleted_count = 0
         for key_id, name, key_prefix in expired_keys:
             cursor.execute("DELETE FROM apiKeys WHERE id = ?", (key_id,))

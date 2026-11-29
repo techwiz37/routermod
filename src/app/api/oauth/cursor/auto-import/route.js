@@ -7,8 +7,6 @@ import { createRequire } from "module";
 import { promisify } from "util";
 
 const execFileAsync = promisify(execFile);
-// better-sqlite3 is a native CommonJS addon: it must be loaded through
-// createRequire, a bare require() would throw in an ES module.
 const requireCjs = createRequire(import.meta.url);
 
 const ACCESS_TOKEN_KEYS = ["cursorAuth/accessToken", "cursorAuth/token"];
@@ -192,7 +190,7 @@ export async function GET() {
           const desktopFile = join(homedir(), ".local/share/applications/cursor.desktop");
           await access(desktopFile, constants.R_OK);
           cursorInstalled = true;
-        } catch { /* not found */ }
+        } catch {  }
       }
       if (!cursorInstalled) {
         return NextResponse.json({

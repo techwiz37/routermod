@@ -9,7 +9,6 @@ app.use(express.json());
 
 let waClient = null;
 
-// Health check
 app.get('/health', (req, res) => {
   res.json({ 
     status: waClient ? 'connected' : 'disconnected',
@@ -17,7 +16,6 @@ app.get('/health', (req, res) => {
   });
 });
 
-// Send message endpoint
 app.post('/api/send-message', async (req, res) => {
   try {
     if (!waClient) {
@@ -39,7 +37,6 @@ app.post('/api/send-message', async (req, res) => {
   }
 });
 
-// Initialize WhatsApp client
 export function initWaService(client) {
   waClient = client;
   

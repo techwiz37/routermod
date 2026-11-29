@@ -1,19 +1,11 @@
-// Public "Buy Key" invoices and automatic key delivery.
-//
-// Buying a key has no existing API key to attach to, so an invoice is scoped
-// to an anonymous browser session cookie. The same matching rules as token
-// topup apply: a GoBiz mutation can settle at most one invoice, and it may
-// only settle an invoice that already existed when the payment happened. When
-// a payment matches, the API key is created inside the same transaction that
-// claims the invoice, so a crash can never leave a paid invoice without a key.
 import { randomUUID } from "node:crypto";
 import { getAdapter } from "../driver.js";
-import { INVOICE_TTL_MS, TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
+import { INVOICE_TTL_MS } from "@/shared/constants/tokenPackages.js";
 import { generateApiKeyWithMachine } from "@/shared/utils/apiKey";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { claimSettlement, matchMutations } from "./topupRepo.js";
 
-const KEY_VALIDITY_MS = TOPUP_VALIDITY_DAYS * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const NAME_MAX_LENGTH = 60;
 
 function iso(ms) {
@@ -41,6 +33,7 @@ export function rowToKeyPurchaseInvoice(row, { includeKey = false } = {}) {
     code: `KEY-${String(row.id).replace(/-/g, "").slice(0, 8).toUpperCase()}`,
     amount: Number(row.amount) || 0,
     tokens: Number(row.packageTokens) || 0,
+    validityDays: Math.max(1, Number(row.validityDays) || 30),
     packageId: row.packageId || "",
     name: row.name || "",
     status: row.status || "pending",
@@ -49,8 +42,6 @@ export function rowToKeyPurchaseInvoice(row, { includeKey = false } = {}) {
     expiresAt: row.expiresAt || null,
     paidAt: row.paidAt || null,
     deliveredAt: row.deliveredAt || null,
-    // The raw key only ever leaves the server to the session that bought it,
-    // and only after the payment has been settled.
     apiKey: includeKey && paid && row.apiKey ? row.apiKey : null,
   };
 }
@@ -67,8 +58,6 @@ export async function createKeyPurchaseInvoice({ sessionId, pkg, name }) {
   await expireStaleInvoices(db);
   const now = Date.now();
 
-  // Double-submitting the same package must not create two indistinguishable
-  // pending invoices for the same amount in one browser session.
   const existing = db.get(
     `SELECT * FROM keyPurchaseInvoices
       WHERE sessionId = ? AND amount = ? AND status = 'pending' AND expiresAt > ?
@@ -83,6 +72,7 @@ export async function createKeyPurchaseInvoice({ sessionId, pkg, name }) {
     sessionId,
     packageId: pkg.id,
     packageTokens: pkg.tokens,
+    validityDays: Math.max(1, Number(pkg.validityDays) || 30),
     amount: pkg.price,
     name: displayName,
     status: "pending",
@@ -90,9 +80,9 @@ export async function createKeyPurchaseInvoice({ sessionId, pkg, name }) {
     expiresAt: iso(now + INVOICE_TTL_MS),
   };
   db.run(
-    `INSERT INTO keyPurchaseInvoices(id, sessionId, packageId, packageTokens, amount, name, status, createdAt, expiresAt)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [row.id, row.sessionId, row.packageId, row.packageTokens, row.amount, row.name, row.status, row.createdAt, row.expiresAt]
+    `INSERT INTO keyPurchaseInvoices(id, sessionId, packageId, packageTokens, validityDays, amount, name, status, createdAt, expiresAt)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.sessionId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.name, row.status, row.createdAt, row.expiresAt]
   );
   return { invoice: rowToKeyPurchaseInvoice(row), reused: false };
 }
@@ -106,6 +96,29 @@ export async function listKeyPurchaseInvoices(sessionId, { includeKeys = true, l
     [sessionId, Math.max(1, Math.min(50, Number(limit) || 12))]
   );
   return rows.map((row) => rowToKeyPurchaseInvoice(row, { includeKey: includeKeys }));
+}
+
+export async function getPendingKeyPurchaseInvoice(sessionId) {
+  if (!sessionId) return null;
+  const db = await getAdapter();
+  await expireStaleInvoices(db);
+  return rowToKeyPurchaseInvoice(db.get(
+    `SELECT * FROM keyPurchaseInvoices
+      WHERE sessionId = ? AND status = 'pending' AND expiresAt > ?
+      ORDER BY createdAt DESC LIMIT 1`,
+    [sessionId, iso(Date.now())]
+  ));
+}
+
+export async function cancelKeyPurchaseInvoice(id, sessionId) {
+  if (!id || !sessionId) return false;
+  const db = await getAdapter();
+  const result = db.run(
+    `UPDATE keyPurchaseInvoices SET status = 'cancelled'
+      WHERE id = ? AND sessionId = ? AND status = 'pending'`,
+    [id, sessionId]
+  );
+  return (result?.changes ?? 0) > 0;
 }
 
 export async function getKeyPurchaseInvoiceById(id, sessionId) {
@@ -122,11 +135,10 @@ function createPurchasedKey(db, invoice, machineId, nowMs) {
   const keyId = randomUUID();
   const { key } = generateApiKeyWithMachine(machineId);
   const createdAt = iso(nowMs);
-  const expiresAt = iso(nowMs + KEY_VALIDITY_MS);
+  const validityMs = Math.max(1, Number(invoice.validityDays) || 30) * DAY_MS;
+  const expiresAt = iso(nowMs + validityMs);
   const name = sanitizeKeyName(invoice.name) || "Purchased Key";
 
-  // A purchase is a fixed, non-resetting quota: tokens never reset, and the
-  // key itself is valid for the same 30 days as a token topup.
   db.run(
     `INSERT INTO apiKeys(
        id, key, name, machineId, isActive, createdAt,
@@ -138,11 +150,6 @@ function createPurchasedKey(db, invoice, machineId, nowMs) {
   return { keyId, key, name, expiresAt };
 }
 
-/**
- * Atomically settle matching Buy Key invoices and deliver exactly one API key
- * per invoice. Safe to call concurrently and repeatedly with overlapping
- * mutation lists.
- */
 export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() } = {}) {
   const db = await getAdapter();
   await expireStaleInvoices(db);
@@ -172,7 +179,6 @@ export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() 
           [String(match.mutation.id_trx), iso(nowMs), iso(nowMs), current.id]
         );
         if (!claim.changes) return null;
-        // One mutation pays one invoice across every invoice type.
         claimSettlement(db, {
           mutationId: match.mutation.id_trx,
           kind: "key",
@@ -185,6 +191,39 @@ export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() 
           `UPDATE keyPurchaseInvoices SET keyId = ?, apiKey = ?, name = ? WHERE id = ?`,
           [created.keyId, created.key, created.name, current.id]
         );
+        const claimRow = db.get(
+          `SELECT * FROM referralClaims WHERE invoiceId = ? AND status = 'pending'`,
+          [current.id],
+        );
+        if (claimRow) {
+          const buyerTokens = Number(current.packageTokens) || 0;
+          const ownerTokens = Math.floor((buyerTokens * (Number(claimRow.rewardPercent) || 0)) / 100);
+          db.run(
+            `UPDATE referralClaims
+                SET status = 'completed', buyerKeyId = ?, buyerKey = ?,
+                    buyerTokens = ?, ownerTokens = ?, completedAt = ?
+              WHERE id = ? AND status = 'pending'`,
+            [created.keyId, created.key, buyerTokens, ownerTokens, iso(nowMs), claimRow.id],
+          );
+          if (ownerTokens > 0 && claimRow.ownerKeyId) {
+            const ownerRow = db.get(`SELECT key FROM apiKeys WHERE id = ?`, [claimRow.ownerKeyId]);
+            if (ownerRow?.key) {
+              const ownerKeyRow = db.get(
+                `SELECT topupTokens, topupExpiresAt FROM apiKeys WHERE key = ?`,
+                [ownerRow.key],
+              );
+              const currentExpiry = parseMs(ownerKeyRow?.topupExpiresAt) ?? 0;
+              const stillActive = currentExpiry > nowMs;
+              const baseTokens = stillActive ? Math.max(0, Number(ownerKeyRow?.topupTokens) || 0) : 0;
+              const nextExpiry = iso(Math.max(currentExpiry, nowMs) + 30 * DAY_MS);
+              db.run(
+                `UPDATE apiKeys SET topupTokens = ?, topupExpiresAt = ? WHERE key = ?`,
+                [baseTokens + ownerTokens, nextExpiry, ownerRow.key],
+              );
+            }
+          }
+        }
+
         return {
           invoiceId: current.id,
           mutationId: String(match.mutation.id_trx),
@@ -197,8 +236,6 @@ export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() 
         };
       });
     } catch {
-      // The mutation was already claimed (or the generated key collided); the
-      // transaction rolled back and the invoice stays pending for a retry.
       outcome = null;
     }
     if (outcome) settled.push(outcome);

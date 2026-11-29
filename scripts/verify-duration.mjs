@@ -1,12 +1,3 @@
-/**
- * Standalone verification for the duration feature.
- * Run: node scripts/verify-duration.mjs
- *
- * 1. Applies the real migration 002 to a temp DB.
- * 2. Inserts usage rows through the same INSERT shape usageRepo uses.
- * 3. Reads them back with the exact query used by /api/dashboard/recent-requests.
- * 4. Verifies the relative-time + duration formatting the monitor relies on.
- */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,7 +22,6 @@ const adapter = {
   all: (sql) => db.prepare(sql).all(),
 };
 
-// ---- 1. Replicate migration 001 (initial tables, no duration column) ----
 console.log("\n[1] migration 001 — create tables");
 db.exec(`CREATE TABLE IF NOT EXISTS usageHistory (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,14 +40,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS usageHistory (
 )`);
 db.exec(`CREATE TABLE IF NOT EXISTS _meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 
-// ---- 2. Replicate migration 002 semantics (PRAGMA-guarded ALTER) ----
 console.log("\n[2] migration 002 — add duration column");
 const { default: m002 } = await import("../src/lib/db/migrations/002-add-duration.js");
 m002.up(adapter);
 
 let cols = db.prepare(`PRAGMA table_info(usageHistory)`).all().map((c) => c.name);
 check("duration column exists after migration 002", cols.includes("duration"), `got: ${cols.join(",")}`);
-// ---- 3. Insert usage rows using usageRepo's INSERT shape ----
 console.log("\n[3] persist usage rows with duration");
 const INSERT = `INSERT INTO usageHistory(timestamp, provider, model, connectionId, apiKey, endpoint, promptTokens, completionTokens, cost, status, tokens, meta, duration) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 db.prepare(INSERT).run(
@@ -73,7 +61,6 @@ db.prepare(INSERT).run(
   120, 45, 0.001, "success", JSON.stringify({ prompt_tokens: 120, completion_tokens: 45 }), JSON.stringify({}), 1500
 );
 
-// ---- 4. Read back with the API's exact query ----
 console.log("\n[4] /api/dashboard/recent-requests query");
 const rows = db.prepare(`
   SELECT timestamp, provider, model, connectionId, endpoint, cost, status, tokens, duration
@@ -104,10 +91,8 @@ check("prompt_tokens normalized", mapped[0].promptTokens === 120, `got ${mapped[
 check("input_tokens normalized (legacy naming)", mapped[2].promptTokens === 10, `got ${mapped[2].promptTokens}`);
 check("output_tokens normalized (legacy naming)", mapped[2].completionTokens === 5, `got ${mapped[2].completionTokens}`);
 
-// __APPEND_MORE__
 
 
-// ---- 5. Monitor display semantics ----
 console.log("\n[5] monitor formatting semantics");
 const formatDuration = (ms) => (!ms || ms <= 0 ? "—" : ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(2)}s`);
 check("duration 1500 -> '1.50s'", formatDuration(1500) === "1.50s", `got ${formatDuration(1500)}`);
@@ -140,4 +125,3 @@ try {
 }
 check("migration 002 is idempotent (re-run does not throw)", !reThrew);
 
-// __APPEND_MORE__

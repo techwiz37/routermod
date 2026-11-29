@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { ALIAS_TO_ID } from "@/shared/constants/providers";
 
-let cache = null; // { byFull, byId } | null
+let cache = null;
 let inflight = null;
 
 function buildMaps(models) {
@@ -37,16 +37,10 @@ function loadModelCaps() {
   return inflight;
 }
 
-// Resolve caps from a "provider/model" string or a bare model id.
-// The seat prefix is a UI alias (ocg, cmc, …); the capability tables are keyed
-// by provider id (opencode-go, commandcode, …), so map it before the lookup —
-// an unmapped alias falls through to the generic patterns and under-reports
-// (e.g. any *claude*haiku* id reads as 200k regardless of the provider entry).
 export function resolveCaps(byFull, byId, key) {
   if (!key) return null;
   if (byFull[key]) return byFull[key];
   const bare = key.includes("/") ? key.slice(key.indexOf("/") + 1) : key;
-  // A model name can exist on several providers with different capabilities.
   if (!key.includes("/") && byId[bare]) return byId[bare];
   const alias = key.includes("/") ? key.slice(0, key.indexOf("/")) : null;
   const provider = alias ? (ALIAS_TO_ID[alias] || alias) : null;

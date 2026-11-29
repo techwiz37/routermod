@@ -4,8 +4,6 @@ import { useState } from "react";
 import PropTypes from "prop-types";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 
-// Shown whenever a provider has no recognizable icon of its own. Using the
-// RouterMod mark avoids the old text initials / generic upstream icon flash.
 const ROUTERMOD_ICON = "/favicon.svg";
 
 function resolveSrc(src, providerId) {

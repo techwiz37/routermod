@@ -5,14 +5,11 @@ import { formatNotificationTime } from "./notificationFormat.js";
 import { resolveProviderId } from "@/shared/constants/providers.js";
 import { KIRO_LIMIT_REACTIVATION_MS, KIRO_LIMIT_REACTIVATION_FIELD } from "open-sse/config/errorConfig.js";
 
-// One alert per model/connection when it crosses the threshold. Without this
-// cooldown every additional failure re-sends the same "auto-disabled" alert.
 const NOTIFY_COOLDOWN_MS = 10 * 60 * 1000;
 const lastNotified = new Map();
 
 const WINDOW_UNIT_LABELS = { minutes: "menit", hours: "jam", days: "hari" };
 
-/** Human-readable time window, e.g. "45 menit", "2 jam", "3 hari". */
 function formatWindow(config) {
   const unit = WINDOW_UNIT_LABELS[config.timeWindowUnit] || "jam";
   const value = Number(config.timeWindowValue) || Math.round(Number(config.timeWindowHours) || 1);
@@ -58,8 +55,6 @@ export async function trackModelFailure(provider, model, connectionId, error) {
 
     const recentFailures = await getRecentFailures(provider, model, config.timeWindowHours);
 
-    // Notify only on the failure that actually crosses the threshold, and
-    // never twice for the same model within the cooldown window.
     if (recentFailures.length === config.failureThreshold) {
       const notifyKey = `${provider}|${model}|${connectionId}`;
       const now = Date.now();
@@ -70,8 +65,6 @@ export async function trackModelFailure(provider, model, connectionId, error) {
       if (connectionId) {
         try {
           const patch = { isActive: false };
-          // Kiro accounts disabled by repeated limit failures rejoin rotation
-          // after 24h; the background health tick reads this stamp.
           if (resolveProviderId(provider) === "kiro") {
             patch[KIRO_LIMIT_REACTIVATION_FIELD] = new Date(Date.now() + KIRO_LIMIT_REACTIVATION_MS).toISOString();
           }

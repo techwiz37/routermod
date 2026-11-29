@@ -56,7 +56,7 @@ function UsageContent() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">02</span>
@@ -71,7 +71,7 @@ function UsageContent() {
         </p>
       </header>
 
-      {/* Navigation toolbar */}
+      {}
       <div className="us-toolbar">
         <AntaresSegmented
           options={TABS}
@@ -97,10 +97,10 @@ function UsageContent() {
         )}
       </div>
 
-      {/* Content - Lazy loaded per tab */}
+      {}
       {activeTab === "overview" && (
         <Suspense fallback={<CardSkeleton />}>
-          <UsageStats period={period} setPeriod={setPeriod} hidePeriodSelector />
+          <UsageStats period={period} setPeriod={setPeriod} hidePeriodSelector admin />
         </Suspense>
       )}
       {activeTab === "details" && (

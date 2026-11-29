@@ -31,7 +31,7 @@ export function writeAliasForTool(tool, mappings) {
   try {
     let current = {};
     if (fs.existsSync(CACHE_FILE)) {
-      try { current = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8")); } catch { /* corrupted → reset */ }
+      try { current = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8")); } catch {  }
     }
     current[tool] = mappings || {};
     writeAtomic(current);

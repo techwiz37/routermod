@@ -1,12 +1,5 @@
 import { CLIENT_PING_TIMEOUT_MS } from "./endpointConstants";
 
-// A public endpoint is considered reachable when *either* answer succeeds:
-//   1. a JSON ping with CORS (new builds expose /api/tunnel/ping), or
-//   2. an opaque response from /api/health (older builds / dashboard-blocked
-//      tunnel hosts still answer, they just don't expose CORS headers).
-// A 403/404/5xx means "the domain answered but this app is not behind it",
-// which must be reported as NOT reachable — that is the "Domain not
-// reachable" case users hit when the tunnel mapping is stale.
 
 async function probe(url, path, mode) {
   try {
@@ -29,8 +22,6 @@ export async function clientPingUrl(url) {
 }
 
 export async function clientPing(url) {
-  // JSON ping when available: proves the request reached this RouterMod
-  // instance and not some unrelated site behind the same domain.
   if (!url) return false;
   try {
     const res = await fetch(`${url}/api/tunnel/ping`, {

@@ -1,16 +1,8 @@
-// DOM selectors and in-page scripts for the muse.ai web client.
-//
-// All knowledge about the page structure lives here. When muse.ai ships a UI
-// change, this is normally the only file that needs updating. Scripts return
-// JSON-serialisable values and never throw (errors are reported in the payload).
 
 const INPUT = "textarea";
 const AGENT_BUBBLE = 'div[class*="hatch-agent-bubble-bg"]';
 const ATTACHMENT = '[data-testid^="hatch-chat-attachment-presentation-"]';
 const STOP_BUTTON = 'button[aria-label*="Stop" i]';
-// The agent asks before acting on the user's behalf (e.g. uploading the result
-// to muse.ai/files as a public link). Nobody answers it here, so it would block
-// for minutes.
 const APPROVAL_CARD = '[data-testid="hatch-inline-approval-card"]';
 const FILE_INPUT = 'input[type="file"]';
 
@@ -18,7 +10,6 @@ const LOGIN_HINTS = ["log in", "sign in", "create an account", "use another acco
 const QUOTA_HINTS = ["out of credits", "usage limit", "limit reached", "token limit"];
 const STALL_HINTS = ["Still sending", "Connecting..."];
 
-/** JSON-quote a JS string for safe interpolation into an in-page script. */
 function q(value) {
   return JSON.stringify(value);
 }
@@ -48,7 +39,6 @@ export const PAGE_STATE = `(() => {
   };
 })()`;
 
-// Snapshot of the conversation used to detect new output after sending.
 export const CHAT_STATE = `(() => {
   const scrollers = [...document.querySelectorAll('*')].filter(e => {
     const s = getComputedStyle(e);
@@ -75,8 +65,6 @@ export const CHAT_STATE = `(() => {
             attachments: atts, tail };
 })()`;
 
-// Click "Deny" on every pending approval card; the agent then carries on without
-// the action (and the result stays private instead of becoming a public link).
 export const DENY_APPROVALS = `(() => {
   const denied = [];
   for (const card of document.querySelectorAll(${q(APPROVAL_CARD)})) {
@@ -90,10 +78,6 @@ export const DENY_APPROVALS = `(() => {
   return denied;
 })()`;
 
-// Media links that the assistant delivered as a text bubble / anchor / <video>
-// element rather than as an inline attachment presentation. Scans the last agent
-// bubble for every candidate URL (anchor hrefs, media element srcs incl. blob:,
-// and bare URLs in the text) and returns the bubble HTML for diagnostics.
 export const LAST_BUBBLE_MEDIA = `(() => {
   const bubbles = [...document.querySelectorAll(${q(AGENT_BUBBLE)})];
   const b = bubbles.length ? bubbles[bubbles.length - 1] : null;
@@ -110,7 +94,6 @@ export const LAST_BUBBLE_MEDIA = `(() => {
 })()`;
 
 export function fillInputScript(text) {
-  // Set the textarea value through the native setter so React picks it up.
   return `(() => {
   const ta = document.querySelector(${q(INPUT)});
   if (!ta) return { ok: false, err: 'no-input' };
@@ -152,7 +135,6 @@ export function attachFileScript(b64, mime, filename) {
 }
 
 export function fetchAsBase64Script(url) {
-  // Fetch a (possibly blob:) URL inside the page context and return base64 bytes.
   return `(async () => {
   try {
     const r = await fetch(${q(url)});

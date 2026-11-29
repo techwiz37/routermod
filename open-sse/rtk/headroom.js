@@ -104,8 +104,6 @@ function hasUnsafeResponsesInputForCompression(body) {
   });
 }
 
-// Project only plain tool-output leaves. Keep protocol items and structured
-// payloads in their native format instead of round-tripping the conversation.
 function collectToolOutputText(body, format) {
   const messages = [];
   const targets = [];
@@ -114,7 +112,7 @@ function collectToolOutputText(body, format) {
     const value = object?.[key];
     if (typeof value === "string") {
       if (!value.trim()) return;
-      try { JSON.parse(value); return; } catch { /* plain text */ }
+      try { JSON.parse(value); return; } catch {  }
       messages.push({ role: ROLE.TOOL, tool_call_id: `headroom-tool-${messages.length}`, content: value });
       targets.push({ object, key, text: value });
     } else if (Array.isArray(value)) {
@@ -167,8 +165,6 @@ function applyToolOutputText(projection, messages, diagnostics) {
   return true;
 }
 
-// Project text leaves, never the native blocks themselves. A Claude/OpenAI
-// round-trip drops documents, signed thinking and tool-result metadata.
 function collectClaudeHeadroomMessages(body) {
   if (!Array.isArray(body?.messages)) return null;
   const messages = [];
@@ -309,7 +305,6 @@ function collectCommandCodeHeadroomMessages(body) {
           function: { name: part.toolName, arguments: JSON.stringify(part.input ?? {}) },
         })),
       });
-      // Tool metadata is context for the proxy; only native text fields are updated.
       targets.push(null);
     }
     for (const part of message.content) {
@@ -368,7 +363,6 @@ function applyProjectedHeadroomMessages(projection, compressedMessages, diagnost
   return true;
 }
 
-// POST messages to Headroom /v1/compress; returns compressed messages + stats or null.
 async function callCompress(url, messages, model, timeoutMs, compressUserMessages, diagnostics) {
   const endpoint = buildCompressEndpoint(url);
   diagnostics.endpoint = maskEndpoint(endpoint);
@@ -398,9 +392,6 @@ async function callCompress(url, messages, model, timeoutMs, compressUserMessage
   return data;
 }
 
-// Compress request body via Headroom proxy. Fail-open: returns null on any error.
-// /v1/compress only understands OpenAI shape, so Claude bodies are translated
-// to OpenAI, compressed, then translated back using 9Router's own translators.
 export async function compressWithHeadroom(body, { enabled, url, model, format, compressUserMessages, timeoutMs = DEFAULT_TIMEOUT_MS, diagnostics = null } = {}) {
   timeoutMs = normalizeTimeout(timeoutMs);
   if (!enabled) {
@@ -431,8 +422,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       return data;
     }
 
-    // Keep Claude's documents, tool blocks and signatures in their native form.
-    // Only validated text leaves are copied back after compression.
     if (format === FORMATS.CLAUDE) {
       const projection = collectClaudeHeadroomMessages(body);
       if (!projection) {
@@ -446,9 +435,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       return data;
     }
 
-    // OpenAI Responses shape (Codex): body.input holds Responses items, NOT OpenAI
-    // messages. Translate input -> OpenAI -> compress -> translate back to input so
-    // body.input keeps the Responses contract (the proxy only understands OpenAI). (#1998)
     if (format === "openai-responses") {
       if (hasUnsafeResponsesInputForCompression(body)) {
         setDiagnostic(diagnostics, "skipped: openai-responses tool/reasoning input is not safe to compress");
@@ -461,8 +447,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       }
       const data = await callCompress(url, oai.messages, model, timeoutMs, compressUserMessages, diagnostics || {});
       if (!data) return null;
-      // input: undefined so the translator rebuilds input from the compressed
-      // messages instead of returning the original input unchanged.
       const responsesBody = openaiToOpenAIResponsesRequest(
         model,
         { ...oai, input: undefined, messages: data.messages },
@@ -473,9 +457,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       return data;
     }
 
-    // Kiro shape: conversationState.history/currentMessage are projected to
-    // OpenAI messages for the proxy, then copied back into the original Kiro
-    // fields. Keep the provider payload shape intact for Kiro's executor.
     if (format === "kiro") {
       const projection = collectKiroHeadroomMessages(body);
       if (!projection) {
@@ -489,8 +470,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       return data;
     }
 
-    // CommandCode keeps native blocks under params. Project text for Headroom,
-    // then update only those fields so tool calls, reasoning and images survive.
     if (format === FORMATS.COMMANDCODE) {
       const projection = collectCommandCodeHeadroomMessages(body);
       if (!projection) {
@@ -504,7 +483,6 @@ export async function compressWithHeadroom(body, { enabled, url, model, format, 
       return data;
     }
 
-    // OpenAI shape: messages/input go straight to the proxy.
     const key = Array.isArray(body.messages) ? "messages"
       : Array.isArray(body.input) ? "input"
       : null;
@@ -544,7 +522,6 @@ export function formatHeadroomSizeLog(diagnostics) {
 
 export function isHeadroomPhantomSavings(stats, diagnostics, minShrinkRatio = 0.05) {
   if (!stats?.tokens_saved || stats.tokens_saved <= 0) return false;
-  // Keep the body check for savings in Claude's top-level system prompt.
   return ["bodyBytes", "messageBytes"].every((key) => {
     const before = diagnostics?.before?.[key] || 0;
     const after = diagnostics?.after?.[key] || 0;

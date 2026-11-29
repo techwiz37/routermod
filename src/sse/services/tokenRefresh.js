@@ -33,15 +33,8 @@ import {
 
 export const TOKEN_EXPIRY_BUFFER_MS = BUFFER_MS;
 
-// Marker prefix written to connections whose refresh token was permanently
-// rejected upstream (invalid_grant, account deleted, ...). auth.js preserves
-// this lastError so a later generic "[401]: HTTP 401" doesn't overwrite it.
 export const REFRESH_REJECTED_PREFIX = "Refresh token ditolak";
 
-// Called after a successful upstream request. A working account must not keep
-// a hidden "refresh rejected" marker: it would be picked last forever, shown
-// as healthy in the dashboard, and surface a stale 401 the moment any later
-// account fails for an unrelated reason.
 export async function clearKiroRefreshRejection(connectionId) {
   if (!connectionId) return;
   const latest = await getProviderConnectionById(connectionId);
@@ -54,7 +47,6 @@ export async function recordKiroRefreshRejection(connectionId, credentials, resu
   if (!connectionId || !isUnrecoverableRefreshError(result)) return;
   const latest = await getProviderConnectionById(connectionId);
   if (!latest || latest.refreshToken !== credentials.refreshToken) return;
-  // A concurrent reauthorization must not be overwritten by an old failure.
   const next = { ...latest.providerSpecificData, kiroRefreshError: result };
   if (!getKiroRefreshRejection({ ...latest, providerSpecificData: next })) return;
   if (getKiroRefreshRejection(latest)) return;
@@ -224,10 +216,6 @@ export async function updateProviderCredentials(connectionId, newCredentials) {
 }
 
 
-// Antigravity cookie-session fallback: when the OAuth refresh token is dead
-// (invalid_grant) but a persisted browser cookie jar is still alive, mint a
-// fresh access token from the session and persist it so the account keeps
-// working even though the OAuth grant was deleted upstream.
 async function tryAntigravitySessionRecovery(provider, creds) {
   const pid = String(provider || "").toLowerCase();
   if (pid !== "antigravity" && pid !== "ag") return null;
@@ -324,9 +312,6 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
         if (Date.parse(creds.expiresAt || "") > Date.now()) return creds;
         throw kiroRefreshRejectedError(newCreds);
       }
-      // Permanent rejection (invalid_grant / account deleted): persist a clear,
-      // human-readable reason on the connection instead of failing silently,
-      // so the dashboard doesn't just show a cryptic "HTTP 401".
       const reason = [newCreds.code, newCreds.description].filter(Boolean).join(": ") || newCreds.error;
       log.warn("TOKEN_REFRESH", "Refresh token permanently rejected", {
         connectionId: creds.connectionId,
@@ -348,9 +333,6 @@ export async function checkAndRefreshToken(provider, credentials, options = {}) 
         }
       }
 
-      // Before giving up, try to recover a fresh access token from the
-      // persisted browser cookie session. Google revoking the OAuth grant does
-      // NOT invalidate the live web session, so this keeps the account usable.
       const sessionCreds = await tryAntigravitySessionRecovery(provider, creds);
       if (sessionCreds?.accessToken) {
         log.info("TOKEN_REFRESH", "Recovered Antigravity token from browser session", {

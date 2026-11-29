@@ -82,9 +82,6 @@ const createOpenAIModelsConfig = (url) => ({
 
 const normalizeRoutedNousModels = (data) => normalizeNousModels(data).map((model) => ({
   ...model,
-  // Live upstream IDs include a vendor namespace (for example,
-  // stepfun/step-5-preview:free). Prefix the owning 9router provider so Basic
-  // Chat does not parse that namespace as the provider itself.
   id: `nous/${model.id}`,
   upstreamModelId: model.id,
 }));
@@ -180,8 +177,6 @@ const PROVIDER_MODELS_CONFIG = {
     authPrefix: "Bearer ",
     parseResponse: (data) => data.data || [],
   },
-  // OAuth (sk-ant-oat) token: Bearer + oauth beta header. Live list lets new
-  // Claude models show up without waiting for a release.
   claude: {
     url: "https://api.anthropic.com/v1/models?limit=1000",
     method: "GET",
@@ -198,7 +193,7 @@ const PROVIDER_MODELS_CONFIG = {
     url: "https://generativelanguage.googleapis.com/v1beta/models",
     method: "GET",
     headers: { "Content-Type": "application/json" },
-    authQuery: "key", // Use query param for API key
+    authQuery: "key",
     parseResponse: (data) => data.models || []
   },
   codex: {
@@ -238,7 +233,7 @@ const PROVIDER_MODELS_CONFIG = {
       if (!data?.data) return [];
       return data.data
         .filter(m => m.capabilities?.type === "chat")
-        .filter(m => m.policy?.state !== "disabled") // Only return explicitly enabled models
+        .filter(m => m.policy?.state !== "disabled")
         .map(m => ({
           id: m.id,
           name: m.name || m.id,
@@ -254,8 +249,6 @@ const PROVIDER_MODELS_CONFIG = {
     ...createOpenAIModelsConfig(NOUS_MODELS_URL),
     parseResponse: normalizeRoutedNousModels,
   },
-  // CommandCode's catalog URL needs no auth, but the resolver's token guard
-  // still requires a configured connection, so an empty key cannot enumerate it.
   commandcode: {
     customResolver: async () => {
       const result = await resolveCommandCodeModels();
@@ -542,15 +535,6 @@ const PROVIDER_MODELS_CONFIG = {
   }
 };
 
-/**
- * Resolve the live model list of a single provider connection.
- *
- * Shared by the connection-scoped `/api/providers/[id]/models` route and the
- * credential-less `/api/providers/autodetect` route so both always behave the
- * same way (OAuth resolvers, static catalog fallbacks, compatible endpoints...).
- *
- * @returns {Promise<{models?: Array, warning?: string, error?: string, status?: number}>}
- */
 export async function resolveConnectionModels(connection) {
   if (!connection) {
     return { error: "Connection not found", status: 404 };

@@ -1,6 +1,6 @@
 
-const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const cache = new Map(); // key: fetcher.url → { data, expiresAt }
+const CACHE_TTL_MS = 10 * 60 * 1000;
+const cache = new Map();
 
 export async function fetchSuggestedModels(fetcher) {
   if (!fetcher?.url || !fetcher?.type) return [];

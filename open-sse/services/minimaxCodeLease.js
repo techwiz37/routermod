@@ -1,19 +1,5 @@
-// Auth-lease client for the MiniMax Code desktop broker, plus the in-process
-// lease cache. Adapted from MiniMax-AI/minimax-code, packages/oauth-lease-protocol
 // (src/contracts.ts, src/codec.ts, src/endpoints.ts), Copyright (c) 2026
 // MiniMax Code, MIT License — ported to plain JavaScript, client-side subset.
-// See also NOTICE in syxscott/minimax-code2api.
-//
-// Wire protocol: each request/response is a JSON payload prefixed with a 4-byte
-// big-endian length, carried over a local named pipe (Windows) or a unix domain
-// socket next to the desktop app's data dir. The broker is the running desktop
-// app; it owns token refresh. We never read or write credential files — only
-// the broker-published capability file and the pipe itself.
-//
-// Lease mode lets a 9router connection ride the desktop app's sign-in instead
-// of holding its own refresh token — MiniMax refresh tokens are single-use, so
-// borrowing (rather than owning) means the router and the official CLI/desktop
-// app can share an account without invalidating each other.
 
 import net from "node:net";
 import fs from "node:fs";
@@ -49,14 +35,10 @@ export class AuthLeaseError extends Error {
   }
 }
 
-// A connection uses lease auth when it was created from the desktop app
-// (authType "mcode-lease") instead of the router's own OAuth device flow.
 export function isLeaseConnection(credentials) {
   return credentials?.authType === "mcode-lease";
 }
 
-// The desktop app's data dir hosts the capability file and names the pipe.
-// Order: per-connection override → env → the default install location.
 export function resolveMcodeDataDir(credentials) {
   const override = credentials?.providerSpecificData?.mcodeDataDir;
   if (typeof override === "string" && override.trim()) return path.resolve(override.trim());
@@ -67,9 +49,6 @@ export function resolveMcodeDataDir(credentials) {
 
 export function resolveLeaseEndpoint(dataDir, platform = process.platform) {
   if (platform === "win32") {
-    // The broker names its pipe after the lowercased, win32-NORMALIZED data
-    // dir (backslashes). Forward-slash joins hash to a different pipe —
-    // normalize first, exactly like the official client does.
     if (!path.win32.isAbsolute(dataDir)) {
       throw new AuthLeaseError("INVALID_REQUEST", "dataDir must be an absolute path on Windows.");
     }
@@ -247,12 +226,6 @@ export async function requestLease(dataDir, minValidityMs = AUTH_LEASE_MAX_MIN_V
   };
 }
 
-// ─── Lease cache ──────────────────────────────────────────────────────────────
-// Caches leased tokens and serializes lease requests (single-flight), keyed by
-// data dir so cn/global connections sharing one desktop install share one lease.
-// The desktop broker owns refresh — we only ask for a token valid for at least
-// AUTH_LEASE_MAX_MIN_VALIDITY_MS, keep it while it stays fresh, and drop it on
-// upstream 401.
 
 const REFRESH_MARGIN_MS = 60 * 1000;
 
@@ -293,7 +266,7 @@ export function createTokenManager({ requestLease: leaseFn, log } = {}) {
   };
 }
 
-const managers = new Map(); // dataDir -> token manager
+const managers = new Map();
 
 export function getLeaseManager(dataDir, log) {
   let manager = managers.get(dataDir);
@@ -304,8 +277,6 @@ export function getLeaseManager(dataDir, log) {
   return manager;
 }
 
-// Cached-lease token for a connection's desktop install. Throws AuthLeaseError
-// when the broker is unreachable — callers turn that into a request error.
 export async function getLeaseToken(credentials, log) {
   const dataDir = resolveMcodeDataDir(credentials);
   return getLeaseManager(dataDir, log).getToken(dataDir);

@@ -1,7 +1,3 @@
-// Payment settings live in the generic `kv` table under the `payment` scope.
-// Keeping them out of the main settings blob means GoPay access/refresh tokens
-// never leak through GET /api/settings, which only redacts the dashboard
-// password and OIDC secret.
 import { getAdapter } from "../driver.js";
 
 const SCOPE = "payment";

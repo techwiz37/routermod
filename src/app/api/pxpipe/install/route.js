@@ -9,7 +9,7 @@ export const maxDuration = 300;
 export async function POST() {
   try {
     const info = await installPxpipe();
-    unloadPxpipe(); // drop any previously-loaded version so health loads the fresh one
+    unloadPxpipe();
     const health = await runHealthCheck();
     return NextResponse.json({ ...info, health });
   } catch (error) {

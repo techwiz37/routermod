@@ -116,7 +116,7 @@ export async function POST(request) {
         id: connection.id,
         provider: connection.provider,
         email: connection.email,
-        apiKey: refreshedKey.apiKey.substring(0, 10) + "...", // masked
+        apiKey: refreshedKey.apiKey.substring(0, 10) + "...",
         expireTime: refreshedKey.expireTime,
       },
     });

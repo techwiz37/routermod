@@ -124,7 +124,7 @@ function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMov
   const chipVariantClass = (variant) => variant === "success" ? "ok" : variant === "error" ? "danger" : "";
 
   return (
-    <div className={`an-conn ${connection.isActive === false ? "is-off" : ""}`}>
+    <div className={`an-conn an-conn-session ${connection.isActive === false ? "is-off" : ""}`}>
       <div className="an-conn-main">
         <div className="an-conn-prio">
           <button onClick={onMoveUp} disabled={isFirst} title={translate("Move up")} aria-label={translate("Move up")}>
@@ -493,7 +493,6 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
                   const value = e.target.value;
                   setProviderStickyLimit(value);
                   const n = Number(value);
-                  // Ignore empty/invalid intermediate values while typing.
                   if (Number.isInteger(n) && n > 0) saveStrategy("round-robin", n);
                 }}
                 className="h-6 w-12 rounded-[6px] border border-[var(--t-line)] bg-[var(--t-raised)] px-1.5 text-center font-mono text-[11px] text-[var(--t-ink)] focus:border-[var(--t-accent)] focus:outline-none"
@@ -554,7 +553,7 @@ export default function ConnectionsCard({ providerId, isOAuth }) {
         onClose={() => setShowEditModal(false)}
       />
 
-      {/* Confirm Modal */}
+      {}
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => setConfirmState(null)}

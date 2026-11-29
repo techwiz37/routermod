@@ -1,5 +1,5 @@
 import { buildModelsList } from "../route.js";
-import { getKeyAccessContext, filterModelsListForKey } from "@/sse/services/keyAccess.js";
+import { getKeyAccessContext, filterModelsListForKey, isFirstApiKey } from "@/sse/services/keyAccess.js";
 
 const KIND_SLUG_MAP = {
   "image": ["image"],
@@ -39,13 +39,20 @@ export async function GET(request, { params }) {
     const identifier = path.filter(Boolean).join("/");
     const kindFilter = path.length === 1 ? KIND_SLUG_MAP[identifier] : null;
     const keyAccess = await getKeyAccessContext(request);
+    const includeHiddenProviders = await isFirstApiKey(request);
 
     if (kindFilter) {
-      const data = await filterModelsListForKey(keyAccess, await buildModelsList(kindFilter));
+      const data = await filterModelsListForKey(
+        keyAccess,
+        await buildModelsList(kindFilter, { includeHiddenProviders }),
+      );
       return json({ object: "list", data });
     }
 
-    const models = await filterModelsListForKey(keyAccess, await buildModelsList([LLM_KIND]));
+    const models = await filterModelsListForKey(
+      keyAccess,
+      await buildModelsList([LLM_KIND], { includeHiddenProviders }),
+    );
     const matchedModel = models.find((candidate) => candidate.id === identifier);
 
     if (!matchedModel) {

@@ -1,5 +1,3 @@
-// List the A records of the public zone.
-// Usage: node scripts/list-dns.mjs
 import fs from "node:fs";
 import path from "node:path";
 

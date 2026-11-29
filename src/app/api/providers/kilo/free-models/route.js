@@ -4,7 +4,7 @@ const KILO_MODELS_URL = "https://api.kilo.ai/api/gateway/models";
 
 let cachedModels = null;
 let cacheTimestamp = 0;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const CACHE_TTL_MS = 60 * 60 * 1000;
 
 export async function GET() {
   const now = Date.now();

@@ -18,7 +18,6 @@ export function openAICompletionToClaudeMessage(responseBody) {
   const message = choice.message || {};
   const content = [];
 
-  // `reasoning` (string) is the vendor alias some OpenAI-compatible upstreams use (SenseNova, OpenRouter).
   const reasoning = message.reasoning_content
     || message.provider_specific_fields?.reasoning_content
     || (typeof message.reasoning === "string" ? message.reasoning : "");

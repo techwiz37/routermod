@@ -22,7 +22,7 @@ const useSettingsStore = create((set, get) => ({
     inFlightSettingsPromise = (async () => {
       try {
         const res = await fetch("/api/settings", {
-          signal: AbortSignal.timeout(10000) // 10 second timeout
+          signal: AbortSignal.timeout(10000)
         });
         const data = await res.json();
         if (res.ok) {
@@ -46,7 +46,7 @@ const useSettingsStore = create((set, get) => ({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
-        signal: AbortSignal.timeout(10000) // 10 second timeout
+        signal: AbortSignal.timeout(10000)
       });
       if (!res.ok) return null;
       const updated = await res.json();

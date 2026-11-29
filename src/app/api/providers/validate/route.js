@@ -14,6 +14,16 @@ import {
   isNousApiKeyAccepted,
 } from "open-sse/services/nous.js";
 import { normalizeProviderId } from "@/lib/providerNormalization";
+import { resolveNodeBaseUrl as resolveNodeBaseUrlShared } from "@/lib/providerNodeBaseUrls";
+
+function resolveNodeBaseUrl(node, providerSpecificData) {
+  const requested = typeof providerSpecificData?.baseUrl === "string"
+    ? providerSpecificData.baseUrl.trim()
+    : "";
+  const resolved = resolveNodeBaseUrlShared(node, requested);
+  if (resolved.unknown) return "";
+  return resolved.url || node.baseUrl || "";
+}
 
 async function probeWebProvider(provider, apiKey) {
   const p = AI_PROVIDERS[provider];
@@ -23,7 +33,7 @@ async function probeWebProvider(provider, apiKey) {
   if (!isWebOnly) return null;
   const cfg = p.searchConfig || p.fetchConfig;
   if (!cfg) return null;
-  if (cfg.authType === "none") return true; // no-auth (e.g. searxng)
+  if (cfg.authType === "none") return true;
 
   let url = cfg.validateUrl || cfg.baseUrl;
   const headers = { "Content-Type": "application/json" };
@@ -33,8 +43,8 @@ async function probeWebProvider(provider, apiKey) {
     case "bearer":              headers["Authorization"] = `Bearer ${apiKey}`; break;
     case "x-api-key":           headers["x-api-key"] = apiKey; break;
     case "x-subscription-token":headers["x-subscription-token"] = apiKey; break;
-    case "key":                 url += `?key=${encodeURIComponent(apiKey)}&q=ping&cx=test`; break; // google-pse
-    case "api_key":             url += `?api_key=${encodeURIComponent(apiKey)}&q=ping&engine=google`; break; // searchapi
+    case "key":                 url += `?key=${encodeURIComponent(apiKey)}&q=ping&cx=test`; break;
+    case "api_key":             url += `?api_key=${encodeURIComponent(apiKey)}&q=ping&engine=google`; break;
   }
 
   if (cfg.method === "POST") {
@@ -102,7 +112,7 @@ export async function POST(request) {
         if (!node) {
           return NextResponse.json({ error: "OpenAI Compatible node not found" }, { status: 404 });
         }
-        const modelsUrl = `${node.baseUrl?.replace(/\/$/, "")}/models`;
+        const modelsUrl = `${resolveNodeBaseUrl(node, providerSpecificData).replace(/\/$/, "")}/models`;
         const res = await fetch(modelsUrl, {
           headers: { "Authorization": `Bearer ${apiKey}` },
         });
@@ -118,7 +128,7 @@ export async function POST(request) {
         if (!node) {
           return NextResponse.json({ error: "Custom Embedding node not found" }, { status: 404 });
         }
-        const baseUrl = node.baseUrl?.replace(/\/$/, "");
+        const baseUrl = resolveNodeBaseUrl(node, providerSpecificData).replace(/\/$/, "");
         const modelsRes = await fetch(`${baseUrl}/models`, {
           headers: { "Authorization": `Bearer ${apiKey}` },
         });
@@ -146,9 +156,9 @@ export async function POST(request) {
           return NextResponse.json({ error: "Anthropic Compatible node not found" }, { status: 404 });
         }
 
-        let normalizedBase = node.baseUrl?.trim().replace(/\/$/, "") || "";
+        let normalizedBase = resolveNodeBaseUrl(node, providerSpecificData).trim().replace(/\/$/, "") || "";
         if (normalizedBase.endsWith("/messages")) {
-          normalizedBase = normalizedBase.slice(0, -9); // remove /messages
+          normalizedBase = normalizedBase.slice(0, -9);
         }
 
         const messagesUrl = `${normalizedBase}/v1/messages`;
@@ -250,7 +260,6 @@ export async function POST(request) {
 
       switch (provider) {
         case "fal-ai": {
-          // Match saved-connection tests: check auth without queueing a paid image.
           const res = await fetch("https://api.fal.ai/v1/models?limit=1", {
             headers: { Authorization: `Key ${apiKey}` },
             signal: AbortSignal.timeout(8000),
@@ -308,8 +317,6 @@ export async function POST(request) {
           break;
 
         case "nous": {
-          // Nous exposes /models publicly, so a models request cannot validate
-          // the Portal key. Use the smallest authenticated inference instead.
           const probe = createNousApiKeyProbe(apiKey);
           const res = await fetch(probe.url, {
             ...probe.options,
@@ -622,7 +629,7 @@ export async function POST(request) {
             const probeRes = await fetch(modelsUrl, { headers, signal: AbortSignal.timeout(8000) });
             if (probeRes.status === 401 || probeRes.status === 403) probeOk = false;
             else if (probeRes.ok) probeOk = true;
-          } catch { /* fallback to chat */ }
+          } catch {  }
           if (probeOk !== null) {
             isValid = probeOk;
             break;

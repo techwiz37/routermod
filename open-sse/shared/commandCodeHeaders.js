@@ -1,19 +1,7 @@
-/**
- * Command Code request identity — mirrors buildCommandAuthHeaders() of the
- * official CLI (command-code@1.88.5). Static headers live in the provider
- * registry; this module adds the per-process / per-session ones:
- *
- *  - x-project-slug: the CLI sends slugify(process.cwd()) (@sindresorhus/slugify).
- *    9router has no client workspace, so it reports its own working dir — the
- *    same value the request body carries as config.workingDir.
- *  - x-session-id: conversation-stable id, shared with the body's threadId.
- */
 
 import { createHash, randomUUID } from "crypto";
 import { PROVIDERS } from "../config/providers.js";
 
-// Subset of @sindresorhus/slugify's built-in replacements + the transliterate
-// table entries that Unicode NFD decomposition does not cover.
 const CHAR_REPLACEMENTS = new Map([
   ["&", " and "], ["🦄", " unicorn "], ["♥", " love "],
   ["ß", "ss"], ["ẞ", "Ss"], ["ä", "ae"], ["Ä", "Ae"], ["ö", "oe"], ["Ö", "Oe"], ["ü", "ue"], ["Ü", "Ue"],
@@ -27,7 +15,6 @@ function transliterate(value) {
   return out.normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
-// Same splitting rules as @sindresorhus/slugify's decamelize (default on).
 function decamelize(value) {
   return value
     .replace(/([A-Z]{2,})(\d+)/g, "$1 $2")
@@ -36,7 +23,6 @@ function decamelize(value) {
     .replace(/([A-Z]+)([A-Z][a-rt-z\d]+)/g, "$1 $2");
 }
 
-/** slugify(path) with @sindresorhus/slugify defaults: "/home/u/My Project" → "home-u-my-project". */
 export function slugifyPath(value) {
   return decamelize(transliterate(String(value ?? "")))
     .toLowerCase()
@@ -44,7 +30,6 @@ export function slugifyPath(value) {
     .replace(/^-+|-+$/g, "");
 }
 
-/** Deterministic UUID-shaped id, so a stable session keeps the format upstream already accepts. */
 export function toCommandCodeSessionUuid(sessionId) {
   if (!sessionId) return randomUUID();
   const h = createHash("sha256").update(String(sessionId)).digest("hex");

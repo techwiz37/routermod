@@ -6,7 +6,7 @@ import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 export default function ZedAuthModal({ isOpen, providerInfo, onSuccess, onClose }) {
-  const [phase, setPhase] = useState("booting"); // booting | ide-found | browser | importing | success | error
+  const [phase, setPhase] = useState("booting");
   const [ideSession, setIdeSession] = useState(null);
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");

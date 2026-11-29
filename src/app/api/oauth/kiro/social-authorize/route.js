@@ -5,7 +5,7 @@ import { KiroService } from "@/lib/oauth/services/kiro";
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const provider = searchParams.get("provider"); // "google" or "github"
+    const provider = searchParams.get("provider");
 
     if (!provider || !["google", "github"].includes(provider)) {
       return NextResponse.json(

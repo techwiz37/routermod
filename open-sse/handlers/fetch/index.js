@@ -1,25 +1,9 @@
-// Web Fetch handler — dispatches to firecrawl, jina-reader, tavily, exa, ollama, tinyfish
-// Returns normalized shape across all providers
 import { HTTP_STATUS } from "../../config/runtimeConfig.js";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_FORMAT = "markdown";
 
-/**
- * @typedef {Object} FetchResult
- * @property {boolean} success
- * @property {number} [status]
- * @property {string} [error]
- * @property {Object} [data]
- */
 
-/**
- * Fetch with timeout abort.
- * @param {string} url
- * @param {RequestInit} init
- * @param {number} timeoutMs
- */
-// Strip non-ASCII chars from header values (HTTP headers must be ByteString).
 function sanitizeHeaders(headers) {
   if (!headers) return headers;
   const out = {};
@@ -79,18 +63,6 @@ async function readJsonOrText(res) {
   return { text: await res.text() };
 }
 
-/**
- * Main handler.
- * @param {Object} params
- * @param {string} params.url
- * @param {string} [params.format]
- * @param {number} [params.maxCharacters]
- * @param {string} params.provider
- * @param {Object} [params.providerConfig]
- * @param {Object} [params.credentials]
- * @param {Function} [params.log]
- * @returns {Promise<FetchResult>}
- */
 export async function handleFetchCore({ url, format, maxCharacters, provider, providerConfig, credentials, log }) {
   if (!url || typeof url !== "string") {
     return { success: false, status: 400, error: "url is required" };
@@ -102,7 +74,6 @@ export async function handleFetchCore({ url, format, maxCharacters, provider, pr
   const fmt = format || DEFAULT_FORMAT;
   const formats = providerConfig?.formats;
   if (Array.isArray(formats) && formats.length && !formats.includes(fmt)) {
-    // Account fallback also classifies error text; do not echo untrusted input.
     return {
       success: false,
       status: HTTP_STATUS.BAD_REQUEST,

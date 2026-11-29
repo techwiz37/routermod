@@ -1,14 +1,6 @@
-// DOM-based reply capture for the Gemini web client.
-//
-// The current Gemini web client streams chat turns over batchexecute rpcids
-// that Google rotates freely (aPya6c at the time of writing), and those bodies
-// cannot be re-read via CDP once the stream finishes. The DOM is the stable
-// contract: assistant messages render into `model-response` bubbles, so we
-// poll those and emit deltas as the text grows — immune to endpoint churn.
 
 const POLL_INTERVAL_MS = 400;
 const STABLE_POLLS_DONE = 5;
-// Safety valve: finish even if the thinking overlay never clears (UI change).
 const STABLE_POLLS_FORCE = 20;
 const FIRST_TOKEN_TIMEOUT_MS = 30000;
 const REPLY_TIMEOUT_MS = 60000;
@@ -31,22 +23,10 @@ export async function readReplyState(page) {
   try {
     return (await page.evaluate(READ_REPLY_STATE)) || { count: 0, lastText: "", generating: false };
   } catch {
-    // Page navigating mid-poll — treat as "no change yet".
     return { count: 0, lastText: "", generating: false };
   }
 }
 
-/**
- * Wait for the assistant reply that follows the just-sent message and return
- * its full text. `onDelta` (when given) receives each incremental chunk as the
- * bubble streams.
- *
- * Interim bubble texts ("Searching the web" …) are replaced wholesale by the
- * real answer while the thinking overlay is up, so deltas are only emitted
- * once the overlay is gone — a client must never receive an interim status as
- * content. Completion: unchanged text for STABLE_POLLS_DONE polls with the
- * overlay gone (STABLE_POLLS_FORCE fires regardless, as a UI-change valve).
- */
 export async function waitForGeminiReply({
   page,
   baseCount = 0,

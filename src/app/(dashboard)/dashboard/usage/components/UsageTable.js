@@ -180,7 +180,7 @@ export default function UsageTable({
           <tbody className="divide-y-2 divide-border">
             {pagedData.map((group) => (
               <Fragment key={group.groupKey}>
-                {/* Group summary row */}
+                {}
                 <tr
                   className="group-summary cursor-pointer hover:bg-surface-2 transition-colors font-semibold"
                   onClick={() => toggleGroup(group.groupKey)}
@@ -198,7 +198,7 @@ export default function UsageTable({
                   {renderSummaryCells(group)}
                   <ValueCells item={group.summary} viewMode={viewMode} isSummary />
                 </tr>
-                {/* Detail rows */}
+                {}
                 {expanded.has(group.groupKey) && group.items.map((item) => (
                   <tr
                     key={`detail-${item.key}`}
@@ -221,7 +221,7 @@ export default function UsageTable({
         </table>
       </div>
 
-      {/* Pagination */}
+      {}
       {totalPages > 1 && (
         <div className="us-table-foot">
           <span className="font-mono text-[10px] text-text-muted">

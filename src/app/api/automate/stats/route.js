@@ -3,7 +3,6 @@ import { getFailureStats } from "@/lib/db/repos/automateRepo";
 import { getProviderNodes } from "@/lib/db/repos/nodesRepo";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
 
-/** Map a stored provider id (connection/node id) to the name people see. */
 function resolveProviderLabel(providerId, nodeByName) {
   const node = nodeByName.get(providerId);
   if (node?.name) return { name: node.name, prefix: node.prefix || null };
@@ -17,9 +16,6 @@ export async function GET(req) {
     const hours = parseInt(searchParams.get("hours") || "24", 10);
     const stats = await getFailureStats(hours);
 
-    // Custom providers are stored under an internal node id
-    // (`openai-compatible-chat-<uuid>`); the readable name lives in
-    // providerNodes. Built-in providers resolve through AI_PROVIDERS.
     const nodeByName = new Map();
     try {
       for (const node of await getProviderNodes()) {

@@ -129,13 +129,7 @@ function groupByProvider(models, dynamicNames = {}, providerFavicons = {}) {
   return Object.values(map).sort((a, b) => a.meta.name.localeCompare(b.meta.name));
 }
 
-// The configured provider prefix is the public/routable identifier. The
-// provider connection id is only an internal storage key and must not be the
-// only value persisted in an API-key allow-list.
 function getModelRequestId(m, dynamicNames = {}) {
-  // The server computes the exact identifier clients must send (provider
-  // prefix + canonical model id, or its explicit alias). Prefer it over any
-  // locally reconstructed value.
   if (m?.publicId) return m.publicId;
   if (m?.isCustom && m.customId && m.providerPrefix) {
     return `${m.providerPrefix}/${m.customId}`;
@@ -232,8 +226,6 @@ function TestModal({ isOpen, onClose, models, labels = {}, testIds = {} }) {
         const res = await fetch("/api/models/test", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          // The UI label/public alias is kept separate from the canonical
-          // provider model sent to the test API.
           body: JSON.stringify({ model: testIds[modelId] || modelId }),
           signal: AbortSignal.timeout(30000),
         });
@@ -356,8 +348,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
   const addNotification = useNotificationStore((s) => s.addNotification);
   const [, setLocaleVersion] = useState(0);
 
-  // Re-render when the active locale changes so every label follows the
-  // language picked in the switcher.
   useEffect(() => onLocaleChange(() => setLocaleVersion((v) => v + 1)), []);
 
   useEffect(() => {
@@ -378,10 +368,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
     setLoading(true);
     setLoadError("");
 
-    // The picker must list every selectable model, so it reads the dashboard
-    // catalogue. `/v1/models` is scoped to the key being edited and returns an
-    // empty list for a restricted key with no allow-list yet, which would make
-    // the slider look empty even though providers are active.
     const fetchCatalogue = async (activeOnly) => {
       const res = await fetch(`/api/models?${activeOnly ? "activeOnly=true&" : ""}_=${Date.now()}`, {
         cache: "no-store",
@@ -400,8 +386,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
       ]);
 
       let resolvedModels = activeModels;
-      // If no active-provider models are returned, fall back to the full list so
-      // the user can still configure restrictions instead of seeing an empty slider.
       if (!resolvedModels.length) {
         try {
           resolvedModels = await fetchCatalogue(false);
@@ -455,8 +439,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
     if (access.restricted) loadModels();
   }, [apiKey.id, access.restricted, loadModels]);
 
-  // Provider model edits can happen while this endpoint page remains mounted.
-  // Refresh the catalogue so a changed custom ID is not shown with stale data.
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const refresh = () => {
@@ -484,9 +466,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
       const res = await fetch("/api/models/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // `id` is the public/custom UI identifier. The test endpoint receives
-        // the canonical provider/model ID so the provider resolver never sees
-        // a display alias as a credential provider.
         body: JSON.stringify({ model: testId }),
         signal: AbortSignal.timeout(30000),
       });
@@ -528,8 +507,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
     }
   };
 
-  // Existing keys can contain legacy upstream IDs. Resolve those entries to
-  // the public IDs returned by /v1/models before rendering the test modal.
   const selectedList = useMemo(() => {
     const publicIds = [];
     for (const selected of selectedModels) {
@@ -542,8 +519,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
   const selectedDisplayLabels = useMemo(() => {
     const labels = {};
     for (const model of allModels) {
-      // The model catalogue's public id is the value users must copy and
-      // allow-list. Never prefer the upstream/canonical display name here.
       const publicId = model.publicId || model.id || getModelRequestId(model, dynamicNames);
       for (const candidate of getModelIdCandidates(model, dynamicNames)) {
         if (selectedModels.has(candidate) || selectedList.includes(publicId)) {
@@ -557,9 +532,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
   const selectedTestIds = useMemo(() => {
     const ids = {};
     for (const model of allModels) {
-      // Test through the same public/custom ID exposed by /v1/models. The
-      // internal fullModel points at the upstream provider path and bypasses
-      // the custom model route shown to API clients.
       const backendId = getModelRequestId(model, dynamicNames);
       for (const candidate of getModelIdCandidates(model, dynamicNames)) {
         if (selectedModels.has(candidate) || selectedList.includes(backendId)) ids[candidate] = backendId;
@@ -584,8 +556,6 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
     setSelectedModels(next);
     onChange({ restricted: true, allow: [...next] });
   }, [allModels, dynamicNames, onChange, selectedModels]);
-  // A background refresh must not blank the slider: keep the previously loaded
-  // providers visible and only show the loading state on the first load.
   const showInitialLoading = loading && providerGroups.length === 0;
   const activeAllSelected = activeGroup
     ? activeGroup.models.every(m => getModelIdCandidates(m, dynamicNames).some(id => selectedModels.has(id)))
@@ -616,7 +586,7 @@ export default function KeyAccessControls({ apiKey, onChange, onRequestRestrict 
 
   return (
     <div className="mt-3" data-testid="key-access">
-      {/* Setting row — one action per row on phones */}
+      {}
       <div className="flex flex-col gap-3 rounded-[12px] border border-[var(--t-line)] bg-[var(--t-field)] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <Toggle

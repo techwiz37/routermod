@@ -82,7 +82,6 @@ export default function ModelSelectModal({
   closeOnSelect = true,
   allowProviderWildcard = false,
 }) {
-  // Live-fetched connections on modal open, fallback to activeProviders prop
   const [fetchedConnections, setFetchedConnections] = useState(null);
 
   const fetchConnections = async () => {
@@ -117,7 +116,6 @@ export default function ModelSelectModal({
     });
   }, [effectiveConnections, kindFilter]);
 
-  // Providers that have connections configured, but ALL of them are deactivated
   const deactivatedProviderIds = useMemo(() => {
     return getDeactivatedProviderIds(effectiveConnections);
   }, [effectiveConnections]);
@@ -242,9 +240,9 @@ export default function ModelSelectModal({
           );
 
     const providerIdsToShow = new Set([
-      ...activeConnectionIds,  // Only connected providers
-      ...noAuthIds,            // No-auth providers (kind-filtered)
-      ...compatibleNodeIds,    // Compatible nodes with user-added models
+      ...activeConnectionIds,
+      ...noAuthIds,
+      ...compatibleNodeIds,
     ].filter((id) => !deactivatedProviderIds.has(id)));
 
     const sortedProviderIds = [...providerIdsToShow].sort((a, b) => {
@@ -430,7 +428,6 @@ export default function ModelSelectModal({
     return groups;
   }, [filteredActiveProviders, modelAliases, allProviders, providerNodes, customModels, disabledModels, kindFilter, effectiveConnections, deactivatedProviderIds, cursorModels, clineModels, clinepassModels, zedModels]);
 
-  // Parse search query into structured query (regex, positive tokens, negative tokens)
   const parsedQuery = useMemo(() => parseSearchQuery(searchQuery), [searchQuery]);
 
   const filteredCombos = useMemo(() => {
@@ -463,7 +460,6 @@ export default function ModelSelectModal({
 
         models = models.filter((m) => {
           if (matchesSearch(m, parsedQuery)) return true;
-          // If provider or alias matches, but model doesn't violate negative exclusion terms
           if (providerNameMatches || aliasMatches) {
             if (parsedQuery.negativeTerms.length > 0) {
               return matchesSearch(m, { ...parsedQuery, positiveTerms: [] });
@@ -484,7 +480,6 @@ export default function ModelSelectModal({
     return filtered;
   }, [groupedModels, parsedQuery, addedModelValues, allowProviderWildcard]);
 
-  // Visible models available for batch actions (excluding placeholders)
   const visibleModels = useMemo(() => {
     const list = [];
     Object.values(filteredGroups).forEach((group) => {
@@ -576,7 +571,7 @@ export default function ModelSelectModal({
         </div>
       }
     >
-      {/* Info bar — same surface as the API key config popup */}
+      {}
       <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[var(--t-raised)]/60 border border-[var(--t-line-soft)] text-xs text-[var(--t-muted)]">
         <span className="material-symbols-outlined text-[18px] text-[var(--t-star-ink)] shrink-0 mt-0.5">info</span>
         <p className="leading-relaxed">
@@ -586,7 +581,7 @@ export default function ModelSelectModal({
         </p>
       </div>
 
-      {/* Search */}
+      {}
       <div className="relative mt-3">
         <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[var(--t-muted)]">
           search
@@ -626,7 +621,7 @@ export default function ModelSelectModal({
         </div>
       </div>
 
-      {/* Batch actions */}
+      {}
       {!closeOnSelect && visibleModels.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--t-muted)]">
           <span className="flex items-center gap-1.5">
@@ -664,9 +659,9 @@ export default function ModelSelectModal({
         </div>
       )}
 
-      {/* Models grouped by provider */}
+      {}
       <div className="mt-3 flex flex-col gap-4">
-        {/* Combos section - always first */}
+        {}
         {filteredCombos.length > 0 && (
           <div>
             <div className="flex items-center gap-1.5 mb-2 sticky top-0 z-10 bg-[var(--t-card)] py-1 border-b border-[var(--t-line-soft)]">
@@ -703,14 +698,14 @@ export default function ModelSelectModal({
           </div>
         )}
 
-        {/* Provider models */}
+        {}
         {Object.entries(filteredGroups).map(([providerId, group]) => {
           const wildcardValue = `${group.alias || providerId}/*`;
           const isWildcardAdded = allowProviderWildcard && addedModelValues.includes(wildcardValue);
 
           return (
             <div key={providerId}>
-              {/* Provider header */}
+              {}
               <div className="flex min-w-0 items-center gap-2 mb-2 sticky top-0 z-10 bg-[var(--t-card)] py-1 border-b border-[var(--t-line-soft)]">
                 <ProviderIcon
                   src={`/providers/${providerId}.png`}

@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * Reset model customizations so every provider starts from its upstream catalog
- * with no hidden prompt layer.
- *
- * Clears:
- *   - kv scope `customModels` (every custom model) and `modelNames` (display names)
- *   - settings `jailbreakModels`, `providerModelSystemPrompts`
- *   - settings `promptInjectionGlobal`, `promptInjectionKeys`, `promptInjectionModels`
- *   - request transformers (RTK, headroom, caveman, ponytail, pxpipe, cc naming)
- *   - `providerSpecificData.systemPrompt` on saved connections and provider nodes
- *
- * Leaves aliases and the hidden-model tombstones alone unless asked:
- *   --aliases  also delete kv scope `modelAliases`
- *   --hidden   also delete kv scope `deletedModels`
- *
- * Usage:
- *   node scripts/reset-model-customizations.mjs            # dry run
- *   node scripts/reset-model-customizations.mjs --apply    # write + backup
- */
 
 import fs from "node:fs";
 import os from "node:os";
@@ -37,8 +18,6 @@ const PROMPT_KEYS = [
   "promptInjectionModels",
 ];
 
-// Request-body transformers that rewrite what the client sent. A fresh model
-// should behave like a direct upstream call, so none of these stay on.
 const REQUEST_TRANSFORM_DEFAULTS = {
   rtkEnabled: false,
   headroomEnabled: false,

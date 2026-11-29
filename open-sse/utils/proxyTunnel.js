@@ -1,30 +1,13 @@
 import net from "net";
 import tls from "tls";
 
-/**
- * HTTP CONNECT tunnel for providers that talk raw https.request instead of
- * fetch (the OpenCode free tier executor is one of them).
- *
- * The proxy pool is picked per request by the credential resolver, so every
- * request leaves through a different egress IP. Without this the free tier
- * sees one IP and answers 429 FreeUsageLimitError.
- */
 
-// A working proxy answers CONNECT in well under a second. The dead ones hang
-// until the socket timeout, and every request that picks them pays that wait
-// before the fallback kicks in - so keep the leash short.
 const CONNECT_TIMEOUT_MS = 10000;
 
-// How long a proxy stays skipped after the upstream refused its egress IP.
 const BLOCKED_PROXY_COOLDOWN_MS = 10 * 60 * 1000;
 
-// A pool proxy rotates its exit IP per connection, so a single 403 proves
-// nothing about the proxy itself. Only a streak of them does.
 const BLOCKED_PROXY_STRIKES = 3;
 
-// "host:port" → { strikes, blockedUntil }. In-memory on purpose: the rotation
-// state in connectionProxy.js is in-memory too, and a restart re-tests the
-// pool anyway.
 const blockedProxies = new Map();
 
 function normalizeString(value) {
@@ -44,7 +27,6 @@ export function normalizeProxyUrl(raw) {
   }
 }
 
-/** Resolve the proxy that should be used for a target URL. */
 export function resolveProxyTarget(proxyOptions = {}, targetUrl = "") {
   const enabled =
     proxyOptions?.enabled === true || proxyOptions?.connectionProxyEnabled === true;
@@ -72,24 +54,17 @@ export function resolveProxyTarget(proxyOptions = {}, targetUrl = "") {
   };
 }
 
-/** Stable identity of a proxy endpoint, used as the blocked-registry key. */
 function proxyKey(target) {
   if (!target?.host) return "";
   return `${target.host}:${target.port}`;
 }
 
-/**
- * True when the upstream refused this proxy over and over again.
- * Sending through it again only burns a round trip, so the caller goes
- * straight to a direct connection until the cooldown expires.
- */
 export function isProxyBlocked(target) {
   const key = proxyKey(target);
   if (!key) return false;
   const entry = blockedProxies.get(key);
   if (!entry) return false;
   if (Date.now() >= entry.blockedUntil) {
-    // Cooldown over - the proxy gets a clean slate again.
     entry.strikes = 0;
     entry.blockedUntil = 0;
     return false;
@@ -97,14 +72,6 @@ export function isProxyBlocked(target) {
   return true;
 }
 
-/**
- * Record one failure of this proxy — a refused exit IP or a tunnel that
- * never opened.
- *
- * Returns true once the streak is long enough for the proxy to be skipped.
- * The exit IP of a pool proxy rotates per connection, so a single 403 is not
- * enough to condemn the whole proxy - only a streak of them is.
- */
 export function noteProxyBlocked(target, ttlMs = BLOCKED_PROXY_COOLDOWN_MS) {
   const key = proxyKey(target);
   if (!key) return false;
@@ -120,14 +87,12 @@ export function noteProxyBlocked(target, ttlMs = BLOCKED_PROXY_COOLDOWN_MS) {
   return false;
 }
 
-/** Forget the refusals of a proxy that answered normally again. */
 export function clearProxyBlocked(target) {
   const key = proxyKey(target);
   if (!key) return;
   blockedProxies.delete(key);
 }
 
-/** Same check as isProxyBlocked() but for a raw proxy URL string. */
 export function isProxyUrlBlocked(proxyUrl) {
   const parsed = normalizeProxyUrl(proxyUrl);
   if (!parsed) return false;
@@ -156,10 +121,6 @@ function shouldBypassByNoProxy(targetUrl, noProxyValue) {
   });
 }
 
-/**
- * Open a tunnel through the proxy and return the connected socket, ready to be
- * handed to https.request({ socket }).
- */
 export function openProxyTunnel(proxyTarget, targetHost, targetPort = 443, options = {}) {
   const timeoutMs = options.timeoutMs ?? CONNECT_TIMEOUT_MS;
 
@@ -175,7 +136,6 @@ export function openProxyTunnel(proxyTarget, targetHost, targetPort = 443, optio
       try {
         socket.destroy();
       } catch {
-        /* ignore */
       }
       reject(err);
     };
@@ -211,7 +171,6 @@ export function openProxyTunnel(proxyTarget, targetHost, targetPort = 443, optio
           try {
             socket.destroy();
           } catch {
-            /* ignore */
           }
           reject(new Error(`proxy CONNECT failed: ${status || statusLine}`));
           return;

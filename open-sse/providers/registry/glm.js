@@ -16,15 +16,8 @@ export default {
     },
   },
   category: "oauth",
-  // Dual-auth like kimi: paste an API key, or OAuth-login with the Z.ai
-  // account to auto-mint a coding-plan key.
   authModes: ["oauth", "apikey"],
   hasOAuth: true,
-  // OAuth = ZCode CLI polling flow (apps/zcode-cli cli-oauth.ts) — no PKCE, no
-  // local callback: init mints a one-off poll token, the browser authorize_url
-  // is server-generated, and poll/ready carries the tokens. The Z.AI OAuth
-  // token is exchanged for a business JWT, then a long-lived coding-plan API
-  // key (no refresh grant — re-login on expiry, same as the official CLI).
   oauth: {
     providerId: "zai",
     cliInitUrl: "https://zcode.z.ai/api/v1/oauth/cli/init",
@@ -47,7 +40,6 @@ export default {
       url: "https://api.z.ai/api/monitor/usage/quota/limit",
     },
   },
-  // Multi-endpoint: pick the transport matching client sourceFormat to skip translation.
   transports: [
     {
       format: "openai",
@@ -73,7 +65,6 @@ export default {
     { id: "glm-4.6v", name: "GLM 4.6V (Vision)" },
   ],
   serviceKinds: ["llm", "webSearch"],
-  // Coding plan bundles web search on the same API key as chat.
   searchConfig: {
     baseUrl: "https://api.z.ai/api/mcp/web_search_prime/mcp",
     method: "POST",

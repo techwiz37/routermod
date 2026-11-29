@@ -10,8 +10,6 @@ import { BUY_KEY_SESSION_COOKIE } from "@/lib/auth/buyKeySession.js";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// GoBiz mutation reads are shared across every public payment page. A short
-// process-wide throttle keeps polling cheap without making a buyer wait long.
 const MIN_INTERVAL_MS = 6_000;
 if (!global._buyKeySync) global._buyKeySync = { at: 0 };
 const syncState = global._buyKeySync;

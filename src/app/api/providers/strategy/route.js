@@ -20,7 +20,6 @@ export async function PATCH(request) {
     const strategies = { ...(settings.providerStrategies || {}) };
     const entry = { ...(strategies[providerId] || {}) };
 
-    // Round-robin account rotation. Omit `strategy` to leave it untouched.
     if (Object.prototype.hasOwnProperty.call(body, "strategy")) {
       if (body.strategy === "round-robin") {
         entry.fallbackStrategy = "round-robin";
@@ -31,7 +30,6 @@ export async function PATCH(request) {
       }
     }
 
-    // RouterMod proxy pool + pool rotation. Omit to leave untouched.
     if (Object.prototype.hasOwnProperty.call(body, "proxyPoolId")) {
       const poolId = String(body.proxyPoolId || "").trim();
       if (poolId && poolId !== "__none__") entry.proxyPoolId = poolId;
@@ -46,7 +44,6 @@ export async function PATCH(request) {
     if (Object.keys(entry).length) strategies[providerId] = entry;
     else delete strategies[providerId];
 
-    // updateSettings does read+merge+write inside one transaction.
     const updated = await updateSettings({ providerStrategies: strategies });
     return NextResponse.json({
       success: true,

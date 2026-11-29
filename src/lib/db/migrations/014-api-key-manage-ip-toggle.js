@@ -1,6 +1,3 @@
-// Admins can stop a key owner from editing their own IP blacklist while still
-// letting them see the recorded addresses. Default is enabled so existing keys
-// behave exactly as before the upgrade.
 export default {
   version: 14,
   name: "api-key-manage-ip-toggle",

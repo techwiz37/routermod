@@ -1,8 +1,6 @@
 import { getAdapter } from "../driver.js";
 import { parseJson, stringifyJson } from "../helpers/jsonCol.js";
 
-// Tombstones for models the user explicitly deleted. They keep a model out of
-// /v1/models even when the upstream /models endpoint still advertises it.
 const SCOPE = "deletedModels";
 
 export async function getDeletedModels() {

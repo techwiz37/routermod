@@ -15,10 +15,6 @@ export default function ConsoleFilter({ label, value, options, onChange, icon, s
   const selected = options.find((option) => option.value === value) || options[0];
   const filtered = options.filter((option) => option.label.toLowerCase().includes(query.trim().toLowerCase()));
 
-  // A trigger near the bottom of a phone viewport would otherwise open its
-  // menu completely below the fold, which reads as "the filter does nothing".
-  // On desktop the page scrolls, so the menu always opens downward there and
-  // never covers the stat tiles above it.
   const openMenu = () => {
     const rect = trigger.current?.getBoundingClientRect();
     if (rect && window.innerWidth < 640) {

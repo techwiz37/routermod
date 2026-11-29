@@ -4,7 +4,7 @@ import { killAppProcesses } from "@/lib/appUpdater";
 export async function POST() {
   try {
     await killAppProcesses();
-  } catch { /* best effort */ }
+  } catch {  }
 
   const response = NextResponse.json({ success: true, message: "Shutting down for manual update..." });
 

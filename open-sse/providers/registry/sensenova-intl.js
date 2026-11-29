@@ -1,7 +1,3 @@
-// SenseNova international platform (platform.sensenova.ai). Same OpenAI-compatible
-// wire as the China entry (sensenova.js), different host: keys are per-site, and
-// token.sensenova.cn rejects international keys (401 "Forbidden"), so each site is
-// its own provider with its own model catalog — same split as alicode/alicode-intl.
 export default {
   id: "sensenova-intl",
   alias: "sensenova-intl",
@@ -25,8 +21,6 @@ export default {
     baseUrl: "https://token.sensenova.ai/v1/chat/completions",
     validateUrl: "https://token.sensenova.ai/v1/models",
     quirks: {
-      // Thinking streams as `reasoning` (delta + message), not reasoning_content.
-      // stream.js lifts it so OpenAI-shaped clients don't lose reasoning-only chunks.
       reasoningAliasFields: true,
     },
   },

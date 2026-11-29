@@ -17,7 +17,6 @@ function formatDateTime(value) {
   return date.toLocaleString("id-ID");
 }
 
-/** Map a stored test status to a short chip label + tone. */
 function healthChip(status) {
   if (status === "active" || status === "success") return { label: "sehat", tone: "ok" };
   if (status === "error" || status === "failed") return { label: "gagal", tone: "danger" };
@@ -34,11 +33,8 @@ function normalizeFormData(data = {}) {
   };
 }
 
-// Rows rendered per page. Keeping this small keeps the DOM cheap even when
-// the pool contains thousands of proxies.
 const PAGE_SIZE = 20;
 
-/** Slice `items` into the requested page and describe the pagination state. */
 function paginate(items, page, size = PAGE_SIZE) {
   const list = items || [];
   const pageCount = Math.max(1, Math.ceil(list.length / size));
@@ -53,7 +49,6 @@ function paginate(items, page, size = PAGE_SIZE) {
   };
 }
 
-/** Compact page-number list with ellipsis for long ranges. */
 function pageNumbers(page, pageCount) {
   if (pageCount <= 7) {
     return Array.from({ length: pageCount }, (_, i) => i + 1);
@@ -129,7 +124,6 @@ function ProxyPager({ page, pageCount, total, onChange }) {
   );
 }
 
-/** Run `worker` over `items` with a bounded number of parallel requests. */
 async function runWithConcurrency(items, limit, worker) {
   let cursor = 0;
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
@@ -162,9 +156,7 @@ export default function ProxyPoolsPage() {
   const [netlifyForm, setNetlifyForm] = useState({ netlifyToken: "", projectName: "netlify-relay" });
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
-  // Result of the last import: saved / failed / skipped proxies.
   const [importResult, setImportResult] = useState(null);
-  // Live progress while the proxies are being tested.
   const [importProgress, setImportProgress] = useState(null);
   const [saveProgress, setSaveProgress] = useState(null);
   const [deploying, setDeploying] = useState(false);
@@ -180,8 +172,6 @@ export default function ProxyPoolsPage() {
   const relayMenuRef = useRef(null);
   const selectionAnchorRef = useRef(null);
   const notify = useNotificationStore();
-  // Keep typing responsive: filtering thousands of rows waits for the
-  // deferred value instead of blocking every keystroke.
   const deferredSearch = useDeferredValue(searchQuery);
   const visiblePools = useMemo(() => {
     const filtered = filterProxyPools(proxyPools, statusFilter);
@@ -202,8 +192,6 @@ export default function ProxyPoolsPage() {
   const visiblePoolsRef = useRef([]);
   useEffect(() => { visiblePoolsRef.current = visiblePools; }, [visiblePools]);
 
-  // Reset to the first page whenever the filter changes and clamp the page
-  // when rows disappear (delete, filter, search).
   useEffect(() => { setPage(1); }, [statusFilter, deferredSearch]);
   useEffect(() => {
     setPage((current) => Math.min(current, Math.max(1, Math.ceil(visiblePools.length / PAGE_SIZE))));
@@ -260,7 +248,6 @@ export default function ProxyPoolsPage() {
     resetForm();
   };
 
-  // Start the import job and follow its progress until it is finished.
   const runImport = async (entries, onProgress) => {
     const res = await fetch("/api/proxy-pools/import", {
       method: "POST",
@@ -305,7 +292,6 @@ export default function ProxyPoolsPage() {
       const isEdit = !!editingProxyPool;
 
       if (isEdit) {
-        // Editing keeps the stored state - no test needed.
         const res = await fetch(`/api/proxy-pools/${editingProxyPool.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -322,7 +308,6 @@ export default function ProxyPoolsPage() {
         return;
       }
 
-      // New pool: test it first, only a working proxy is stored.
       const data = await runImport(
         [
           {
@@ -481,7 +466,6 @@ export default function ProxyPoolsPage() {
       title: "Delete Proxy Pools",
       message: `Delete ${selectedIds.length} proxy pool(s)?`,
       onConfirm: async () => {
-        // A pending test can change a pool's status while confirmation is open.
         const targets = getVisibleProxyPoolSelection(visiblePoolsRef.current, selectedIds);
         setConfirmState(null);
         setBulkBusy(true);
@@ -831,7 +815,6 @@ export default function ProxyPoolsPage() {
       let skipped = 0;
       let failed = 0;
 
-      // The server tests every proxy and only stores the working ones.
       const data = await runImport(
         parsedEntries.map((entry) => ({
           name: entry.name,
@@ -878,14 +861,11 @@ export default function ProxyPoolsPage() {
     [proxyPools]
   );
 
-  // Pools whose health check failed - they can be removed in one click.
   const failedPools = useMemo(
     () => proxyPools.filter((p) => p.testStatus === "error" || p.testStatus === "failed"),
     [proxyPools]
   );
 
-  // Pools that share one exit IP rotate without changing the egress
-  // address, so the rotation cannot help against an IP based limit.
   const sharedExitIp = useMemo(() => {
     const byIp = new Map();
     for (const pool of proxyPools) {
@@ -922,7 +902,7 @@ export default function ProxyPoolsPage() {
         </section>
       ) : null}
 
-      {/* Hero */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">04</span>
@@ -936,7 +916,7 @@ export default function ProxyPoolsPage() {
         </p>
       </header>
 
-      {/* Summary tiles */}
+      {}
       <div className="an-grid proxy-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label="Total"
@@ -975,7 +955,7 @@ export default function ProxyPoolsPage() {
         />
       </div>
 
-      {/* Toolbar */}
+      {}
       <div className="an-toolbar an-toolbar-wrap proxy-toolbar">
         <div className="an-search">
           <span className="material-symbols-outlined">search</span>
@@ -1747,7 +1727,7 @@ export default function ProxyPoolsPage() {
         </div>
       </Modal>
 
-      {/* Confirm Modal */}
+      {}
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => setConfirmState(null)}

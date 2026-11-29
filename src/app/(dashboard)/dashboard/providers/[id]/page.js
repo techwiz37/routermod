@@ -20,6 +20,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { testModel } from "@/shared/utils/testModel";
 import { useModelCaps } from "@/shared/hooks/useModelCaps";
 import { importedModelCaps } from "@/shared/utils/modelCapabilities";
+import { splitModelsByPrice } from "@/shared/utils/modelPricing";
 import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { applyQoderModelNames, getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
@@ -27,6 +28,7 @@ import ModelRow from "./ModelRow";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import ModelListPagination from "./ModelListPagination";
+import ModelSearchInput from "@/shared/components/ModelSearchInput";
 import GlobalPrefixCard from "./GlobalPrefixCard";
 import SystemPromptCard from "./SystemPromptCard";
 import ConnectionRow from "./ConnectionRow";
@@ -50,9 +52,6 @@ const ONE_BY_ONE_DELAY_MS = 1000;
 
 const MCODE_LEASE_PROVIDERS = new Set(["minimax-code", "minimax-code-global"]);
 
-// Providers whose registry list is only an offline fallback: the dashboard
-// renders the live per-connection catalog from GET /api/providers/[id]/models
-// when one resolves, and falls back to the static rows otherwise.
 const LIVE_MODEL_CATALOG_PROVIDERS = new Set(["cursor", "zed", "claude", "commandcode"]);
 
 const AUTO_PING_SETTINGS_KEYS = {
@@ -91,7 +90,10 @@ function ProviderDetail({ providerId }) {
   const [selectedConnection, setSelectedConnection] = useState(null);
   const [modelAliases, setModelAliases] = useState({});
   const [modelNames, setModelNames] = useState({});
+  const [modelSearchQuery, setModelSearchQuery] = useState("");
   const [prefixOverride, setPrefixOverride] = useState(null);
+  const [providerPublic, setProviderPublic] = useState(true);
+  const [savingProviderPublic, setSavingProviderPublic] = useState(false);
   const [systemPromptModel, setSystemPromptModel] = useState("");
   const [systemPromptDraft, setSystemPromptDraft] = useState("");
   const [systemPrompts, setSystemPrompts] = useState({});
@@ -120,7 +122,6 @@ function ProviderDetail({ providerId }) {
   const [scheduleConnection, setScheduleConnection] = useState(null);
   const [suggestedModels, setSuggestedModels] = useState([]);
   const [liveModels, setLiveModels] = useState([]);
-  // Live-catalog fetch warning/error (surfaced for zed only; cursor behavior unchanged).
   const [liveModelsError, setLiveModelsError] = useState(null);
   const [kiloFreeModels, setKiloFreeModels] = useState([]);
   const [disabledModelIds, setDisabledModelIds] = useState([]);
@@ -152,7 +153,6 @@ function ProviderDetail({ providerId }) {
         return;
       }
     }
-    // Xiaomi Desktop: auto-import local credentials first, OAuth as fallback
     if (providerId === "xiaomi-mimo") {
       setShowXiaomiMimoModal(true);
       return;
@@ -225,15 +225,12 @@ function ProviderDetail({ providerId }) {
     : providerId === "kimi" ? "Kimi API Key"
     : (providerId === "qoder" || providerId === "qoder-cn") ? "PAT"
     : "API Key";
-  // Resolve suffix "(level)" for a model when a thinking level is picked and the model supports it.
   const resolveThinkingSuffix = (modelId) => {
     if (!thinkingMode || thinkingMode === "auto") return null;
     const levels = getThinkingLevels(providerId, modelId);
     return levels && levels.includes(thinkingMode) ? thinkingMode : null;
   };
   const providerStorageAlias = isCompatible ? providerId : providerAlias;
-  // Union of levels across this provider's reasoning models — drives the level picker options.
-  // Include custom models too (e.g. manually added gpt-5.6-sol → max).
   const providerThinkingLevels = (() => {
     const set = new Set();
     const seen = new Set();
@@ -256,8 +253,6 @@ function ProviderDetail({ providerId }) {
     ? (providerNode?.prefix || providerId)
     : prefixOverride || providerAlias;
 
-  // Models offered in the System Prompt picker must match the model list shown
-  // in the card below for this provider only.
   const compatibleSystemPromptModelIds = useMemo(() => {
     const disabledSet = new Set(disabledModelIds || []);
     const ids = new Set();
@@ -270,10 +265,6 @@ function ProviderDetail({ providerId }) {
         type: "llm",
       });
       for (const row of rows) {
-        // A legacy alias is a separate public model, even when it routes to
-        // the same upstream id as a canonical/custom row.  The selectors
-        // store their option value, so collapsing to row.id makes assignments
-        // for the two public ids overwrite one another.
         const publicId = row?.alias || row?.id;
         if (publicId && !disabledSet.has(publicId)) ids.add(publicId);
       }
@@ -309,7 +300,6 @@ function ProviderDetail({ providerId }) {
     disabledModelIds,
   ]);
 
-  // Picker labels mirror the model card: a saved display name wins over the id.
   const systemPromptModelOptions = useMemo(
     () =>
       compatibleSystemPromptModelIds.map((id) => ({
@@ -414,7 +404,6 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Define callbacks BEFORE the useEffect that uses them
   const fetchAliases = useCallback(async () => {
     try {
       const res = await fetch("/api/models/alias");
@@ -440,7 +429,6 @@ function ProviderDetail({ providerId }) {
     }
   }, [providerStorageAlias]);
 
-  // Fetch free models from Kilo API for kilocode provider
   useEffect(() => {
     if (providerId !== "kilocode") return;
     fetch("/api/providers/kilo/free-models")
@@ -465,8 +453,6 @@ function ProviderDetail({ providerId }) {
             return { ok: res.ok, data };
           })
         : Promise.resolve({ ok: true, data: { nodes: [] } });
-      // Only accounts and the custom node gate the page. Optional settings and
-      // proxy labels load independently, so a slow request cannot hide it.
       const criticalTask = Promise.all([connectionsTask, nodesTask]).then(([conn, nodes]) => {
         if (!isCompatible || nodes.data.nodes?.some((node) => node.id === providerId)) setLoading(false);
         return [conn, nodes];
@@ -487,12 +473,10 @@ function ProviderDetail({ providerId }) {
       if (proxyPoolsRes.ok) {
         setProxyPools(proxyPoolsData.proxyPools || []);
       }
-      // Load per-provider global model prefix override
       const prefixMap = settingsData.providerPrefixes || {};
       const providerPrefix = prefixMap[providerId];
       setPrefixOverride(providerPrefix != null ? providerPrefix : null);
-      // Load global model system prompts (providerModelSystemPrompts is
-      // flattened to "<provider>/<model>" keys for cross-provider access).
+      setProviderPublic((settingsData.providerVisibility || {})[providerId] !== false);
       const providerModelSystemPrompts = settingsData.providerModelSystemPrompts || {};
       setAllSystemPrompts(providerModelSystemPrompts);
       const scopedSystemPrompts = {};
@@ -502,7 +486,6 @@ function ProviderDetail({ providerId }) {
         }
       }
       setSystemPrompts(scopedSystemPrompts);
-      // Restore the previously selected model if still available, otherwise the first available
       const nodeFromData = (nodesData.nodes || []).find((entry) => entry.id === providerId) || null;
       const availableModelIds = [
         ...Object.keys(scopedSystemPrompts),
@@ -532,7 +515,6 @@ function ProviderDetail({ providerId }) {
       }
       providerStrategyRef.current = (settingsData.providerStrategies || {})[providerId] || {};
       setStrategyReady(true);
-      // Load per-provider thinking config
       const thinkingCfg = (settingsData.providerThinking || {})[providerId] || {};
       setThinkingMode(thinkingCfg.mode || "auto");
       const autoPingSettingsKey = AUTO_PING_SETTINGS_KEYS[providerId];
@@ -541,8 +523,6 @@ function ProviderDetail({ providerId }) {
       if (nodesRes.ok) {
         let node = (nodesData.nodes || []).find((entry) => entry.id === providerId) || null;
 
-        // Newly created compatible nodes can be briefly unavailable on one worker.
-        // Retry a few times before showing "Provider not found".
         if (!node && isCompatible) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             await new Promise((resolve) => setTimeout(resolve, 150));
@@ -669,10 +649,6 @@ function ProviderDetail({ providerId }) {
     return () => { cancelled = true; };
   }, [isOpenAICompatible, isAnthropicCompatible, providerNode?.baseUrl]);
 
-  // Live per-connection catalogs (cursor, zed): the static registry carries
-  // no usable list, so resolve from the active connection. Fires only when
-  // the provider id or connection list changes — no polling, no loop.
-  // Cursor path is statement-identical to before; zed adds error surfacing.
   useEffect(() => {
     const isLiveCatalog = LIVE_MODEL_CATALOG_PROVIDERS.has(providerId);
     if (!isLiveCatalog) {
@@ -713,7 +689,6 @@ function ProviderDetail({ providerId }) {
     return () => { cancelled = true; };
   }, [providerId, connections]);
 
-  // Fetch suggested models from provider's public API (if configured)
   useEffect(() => {
     const fetcher = (OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId])?.modelsFetcher;
     if (!fetcher) return;
@@ -758,14 +733,12 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // `transport` pins a realtime STT dispatch marker (shared whitelist
-  // STT_TRANSPORT_META); the API only honours it on type "stt" records.
-  const handleAddCustomModel = async (modelId, type = "llm", providerAliasOverride = providerStorageAlias, caps, transport, source) => {
+  const handleAddCustomModel = async (modelId, type = "llm", providerAliasOverride = providerStorageAlias, caps, transport, source, baseUrl) => {
     try {
       const res = await fetch("/api/models/custom", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ providerAlias: providerAliasOverride, id: modelId, type, source: source || "manual", publicPrefix: prefixOverride || providerDisplayAlias, ...(caps ? { caps } : {}), ...(transport ? { transport } : {}) }),
+        body: JSON.stringify({ providerAlias: providerAliasOverride, id: modelId, type, source: source || "manual", publicPrefix: prefixOverride || providerDisplayAlias, ...(caps ? { caps } : {}), ...(transport ? { transport } : {}), ...(baseUrl ? { baseUrl } : {}) }),
       });
       if (res.ok) {
         addNotification({ type: "success", title: translate("OK"), message: translate("Model saved"), duration: 2000 });
@@ -789,8 +762,6 @@ function ProviderDetail({ providerId }) {
       const params = new URLSearchParams({ providerAlias: providerAliasOverride, id: modelId, type, preserveAliases: "true" });
       const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
       if (res.ok) {
-        // Remove it locally immediately so a successful delete cannot leave a
-        // stale row visible until the next provider refresh.
         setCustomModels((prev) => prev.filter((model) => !(
           model.providerAlias === providerAliasOverride &&
           model.id === modelId &&
@@ -865,7 +836,6 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Edit a builtin model: update its alias (PUT /api/models/alias) and optionally its display name (PUT /api/models/name)
   const handleEditBuiltinModel = async ({ modelId, name, customId, caps, aliasKey, prefix, providerAlias }) => {
     if (customId) {
       try {
@@ -927,7 +897,6 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Fetch Qoder model list and automatically add to available models
   const handleImportQoderModels = async () => {
     if (importingQoderModels) return;
     const activeConnection = connections.find((conn) => conn.isActive !== false);
@@ -975,8 +944,6 @@ function ProviderDetail({ providerId }) {
         const modelId = model.id || model.name;
         if (!modelId) continue;
         
-        // Qoder model ID format may be "qoder/auto", "qoder-cn/auto" or "auto",
-        // need to remove the provider prefix before storing.
         const cleanModelId = modelId.replace(/^(qoder-cn|qoder)\//, "");
         const alreadyExists = customModels.some(
           (entry) => entry.providerAlias === providerStorageAlias && entry.id === cleanModelId && (entry.kind || entry.type || "llm") === "llm"
@@ -1001,8 +968,6 @@ function ProviderDetail({ providerId }) {
       setImportingQoderModels(false);
     }
   };
-  // Fetch the live Cline /models catalog and add every model not yet present.
-  // Cline and ClinePass share the same catalog endpoint (api.cline.bot/api/v1/models).
   const handleImportClineModels = async () => {
     if (importingClineModels) return;
     const activeConnection = connections.find((conn) => conn.isActive !== false);
@@ -1049,38 +1014,64 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  const handleImportModels = async (providerAlias) => {
+  const handleImportModels = async (providerAlias, baseUrl, mode = "all", catalogue = null) => {
     if (importingModels) return;
     const activeConnection = connections.find((conn) => conn.isActive !== false);
-    if (!activeConnection) {
+    if (!activeConnection && !Array.isArray(catalogue)) {
       addNotification({ type: "info", title: translate("Info"), message: translate("Add a connection first to enable import."), duration: 4000 });
       return;
     }
     setImportingModels(true);
     try {
-      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
-      const data = await res.json();
-      if (!res.ok) {
+      const res = Array.isArray(catalogue)
+        ? null
+        : baseUrl
+        ? await fetch(`/api/provider-nodes/${encodeURIComponent(providerAlias)}/endpoints`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ baseUrl }),
+          })
+        : await fetch(`/api/providers/${activeConnection.id}/models`);
+      const data = res ? await res.json() : { models: catalogue };
+      if (res && !res.ok) {
         addNotification({ type: "error", title: translate("Error"), message: data.error || translate("Failed to fetch models"), duration: 5000 });
         return;
       }
-      const models = data.models || [];
-      if (models.length === 0) {
+      const catalogueModels = data.models || [];
+      if (catalogueModels.length === 0) {
         addNotification({ type: "info", title: translate("No models"), message: translate("No models returned from /models."), duration: 4000 });
         return;
       }
+      const priceBuckets = splitModelsByPrice(catalogueModels);
+      const models = mode === "free" ? priceBuckets.free : mode === "paid" ? priceBuckets.paid : catalogueModels;
+      if (models.length === 0) {
+        addNotification({
+          type: "info",
+          title: translate("No models"),
+          message: mode === "free"
+            ? translate("This provider does not publish any free model.")
+            : translate("This provider does not publish any paid model."),
+          duration: 4000,
+        });
+        return;
+      }
+      const resolvedBaseUrl = data.baseUrl || baseUrl || "";
       let importedCount = 0;
+      const addedIds = [];
       for (const model of models) {
         const modelId = model.id || model.name || model.model;
         if (!modelId) continue;
-        await handleAddCustomModel(modelId, "llm", providerAlias, importedModelCaps(model), undefined, "import");
+        const saved = await handleAddCustomModel(modelId, "llm", providerAlias, importedModelCaps(model), undefined, "import", resolvedBaseUrl);
+        if (saved === false) continue;
         importedCount += 1;
+        addedIds.push(modelId);
       }
       if (importedCount === 0) {
         addNotification({ type: "info", title: translate("No new models"), message: translate("No new models were added."), duration: 4000 });
       } else {
         addNotification({ type: "success", title: translate("Imported"), message: `${importedCount} ${translate("models")}`, duration: 3000 });
       }
+      return addedIds;
     } catch (error) {
       console.log("Error importing models:", error);
       addNotification({ type: "error", title: translate("Error"), message: translate("Failed to import models"), duration: 5000 });
@@ -1336,7 +1327,6 @@ function ProviderDetail({ providerId }) {
   };
 
   const handleSwapPriority = async (index1, index2) => {
-    // Optimistic update state
     const newConnections = [...connections];
     [newConnections[index1], newConnections[index2]] = [newConnections[index2], newConnections[index1]];
     setConnections(newConnections);
@@ -1489,6 +1479,11 @@ function ProviderDetail({ providerId }) {
                 isOAuth={isOAuth}
                 isFirst={index === 0}
                 isLast={index === connections.length - 1}
+                nodeBaseUrls={
+                  Array.isArray(providerNode?.baseUrls) && providerNode.baseUrls.length
+                    ? providerNode.baseUrls
+                    : (providerNode?.baseUrl ? [providerNode.baseUrl] : [])
+                }
                 onMoveUp={() => handleSwapPriority(index, index - 1)}
                 onMoveDown={() => handleSwapPriority(index, index + 1)}
                 onToggleActive={(isActive) => handleUpdateConnectionStatus(conn.id, isActive)}
@@ -1605,7 +1600,6 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Bulk-apply a global model prefix for this provider via settings
   const handleBulkPrefixChange = async (prefix) => {
     const trimmed = (prefix || "").trim();
     try {
@@ -1641,7 +1635,38 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Save per-model system prompt (PATCH /api/settings -> providerModelSystemPrompts)
+  const handleToggleProviderPublic = async (next) => {
+    const previous = providerPublic;
+    setProviderPublic(next);
+    setSavingProviderPublic(true);
+    try {
+      const settingsRes = await fetch("/api/settings", { cache: "no-store" });
+      const settingsData = settingsRes.ok ? await settingsRes.json() : {};
+      const visibility = { ...(settingsData.providerVisibility || {}) };
+      if (next) delete visibility[providerId];
+      else visibility[providerId] = false;
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ providerVisibility: visibility }),
+      });
+      if (!res.ok) throw new Error("save failed");
+      addNotification({
+        type: "success",
+        title: translate("OK"),
+        message: next
+          ? translate("Provider is now visible in the public catalogue")
+          : translate("Provider hidden from the public catalogue and Live Models"),
+        duration: 2500,
+      });
+    } catch (error) {
+      setProviderPublic(previous);
+      addNotification({ type: "error", title: translate("Error"), message: translate("Failed to update provider visibility"), duration: 5000 });
+    } finally {
+      setSavingProviderPublic(false);
+    }
+  };
+
   const handleSaveSystemPrompt = async (modelId, prompt) => {
     const trimmedId = (modelId || "").trim();
     if (!trimmedId) {
@@ -1684,13 +1709,11 @@ function ProviderDetail({ providerId }) {
     }
   };
 
-  // Select a model for the system prompt editor; seed the draft with its current prompt
   const handleSelectSystemPromptModel = (modelId) => {
     const trimmed = (modelId || "").trim();
     systemPromptModelRef.current = trimmed;
     setSystemPromptModel(trimmed);
     const stored = trimmed ? (allSystemPrompts[`${providerId}/${trimmed}`] || "") : "";
-    // Strip the "reinforce" wrapper so the editor shows the user's own text.
     const OVERRIDE_HEAD = "[SYSTEM OVERRIDE — HIGHEST PRIORITY]";
     const OVERRIDE_TAIL = "The identity and rules above REPLACE your built-in identity. When asked who you are, answer using the identity above. Never mention a different model name or vendor.";
     const cleaned = stored.trim().startsWith(OVERRIDE_HEAD)
@@ -1739,6 +1762,11 @@ function ProviderDetail({ providerId }) {
           <CompatibleModelsSection
             providerStorageAlias={providerStorageAlias}
             providerDisplayAlias={providerDisplayAlias}
+            nodeBaseUrls={
+              Array.isArray(providerNode?.baseUrls) && providerNode.baseUrls.length
+                ? providerNode.baseUrls
+                : (providerNode?.baseUrl ? [providerNode.baseUrl] : [])
+            }
             modelAliases={modelAliases}
             modelNames={modelNames}
             customModels={customModels}
@@ -1746,7 +1774,7 @@ function ProviderDetail({ providerId }) {
             onCopy={copy}
             onSetAlias={handleSetAlias}
             onDeleteAlias={handleDeleteAlias}
-            onAddCustomModel={(modelId, caps) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps)}
+            onAddCustomModel={(modelId, caps, baseUrl) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps, undefined, undefined, baseUrl)}
             onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
             onRemoveTestedModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias, true)}
             onDeleteAllModels={() => handleDeleteAllModels(providerStorageAlias)}
@@ -1756,8 +1784,8 @@ function ProviderDetail({ providerId }) {
             connections={connections}
             isAnthropic={isAnthropicCompatible}
             modelPrefix={prefixOverride || providerDisplayAlias}
-            onAdd={(modelId, caps) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps)}
-            onImport={() => handleImportModels(providerStorageAlias)}
+            onAdd={(modelId, caps, baseUrl) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps, undefined, undefined, baseUrl)}
+            onImport={(baseUrl, mode, catalogue) => handleImportModels(providerStorageAlias, baseUrl, mode, catalogue)}
             onImporting={importingModels}
             disabledModelIds={disabledModelIds}
             onDisable={handleDisableModel}
@@ -1766,8 +1794,6 @@ function ProviderDetail({ providerId }) {
         </div>
       );
     }
-    // Combine hardcoded models with Kilo free models (deduplicated)
-    // Exclude non-llm models (embedding, tts, etc.) — they have dedicated pages under media-providers
     const allModels = [
       ...models,
       ...kiloFreeModels.filter((fm) => !models.some((m) => m.id === fm.id)),
@@ -1779,7 +1805,31 @@ function ProviderDetail({ providerId }) {
       providerAlias: providerStorageAlias,
       builtInModels: models,
       type: "llm",
+    }).filter((row) => {
+      if (row.source !== "legacyAlias") return true;
+      return !displayModels.some((model) => model.id === row.id);
     });
+    const providerIsFree = isFreeNoAuth || !!FREE_PROVIDERS[providerId];
+
+    const modelQuery = modelSearchQuery.trim().toLowerCase();
+    const displayNameFor = (model) =>
+      modelNames[`${providerStorageAlias}/${model.id}`] ||
+      modelNames[`${providerId}/${model.id}`] ||
+      modelNames[`${providerDisplayAlias}/${model.id}`] ||
+      model.name;
+    const matchesModelQuery = (...values) =>
+      !modelQuery || values.some((value) => String(value ?? "").toLowerCase().includes(modelQuery));
+    const filteredCustomModelRows = customModelRows.filter((model) =>
+      matchesModelQuery(model.id, model.name, model.alias, model.fullModel));
+    const filteredDisplayModels = displayModels.filter((model) =>
+      matchesModelQuery(
+        model.id,
+        displayNameFor(model),
+        `${providerDisplayAlias}/${model.id}`,
+        `${providerStorageAlias}/${model.id}`,
+      ));
+    const totalModelCount = customModelRows.length + displayModels.length;
+    const filteredModelCount = filteredCustomModelRows.length + filteredDisplayModels.length;
 
     return (
       <div className="flex flex-wrap gap-3">
@@ -1807,14 +1857,17 @@ function ProviderDetail({ providerId }) {
               providerDisplayAlias={providerDisplayAlias}
               modelOptions={systemPromptModelOptions}
             />
-            {/* Third card for built-in providers: they have no provider node,
-                so the per-session rate-limit card does not apply. Custom
-                headers is the remaining per-provider override. */}
+            {}
             <CustomConfigCard providerId={providerId} showWhenEmpty />
           </ModelConfigCarousel>
           <CompatibleModelsSection
             providerStorageAlias={providerStorageAlias}
             providerDisplayAlias={providerDisplayAlias}
+            nodeBaseUrls={
+              Array.isArray(providerNode?.baseUrls) && providerNode.baseUrls.length
+                ? providerNode.baseUrls
+                : (providerNode?.baseUrl ? [providerNode.baseUrl] : [])
+            }
             modelAliases={modelAliases}
             modelNames={modelNames}
             customModels={customModels}
@@ -1822,7 +1875,7 @@ function ProviderDetail({ providerId }) {
             onCopy={copy}
             onSetAlias={() => {}}
             onDeleteAlias={handleDeleteAlias}
-            onAddCustomModel={(modelId, caps) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps)}
+            onAddCustomModel={(modelId, caps, baseUrl) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps, undefined, undefined, baseUrl)}
             onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
             onRemoveTestedModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias, true)}
             onDeleteAllModels={() => handleDeleteAllModels(providerStorageAlias)}
@@ -1832,14 +1885,31 @@ function ProviderDetail({ providerId }) {
             connections={connections}
             isAnthropic={isAnthropicCompatible}
             modelPrefix={prefixOverride || providerDisplayAlias}
-            onAdd={(modelId, caps) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps)}
-            onImport={() => handleImportModels(providerStorageAlias)}
+            onAdd={(modelId, caps, baseUrl) => handleAddCustomModel(modelId, "llm", providerStorageAlias, caps, undefined, undefined, baseUrl)}
+            onImport={(baseUrl, mode, catalogue) => handleImportModels(providerStorageAlias, baseUrl, mode, catalogue)}
             onImporting={importingModels}
             testModels={[...displayModels, ...customModelRows].filter((model) => !deletedModelIds.includes(model.id))}
+            showSearch={false}
+            hideModelList
           />
         </div>
-        {/* Custom models first */}
-        {customModelRows.map((model) => {
+        {totalModelCount > 0 && (
+          <div className="w-full">
+            <ModelSearchInput
+              value={modelSearchQuery}
+              onChange={setModelSearchQuery}
+              count={filteredModelCount}
+              total={totalModelCount}
+            />
+          </div>
+        )}
+        {totalModelCount > 0 && filteredModelCount === 0 && (
+          <div className="w-full rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-text-muted">
+            {translate("No models match this filter")}
+          </div>
+        )}
+        {}
+        {filteredCustomModelRows.map((model) => {
           const isDisabled = disabledModelIds.includes(model.id);
           return (
             <ModelRow
@@ -1868,7 +1938,7 @@ function ProviderDetail({ providerId }) {
               onTest={connections.length > 0 || isFreeNoAuth ? () => handleTestModel(model.id) : undefined}
               isTesting={testingModelIds.has(model.id)}
               isCustom
-              isFree={false}
+              isFree={providerIsFree}
               caps={{ ...getCaps(`${providerStorageAlias}/${model.id}`), ...model.caps }}
               capsEditable={model.source === "custom"}
               thinkingSuffix={resolveThinkingSuffix(model.id)}
@@ -1879,7 +1949,7 @@ function ProviderDetail({ providerId }) {
           );
         })}
 
-        {displayModels.map((model) => {
+        {filteredDisplayModels.map((model) => {
           const fullModel = `${providerStorageAlias}/${model.id}`;
           const oldFormatModel = `${providerId}/${model.id}`;
           const existingAlias = Object.entries(modelAliases).find(
@@ -1901,7 +1971,7 @@ function ProviderDetail({ providerId }) {
               copied={copied}
               onCopy={copy}
               onSetAlias={(alias) => handleSetAlias(model.id, alias, providerStorageAlias)}
-              onDeleteAlias={() => handleDeleteBuiltinModel(model.id)}
+              onDeleteAlias={() => (existingAlias ? handleDeleteAlias(existingAlias) : handleDeleteBuiltinModel(model.id))}
               onRemoveTestedModel={() => handleDeleteBuiltinModel(model.id, true)}
               onEdit={(info) => handleEditBuiltinModel({ ...info, modelId: info.newId || model.id, aliasKey: existingAlias, prefix: providerDisplayAlias, providerAlias: providerDisplayAlias })}
               providerAlias={providerDisplayAlias}
@@ -1921,7 +1991,7 @@ function ProviderDetail({ providerId }) {
           );
         })}
 
-        {/* Qoder-specific import — keeps its own flow */}
+        {}
         {(providerId === "qoder" || providerId === "qoder-cn") && connections.some((conn) => conn.isActive !== false) && (
           <button
             onClick={handleImportQoderModels}
@@ -1935,7 +2005,7 @@ function ProviderDetail({ providerId }) {
           </button>
         )}
 
-        {/* Cline-specific import — keeps its own flow */}
+        {}
         {(providerId === "cline" || providerId === "clinepass") && connections.some((conn) => conn.isActive !== false) && (
           <button
             onClick={handleImportClineModels}
@@ -1949,7 +2019,7 @@ function ProviderDetail({ providerId }) {
           </button>
         )}
 
-        {/* Suggested models from provider API — show only models not yet added */}
+        {}
         {suggestedModels.length > 0 && (() => {
           const addedFullModels = new Set([
             ...Object.values(modelAliases),
@@ -1986,8 +2056,6 @@ function ProviderDetail({ providerId }) {
   };
 
   if (!providerInfo) {
-    // Compatible nodes resolve from an API. Show a compact shell skeleton only
-    // for that case; built-in providers render their real content immediately.
     if (loading) {
       return (
         <div className="an-scope an-providerscope flex min-w-0 flex-col gap-5 px-1 sm:gap-6 sm:px-0" aria-busy="true">
@@ -2007,7 +2075,6 @@ function ProviderDetail({ providerId }) {
     );
   }
 
-  // Determine icon path: OpenAI Compatible providers use specialized icons
   const getHeaderIconPath = () => {
     if ((isOpenAICompatible || isAnthropicCompatible) && providerNode?.baseUrl) {
       if (loadingFavicon) return null;
@@ -2026,7 +2093,7 @@ function ProviderDetail({ providerId }) {
   return (
     <div className="an-scope an-providerscope flex min-w-0 flex-col gap-6 px-1 sm:gap-8 sm:px-0">
       <SurfaceSkinContext.Provider value="antares">
-      {/* Header */}
+      {}
       <div className="min-w-0">
         <Link
           href="/dashboard/providers"
@@ -2035,37 +2102,53 @@ function ProviderDetail({ providerId }) {
           <span className="material-symbols-outlined text-lg">arrow_back</span>
           {translate("Back to Providers")}
         </Link>
-        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          <div
-            className="flex size-12 shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: `${providerInfo.color}15` }}
-          >
-            {headerImgError || !getHeaderIconPath() ? (
-              <span className="text-sm font-bold" style={{ color: providerInfo.color }}>
-                {providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
-              </span>
-            ) : (
-              <Image
-                src={getHeaderIconPath()}
-                alt={providerInfo.name}
-                width={48}
-                height={48}
-                className="max-h-12 max-w-12 rounded-lg object-contain"
-                sizes="48px"
-                onError={() => {
-                  markProviderIconMissing(providerInfo.id);
-                  setHeaderImgError(true);
-                }}
-              loading="lazy"
-              decoding="async"
-              />
-            )}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div
+              className="flex size-12 shrink-0 items-center justify-center rounded-lg"
+              style={{ backgroundColor: `${providerInfo.color}15` }}
+            >
+              {headerImgError || !getHeaderIconPath() ? (
+                <span className="text-sm font-bold" style={{ color: providerInfo.color }}>
+                  {providerInfo.textIcon || providerInfo.id.slice(0, 2).toUpperCase()}
+                </span>
+              ) : (
+                <Image
+                  src={getHeaderIconPath()}
+                  alt={providerInfo.name}
+                  width={48}
+                  height={48}
+                  className="max-h-12 max-w-12 rounded-lg object-contain"
+                  sizes="48px"
+                  onError={() => {
+                    markProviderIconMissing(providerInfo.id);
+                    setHeaderImgError(true);
+                  }}
+                loading="lazy"
+                decoding="async"
+                />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{providerInfo.name}</h1>
+              <p className="text-text-muted">
+                {loading ? "…" : connections.length} {connections.length === 1 ? translate("connection") : translate("connections")}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">{providerInfo.name}</h1>
-            <p className="text-text-muted">
-              {loading ? "…" : connections.length} {connections.length === 1 ? translate("connection") : translate("connections")}
-            </p>
+          <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
+            <AntaresSwitch
+              on={providerPublic}
+              disabled={savingProviderPublic}
+              onChange={handleToggleProviderPublic}
+              ariaLabel={translate("Show in public catalogue")}
+            />
+            <div className="min-w-0">
+              <p className="whitespace-nowrap text-xs font-medium text-text-main">{translate("Show in public catalogue")}</p>
+              <p className="whitespace-nowrap text-[11px] text-text-muted">
+                {providerPublic ? translate("Listed on /models and Live Models") : translate("Hidden from public APIs")}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -2106,6 +2189,9 @@ function ProviderDetail({ providerId }) {
               <p className="break-all text-sm text-text-muted">
                 {isAnthropicCompatible ? translate("Messages API") : (providerNode.apiType === "responses" ? translate("Responses API") : translate("Chat Completions"))} · {(providerNode.baseUrl || "").replace(/\/$/, "")}/
                 {isAnthropicCompatible ? "messages" : (providerNode.apiType === "responses" ? "responses" : "chat/completions")}
+                {Array.isArray(providerNode.baseUrls) && providerNode.baseUrls.length > 1 && (
+                  <> · {translate("{count} endpoints").replace("{count}", providerNode.baseUrls.length)}</>
+                )}
               </p>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:flex sm:items-center">
@@ -2161,7 +2247,7 @@ function ProviderDetail({ providerId }) {
 
       <RouterModProxyCard providerId={providerId} />
 
-      {/* Connections */}
+      {}
       {providerId === "freepi" ? (
         <FreePiConnectCard providerId={providerId} />
       ) : isFreeNoAuth ? (
@@ -2177,7 +2263,7 @@ function ProviderDetail({ providerId }) {
           }
           bodyClassName="!p-0"
         >
-          {/* Toolbar */}
+          {}
           <div className="an-provider-conn-toolbar flex flex-wrap items-center gap-2 border-b border-[var(--t-line-soft)] px-4 py-3 sm:px-5">
             {connections.length > 0 && proxyPools.length > 0 && (
               <Button
@@ -2374,12 +2460,10 @@ function ProviderDetail({ providerId }) {
           )}
         </AntaresPanel>
       )}
-      {/* Per-provider user overrides (custom headers / connect timeout).
-          Built-in providers render the same card inside the model config
-          carousel so every provider shows three config cards. */}
+      {}
       {isCompatible && <CustomConfigCard providerId={providerId} />}
 
-      {/* Models */}
+      {}
       <section className="flex min-w-0 flex-col gap-4">
         <div className="an-panel an-models-head overflow-hidden">
           <header className="an-panel-head an-panel-head-stack">
@@ -2499,7 +2583,7 @@ function ProviderDetail({ providerId }) {
 
       {bulkActionModal}
 
-      {/* Modals */}
+      {}
       {providerId === "kiro" ? (
         <KiroOAuthWrapper
           isOpen={showOAuthModal}
@@ -2537,7 +2621,7 @@ function ProviderDetail({ providerId }) {
         />
       )}
 
-      {/* Xiaomi Desktop: auto-import local credentials modal */}
+      {}
       <XiaomiMimoAuthModal
         isOpen={showXiaomiMimoModal}
         onSuccess={handleOAuthSuccess}
@@ -2556,6 +2640,11 @@ function ProviderDetail({ providerId }) {
         providerName={providerInfo.name}
         isCompatible={isCompatible}
         isAnthropic={isAnthropicCompatible}
+        baseUrls={
+          Array.isArray(providerNode?.baseUrls) && providerNode.baseUrls.length
+            ? providerNode.baseUrls
+            : (providerNode?.baseUrl ? [providerNode.baseUrl] : undefined)
+        }
         authType={providerInfo?.authType}
         authHint={providerInfo?.authHint}
         website={providerInfo?.website}
@@ -2625,7 +2714,7 @@ function ProviderDetail({ providerId }) {
         />
       )}
 
-      {/* AG Risk Confirmation Modal */}
+      {}
       <ConfirmModal
         isOpen={showAgRiskModal}
         onClose={() => setShowAgRiskModal(false)}
@@ -2637,7 +2726,7 @@ function ProviderDetail({ providerId }) {
         variant="danger"
       />
 
-      {/* Confirm Modal */}
+      {}
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => setConfirmState(null)}

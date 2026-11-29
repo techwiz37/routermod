@@ -29,8 +29,6 @@ function rowToKey(row) {
     hourLimit: Math.max(0, Number(row.hourLimit) || 0),
     monthLimit: Math.max(0, Number(row.monthLimit) || 0),
     tokenLimit: baseTokenLimit,
-    // Purchased topup tokens are additive and valid for a limited time. When
-    // the base quota is unlimited (0) the topup has no effect.
     topupTokens: topup.tokens,
     topupExpiresAt: topup.expiresAt,
     effectiveTokenLimit: baseTokenLimit > 0 ? baseTokenLimit + topup.tokens : baseTokenLimit,
@@ -44,7 +42,6 @@ function rowToKey(row) {
     maxConcurrentLimit: Math.max(0, Number(row.maxConcurrentLimit) || 0),
     maintenanceEnabled: row.maintenanceEnabled === 1 || row.maintenanceEnabled === true,
     maintenanceMessage: row.maintenanceMessage || "",
-    // Absent column on an old row means "allowed", matching the migration.
     changeKeyEnabled: row.changeKeyEnabled === undefined || row.changeKeyEnabled === null
       ? true
       : row.changeKeyEnabled === 1 || row.changeKeyEnabled === true,
@@ -79,6 +76,12 @@ export async function getApiKeys() {
     }
   }
   return rows.map(rowToKey);
+}
+
+export async function getFirstApiKeyId() {
+  const db = await getAdapter();
+  const row = db.get(`SELECT id FROM apiKeys ORDER BY createdAt ASC LIMIT 1`);
+  return row?.id || null;
 }
 
 export async function getApiKeyById(id) {
@@ -151,8 +154,6 @@ export async function validateApiKey(key) {
     [key]
   );
   if (!row) return false;
-  // Let the request policy produce the explicit "expired" response before
-  // it persists the automatic switch-off.
   const expiry = keyExpiryAt(row);
   if (expiry && Date.parse(expiry) <= Date.now()) {
     return true;

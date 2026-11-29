@@ -119,7 +119,6 @@ export default function RecentRequestsMonitor({ locale = "en" }) {
       if (inFlight) return;
       inFlight = true;
       try {
-        // The first render reuses the request started with the login bundle.
         const data = (usePrefetch && getLoginLogs())
           ? await getLoginLogs()
           : await loadLoginLogs();
@@ -155,9 +154,14 @@ export default function RecentRequestsMonitor({ locale = "en" }) {
 
     load(true);
     const timer = setInterval(() => load(false), 3000);
+    const onVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") load(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -217,7 +221,7 @@ export default function RecentRequestsMonitor({ locale = "en" }) {
           <span className="material-symbols-outlined" style={{ fontSize: 11, verticalAlign: "middle" }}>
             sync
           </span>
-          {" "}1.5s
+          {" "}3s
         </span>
       </div>
     </section>

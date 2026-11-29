@@ -14,7 +14,7 @@ export class CursorService {
     for (let i = 0; i < timestamp.length; i++) {
       const charCode = timestamp.charCodeAt(i);
       encoded.push(charCode ^ key);
-      key = (key + charCode) & 0xff; // Rolling key update
+      key = (key + charCode) & 0xff;
     }
 
     const base64Encoded = Buffer.from(encoded).toString("base64");
@@ -80,7 +80,7 @@ export class CursorService {
     return {
       accessToken,
       machineId,
-      expiresIn: 86400, // Cursor tokens typically last 24 hours
+      expiresIn: 86400,
       authMethod: "imported",
     };
   }

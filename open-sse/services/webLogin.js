@@ -1,13 +1,3 @@
-// Interactive web login capture for web-cookie providers.
-//
-// Opens a persistent HEADED Chrome window at the provider's login page using a
-// per-provider profile under <DATA_DIR>/browser-profiles/web-login/. The user
-// logs in by hand (and clears any Cloudflare challenge in that window); we
-// poll the context until every required token from webLoginConfig is present,
-// then serialize the whole cookie jar as a paste-equivalent credential.
-//
-// The profile persists, so a repeat login usually finds the session still
-// alive and resolves in one poll — and a warm profile keeps cf_clearance.
 
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -21,8 +11,6 @@ import { resolveSystemChromeExecutable } from "../executors/browserExecutableChe
 const POLL_INTERVAL_MS = 1500;
 const LOGIN_TIMEOUT_MS = 300000;
 
-// Shared browser profiles: one Google login in a profile makes every
-// "Continue with Google" provider login a single click.
 function profileDir(profileName) {
   return path.join(getWritableDataDir(), "browser-profiles", sanitizeProfileName(profileName));
 }
@@ -33,7 +21,6 @@ function matchesDomain(cookieDomain, cookie) {
   return !want || host === want || host.endsWith(`.${want}`);
 }
 
-/** Direct cookie value, or the joined `.0/.1/…` chunks (NextAuth/Supabase split large values). */
 function findCookieValue(jar, source) {
   for (const name of [source.name, ...(source.names || [])]) {
     if (!name) continue;
@@ -52,11 +39,6 @@ function findCookieValue(jar, source) {
   return null;
 }
 
-/**
- * Read the required tokens from a live browser context.
- * Returns { ready, cookieHeader, localStorageValues }.
- * Exported so the login flow can be exercised without a real browser.
- */
 export async function harvest(context, config) {
   const cookies = (await context.cookies()).filter((cookie) => matchesDomain(config.cookieDomain, cookie));
   const jar = new Map(cookies.map((cookie) => [cookie.name, cookie.value]));
@@ -76,14 +58,12 @@ export async function harvest(context, config) {
       }, config.tokenSources.filter((source) => source.type === "localStorage").map((source) => source.name));
       Object.assign(localStorageValues, found);
     } catch {
-      // Page may be mid-navigation; try the next page.
     }
   }
   const ready = config.tokenSources.every((source) => {
     const value = source.type === "cookie"
       ? findCookieValue(jar, source)
       : (localStorageValues[source.name] || null);
-    // Optional sources enrich the credential without gating completion.
     if (source.optional) return true;
     if (!value) return false;
     if (source.validateCookie) return source.validateCookie(value);
@@ -100,18 +80,14 @@ export async function harvest(context, config) {
   return { ready, cookieHeader, localStorageValues };
 }
 
-// providerId -> { status, startedAt, credential?, error? }
 const sessions = new Map();
 
-// One Chromium lock per profile dir: a second launch on the same persistent
-// profile fails, so refuse up front with an actionable message.
-const busyProfiles = new Map(); // profileName -> providerId
+const busyProfiles = new Map();
 
 export function getWebLoginStatus(providerId) {
   return sessions.get(providerId) || null;
 }
 
-/** Existing browser profiles the user can pick from (shared across providers). */
 export function listWebLoginProfiles() {
   const root = path.join(getWritableDataDir(), "browser-profiles");
   try {
@@ -131,7 +107,6 @@ export function cancelWebLogin(providerId) {
   return true;
 }
 
-/** "default" unless the user picked/created a named profile. */
 function sanitizeProfileName(name) {
   const cleaned = String(name || "").trim().replace(/[^a-zA-Z0-9_-]/g, "-").slice(0, 40);
   return cleaned || "default";
@@ -150,7 +125,6 @@ export async function startWebLogin(providerId, profileName = "default") {
   const session = { providerId, profile, status: "running", startedAt: Date.now(), cancelled: false };
   sessions.set(providerId, session);
   busyProfiles.set(profile, providerId);
-  // Fire-and-forget: callers poll getWebLoginStatus().
   runLogin(session, config)
     .catch((error) => {
       session.status = "error";
@@ -160,11 +134,9 @@ export async function startWebLogin(providerId, profileName = "default") {
   return session;
 }
 
-// Chromium leaves Singleton* lock files when a launch is killed; a stale lock
-// makes every next launch fail with "ProcessSingleton". Remove and retry once.
 function clearStaleSingletonLocks(dir) {
   for (const name of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) {
-    try { rmSync(join(dir, name), { force: true }); } catch { /* best-effort */ }
+    try { rmSync(join(dir, name), { force: true }); } catch {  }
   }
 }
 
@@ -220,7 +192,6 @@ async function runLogin(session, config) {
           const parsed = JSON.parse(val);
           if (parsed && typeof parsed.value === "string") val = parsed.value;
         } catch {
-          // not JSON, keep raw
         }
         session.credential = val;
       } else {
@@ -234,8 +205,6 @@ async function runLogin(session, config) {
   } finally {
     await context.close().catch(() => {});
     clearStaleSingletonLocks(dir);
-    // Chrome's caches balloon far past the session data we keep; drop them
-    // while the profile is closed and rebuilding is free.
     const pruned = pruneProfileCaches(dir);
     if (pruned.freedBytes > 0) {
       console.log("[webLogin] pruned", formatBytes(pruned.freedBytes), "from profile", session.profile);

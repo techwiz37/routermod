@@ -8,8 +8,6 @@ import { IP_BLACKLIST_MAX_ENTRIES, isIpBlacklisted, normalizeIp, parseIpBlacklis
 
 export const dynamic = "force-dynamic";
 
-// How many distinct addresses the page lists. Aggregated server-side so a
-// customer's own traffic stays proportional to its IP count, not its requests.
 const MAX_IPS = 500;
 
 function json(body, status = 200) {
@@ -28,16 +26,12 @@ async function activeKey(key) {
   return record;
 }
 
-// A key-dashboard session cookie carries the key it owns. The owner may only
-// change the IP blacklist; models, quotas and expiry stay administrator-only.
 
 function sessionRecord(request) {
   return activeKey(request.cookies.get(KEY_SESSION_COOKIE)?.value);
 }
 
 function sameOrigin(request) {
-  // SameSite=Lax does not stop same-site, cross-origin requests, so state
-  // changes also require the browser's destination authority to match Origin.
   const requestUrl = new URL(request.url);
   const publicOrigin = new URL(`${requestUrl.protocol}//${request.headers.get("host") || requestUrl.host}`).origin;
   return request.headers.get("origin") === publicOrigin &&
@@ -50,8 +44,6 @@ export async function GET(request) {
     if (!record) return json({ error: "Sesi key tidak valid. Masukkan API key kembali." }, 401);
 
     const db = await getAdapter();
-    // clientIp is stamped from the real connection (custom-server overwrites the
-    // forwarded header), so this list is what actually reached the API.
     const rows = db.all(
       `SELECT clientIp AS ip,
               COUNT(*) AS requests,
@@ -66,8 +58,6 @@ export async function GET(request) {
       [record.key, MAX_IPS]
     );
 
-    // Rows written before normalization existed can still contain an IPv4-mapped
-    // IPv6 form. Merge those onto the normalized address so a block hits both.
     const merged = new Map();
     for (const row of rows) {
       const ip = normalizeIp(row.ip);
@@ -96,8 +86,6 @@ export async function GET(request) {
 
     return json({
       key: { name: record.name, masked: maskApiKey(record.key), createdAt: record.createdAt || null },
-      // Read-only when the admin turns "Manage IP" off: the list and history
-      // stay visible, but the owner cannot change the blacklist.
       manageIpEnabled: record.manageIpEnabled !== false,
       permissions: record.access || { restricted: false, allow: [] },
       limits: {
@@ -149,7 +137,6 @@ export async function PATCH(request) {
     if (!updated) return json({ error: "Daftar IP tidak dapat disimpan. Coba lagi." }, 500);
     return json({ blacklist: updated.ipBlacklist || [] });
   } catch (error) {
-    // Database errors can contain values from other rows. Never echo them.
     console.error("[Key permissions] Save failed");
     return json({ error: "Daftar IP tidak dapat disimpan. Coba lagi." }, 500);
   }

@@ -1,7 +1,3 @@
-// veoaifree.com free media generator — WordPress AJAX API, no auth needed.
-// Rate limited (~6 requests/hour per IP). Video: full-video-generate →
-// final-video-results polling → mp4 artifact download. Image: nano-banana
-// generator returning URLs or raw base64 parts. Ported from OmniRoute.
 import dns from "node:dns";
 import { isIP } from "node:net";
 import { BaseExecutor } from "./base.js";
@@ -11,7 +7,7 @@ const AJAX_URL = `${BASE_URL}/wp-admin/admin-ajax.php`;
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
 const POLL_INTERVAL_MS = 20000;
-const MAX_POLLS = 30; // 10 minutes
+const MAX_POLLS = 30;
 const FETCH_TIMEOUT_MS = 30000;
 const ARTIFACT_MAX_BYTES = 100 * 1024 * 1024;
 const ARTIFACT_MAX_REDIRECTS = 3;
@@ -29,7 +25,6 @@ function isPrivateAddress(addr) {
       (o1 === 192 && o2 === 168) ||
       (o1 === 169 && o2 === 254);
   }
-  // IPv6: loopback, unique-local fc00::/7, link-local fe80::/10.
   return mapped === "::1" || mapped.startsWith("fc") || mapped.startsWith("fd") || mapped.startsWith("fe80") || mapped.startsWith("fe9") || mapped.startsWith("fea") || mapped.startsWith("feb");
 }
 
@@ -111,7 +106,7 @@ function mapAspectRatio(size, prefix) {
   const value = String(size || "").toLowerCase();
   if (/9:16|portrait/.test(value)) return `${prefix}_PORTRAIT`;
   if (/1:1|square/.test(value)) return `${prefix}_SQUARE`;
-  return `${prefix}_LANDSCAPE`; // default 16:9
+  return `${prefix}_LANDSCAPE`;
 }
 
 async function downloadArtifact(context, artifactUrl) {

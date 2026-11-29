@@ -39,7 +39,7 @@ function defaultExpiryInput() {
   return toLocalInput(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000));
 }
 
-const EMPTY_FORM = () => ({ code: "", tokens: "", expiresAt: defaultExpiryInput(), isActive: true });
+const EMPTY_FORM = () => ({ code: "", tokens: "", expiresAt: defaultExpiryInput(), isActive: true, maxClaims: "1" });
 
 export default function PromosPage() {
   const [promos, setPromos] = useState([]);
@@ -89,6 +89,7 @@ export default function PromosPage() {
       tokens: String(promo.tokens),
       expiresAt: toLocalInput(promo.expiresAt),
       isActive: promo.isActive,
+      maxClaims: String(promo.maxClaims ?? 1),
     });
     setFormError("");
     setEditorOpen(true);
@@ -102,6 +103,8 @@ export default function PromosPage() {
     const tokens = Math.floor(Number(form.tokens));
     if (!code) { setFormError(translate("Promo code is required.")); return; }
     if (!Number.isFinite(tokens) || tokens <= 0) { setFormError(translate("Token amount must be greater than zero.")); return; }
+    const maxClaims = Math.floor(Number(form.maxClaims || 1));
+    if (!Number.isFinite(maxClaims) || maxClaims < 1) { setFormError(translate("Max claims must be at least 1.")); return; }
     const expiry = new Date(form.expiresAt);
     if (!form.expiresAt || Number.isNaN(expiry.getTime())) { setFormError(translate("Choose a valid expiry date.")); return; }
 
@@ -115,6 +118,7 @@ export default function PromosPage() {
           tokens,
           expiresAt: expiry.toISOString(),
           isActive: form.isActive,
+          maxClaims,
         }),
         cache: "no-store",
       });
@@ -171,6 +175,13 @@ export default function PromosPage() {
   }
 
   const now = Date.now();
+  const tokenValue = Number.parseInt(String(form.tokens || "").trim(), 10);
+  const hasTokenValue = Number.isFinite(tokenValue) && tokenValue > 0;
+  const tokenHint = hasTokenValue
+    ? translate("{amount} tokens = {short}")
+        .replace("{amount}", new Intl.NumberFormat(locale).format(tokenValue))
+        .replace("{short}", compact(tokenValue, locale))
+    : translate("For example 1000000 = 1M tokens.");
   const activeCount = promos.filter((promo) => promo.isActive && Date.parse(promo.expiresAt) > now).length;
   const totalClaims = promos.reduce((sum, promo) => sum + (Number(promo.claimedCount) || 0), 0);
 
@@ -247,7 +258,7 @@ export default function PromosPage() {
                     <p className="mt-1.5 font-mono text-[10.5px] text-[var(--t-dim)]">
                       {translate("Expires")} {formatDateTime(promo.expiresAt, locale)}
                       {" · "}
-                      {translate("{count} claimed").replace("{count}", String(promo.claimedCount || 0))}
+                      {translate("{count} of {max} claimed").replace("{count}", String(promo.claimedCount || 0)).replace("{max}", String(promo.maxClaims ?? 1))}
                     </p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -275,7 +286,7 @@ export default function PromosPage() {
 
       <AntaresPanel icon="help" title={translate("How promos work")} subtitle={translate("Share the code with key owners. They claim it from the Promo page.")}>
         <ol className="topup-steps">
-          <li><span>1</span><p>{translate("Create a code, set how many tokens it grants, and choose an expiry date.")}</p></li>
+          <li><span>1</span><p>{translate("Create a code, set how many tokens it grants, choose an expiry date, and set how many keys may claim it.")}</p></li>
           <li><span>2</span><p>{translate("A key owner enters the code on the Promo page.")}</p></li>
           <li><span>3</span><p>{translate("The tokens are added to their topup balance and stay valid until the promo expiry, or longer if they already have a later topup expiry.")}</p></li>
         </ol>
@@ -316,7 +327,20 @@ export default function PromosPage() {
             value={form.tokens}
             onChange={(event) => setForm((previous) => ({ ...previous, tokens: event.target.value }))}
             placeholder="1000000"
-            hint={translate("For example 1000000 = 1M tokens.")}
+            hint={tokenHint}
+            required
+          />
+          <Input
+            variant="antares"
+            id="promo-max-claims"
+            label={translate("Max claims")}
+            type="number"
+            min={1}
+            step={1}
+            value={form.maxClaims}
+            onChange={(event) => setForm((previous) => ({ ...previous, maxClaims: event.target.value }))}
+            placeholder="1"
+            hint={translate("How many keys can claim this code in total. Each key can still claim it only once. Default 1.")}
             required
           />
           <Input

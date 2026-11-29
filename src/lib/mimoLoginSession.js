@@ -49,8 +49,8 @@ export function beginSession(region) {
   return {
     state: crypto.randomUUID(),
     region: normalizedRegion in MIMO_BASES ? normalizedRegion : DEFAULT_REGION,
-    proxyUrl: null, // resolved by the start route (env | local-probe for sgp | null)
-    jar: new Map(), // "name|domain|path" -> { name, value, domain, path }
+    proxyUrl: null,
+    jar: new Map(),
     status: "pending",
     createdAt: Date.now(),
     upstreamBase: resolveMimoRegionBase(region),
@@ -91,7 +91,7 @@ export function decodeSessionCookie(value) {
     if (value.startsWith("v2.")) {
       payload = JSON.parse(b64urlDecode(value.slice(3)));
     } else if (value.startsWith("v1.")) {
-      payload = JSON.parse(decodeURIComponent(value.slice(3))); // legacy
+      payload = JSON.parse(decodeURIComponent(value.slice(3)));
     } else {
       return null;
     }
@@ -311,7 +311,7 @@ export function rewriteMimoBases(text, direction, origin, upstreamBase = null) {
       fromBase.replace(/^https?:/, ""),
       fromBase.replaceAll("/", "\\/"),
       fromBase.replace("https://", "http://").replaceAll("/", "\\/"),
-    ]; // + protocol-relative + json escaped slashes
+    ];
     const toVariants = [
       toBase,
       toBase.replace("https://", "http://"),
@@ -423,7 +423,7 @@ async function socksFetch(url, init, proxyUrl) {
 }
 
 async function loginFetch(url, init, sessionProxyUrl = null) {
-  if (!sessionProxyUrl) return fetch(url, init); // direct — no agent machinery needed
+  if (!sessionProxyUrl) return fetch(url, init);
   const proxyOptions = { enabled: true, url: sessionProxyUrl };
   try {
     if (/^socks/i.test(sessionProxyUrl)) return await socksFetch(url, init, sessionProxyUrl);
@@ -464,7 +464,7 @@ const STRIP_UPSTREAM_HEADERS = new Set([
 
 export async function proxyAccountRequest(sess, req, origin) {
   const u = new URL(req.url);
-  u.searchParams.delete("__9r_sess"); // never forward our session to upstream
+  u.searchParams.delete("__9r_sess");
   const upstream = new URL(u.pathname + u.search, `https://${ACCOUNT_HOST}`);
 
   const upstreamStr = deRewriteUrl(upstream.toString(), origin, sess.upstreamBase);
@@ -485,7 +485,7 @@ export async function proxyAccountRequest(sess, req, origin) {
         return u.toString();
       }
       if (u.hostname === ACCOUNT_HOST) return u.toString();
-      return null; // some other origin — let our forced account values win
+      return null;
     } catch { return null; }
   };
   const rawOrigin = headers.origin || headers.Origin || null;

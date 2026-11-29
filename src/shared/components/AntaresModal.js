@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 import AntaresButton from "./AntaresButton";
 
-/**
- * Antares modal — login-page surface (thin line, soft radius, no traffic
- * lights) instead of the neobrutalism dialog used elsewhere in the app.
- */
 export default function AntaresModal({
   isOpen,
   onClose,
@@ -29,6 +26,18 @@ export default function AntaresModal({
     full: "max-w-2xl sm:max-w-4xl",
   };
 
+  const [portalRoot, setPortalRoot] = useState(null);
+
+  useEffect(() => {
+    let root = document.getElementById("routermod-modal-root");
+    if (!root) {
+      root = document.createElement("div");
+      root.id = "routermod-modal-root";
+      document.body.appendChild(root);
+    }
+    setPortalRoot(root);
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
@@ -46,10 +55,10 @@ export default function AntaresModal({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === "undefined" || !portalRoot) return null;
 
-  return (
-    <div className="an-scope fixed inset-0 z-[120] flex items-center justify-center p-2 sm:p-2.5 md:p-4 overflow-y-auto">
+  return createPortal(
+    <div className="an-scope fixed inset-0 z-[120] flex items-start sm:items-center justify-center overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-3 md:p-4">
       <div
         className="absolute inset-0 bg-black/65 backdrop-blur-[3px]"
         onClick={closeOnOverlay ? onClose : undefined}
@@ -59,16 +68,16 @@ export default function AntaresModal({
         role="dialog"
         aria-modal="true"
         className={cn(
-          "relative w-[calc(100%-1rem)] sm:w-full bg-[var(--t-card)] border border-[var(--t-line)] rounded-[14px]",
+          "relative w-full my-0 sm:my-auto bg-[var(--t-card)] border border-[var(--t-line)] rounded-[14px]",
           "shadow-[0_24px_60px_rgba(0,0,0,0.55)]",
-          "max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-1.25rem)] md:max-h-[calc(100dvh-2rem)] flex flex-col my-auto overflow-hidden",
+          "max-h-[calc(100svh-1rem)] sm:max-h-[calc(100svh-1.5rem)] md:max-h-[calc(100svh-2rem)] flex flex-col min-h-0 overflow-hidden",
           sizes[size],
           hideScrollbar && "scrollbar-none",
           className
         )}
       >
         {(title || subtitle) && (
-          <div className="sticky top-0 z-10 shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-[var(--t-line-soft)] bg-[var(--t-card)]">
+          <div className="shrink-0 flex items-start justify-between gap-3 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-[var(--t-line-soft)] bg-[var(--t-card)]">
             <div className="min-w-0 flex-1">
               {title && <h2 className="break-words text-[15px] font-medium text-[var(--t-ink)] leading-tight">{title}</h2>}
               {subtitle && <div className="an-panel-sub mt-1 break-words text-xs">{subtitle}</div>}
@@ -94,7 +103,7 @@ export default function AntaresModal({
         )}
       </div>
     </div>
-  );
+  , portalRoot);
 }
 
 AntaresModal.propTypes = {

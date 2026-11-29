@@ -1,9 +1,3 @@
-// Refresh a provider connection's credentials and persist the result.
-//
-// Lives in shared/services (not under src/app) so runtime-loaded schedulers —
-// quotaAutoPing, backgroundTokenRefresh — can import it without pulling in a
-// Next.js route handler. The /api/usage/[connectionId] route re-exports it
-// for backwards compatibility.
 
 import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
 import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";

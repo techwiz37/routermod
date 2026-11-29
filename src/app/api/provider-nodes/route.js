@@ -3,6 +3,7 @@ import { createProviderNode, getProviderNodes, getProviderNodeById } from "@/mod
 import { OPENAI_COMPATIBLE_PREFIX, ANTHROPIC_COMPATIBLE_PREFIX, CUSTOM_EMBEDDING_PREFIX } from "@/shared/constants/providers";
 import { generateId } from "@/shared/utils";
 import { getRequestLocale, localizedProviderMessage } from "@/lib/i18n/requestLocale";
+import { normalizeBaseUrls } from "@/lib/providerNodeBaseUrls";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export async function POST(request) {
   try {
     const locale = getRequestLocale(request);
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, systemPrompt, type } = body;
+    const { name, prefix, apiType, baseUrl, baseUrls, systemPrompt, type } = body;
 
     if (!name?.trim()) {
       return NextResponse.json({ error: localizedProviderMessage(locale, "nameRequired") }, { status: 400 });
@@ -51,12 +52,16 @@ export async function POST(request) {
         return NextResponse.json({ error: localizedProviderMessage(locale, "invalidNodeType") }, { status: 400 });
       }
 
+      const urls = normalizeBaseUrls({ baseUrls, baseUrl, kind: "openai-compatible" });
+      const primaryBaseUrl = urls[0] || OPENAI_COMPATIBLE_DEFAULTS.baseUrl;
+
       const node = await createProviderNode({
         id: `${OPENAI_COMPATIBLE_PREFIX}${apiType}-${generateId()}`,
         type: "openai-compatible",
         prefix: prefix.trim(),
         apiType,
-        baseUrl: (baseUrl || OPENAI_COMPATIBLE_DEFAULTS.baseUrl).trim(),
+        baseUrl: primaryBaseUrl,
+        baseUrls: urls.length ? urls : [primaryBaseUrl],
         name: name.trim(),
         systemPrompt: systemPrompt || null,
       });
@@ -64,16 +69,15 @@ export async function POST(request) {
     }
 
     if (nodeType === "custom-embedding") {
-      let sanitizedBaseUrl = (baseUrl || CUSTOM_EMBEDDING_DEFAULTS.baseUrl).trim().replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/embeddings")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -"/embeddings".length);
-      }
+      const urls = normalizeBaseUrls({ baseUrls, baseUrl, kind: "custom-embedding" });
+      const primaryBaseUrl = urls[0] || CUSTOM_EMBEDDING_DEFAULTS.baseUrl;
 
       const node = await createProviderNode({
         id: `${CUSTOM_EMBEDDING_PREFIX}${generateId()}`,
         type: "custom-embedding",
         prefix: prefix.trim(),
-        baseUrl: sanitizedBaseUrl,
+        baseUrl: primaryBaseUrl,
+        baseUrls: urls.length ? urls : [primaryBaseUrl],
         name: name.trim(),
         systemPrompt: systemPrompt || null,
       });
@@ -81,16 +85,15 @@ export async function POST(request) {
     }
 
     if (nodeType === "anthropic-compatible") {
-      let sanitizedBaseUrl = (baseUrl || ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl).trim().replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/messages")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -9); // remove /messages
-      }
+      const urls = normalizeBaseUrls({ baseUrls, baseUrl, kind: "anthropic-compatible" });
+      const primaryBaseUrl = urls[0] || ANTHROPIC_COMPATIBLE_DEFAULTS.baseUrl;
 
       const node = await createProviderNode({
         id: `${ANTHROPIC_COMPATIBLE_PREFIX}${generateId()}`,
         type: "anthropic-compatible",
         prefix: prefix.trim(),
-        baseUrl: sanitizedBaseUrl,
+        baseUrl: primaryBaseUrl,
+        baseUrls: urls.length ? urls : [primaryBaseUrl],
         name: name.trim(),
         systemPrompt: systemPrompt || null,
       });

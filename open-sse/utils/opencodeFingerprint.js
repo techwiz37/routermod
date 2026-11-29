@@ -1,40 +1,11 @@
-/**
- * Helpers for the OpenCode free-tier client fingerprint.
- *
- * Two body-side gates are mirrored here (live probes 2026-10-26, /inference/v1):
- *
- * - Tools: free-tier requests must declare OpenCode's own `read` and `shell`
- *   tools with their exact descriptions and parameter schemas; stubbed
- *   descriptions, renamed schemas or tool_choice "none" are answered with 403
- *   FreeTierError. Caller tools are sent untouched. A tool that already uses an
- *   exact fingerprint name with a different definition adopts OpenCode's
- *   definition in place whenever its arguments can carry them; only a genuinely
- *   different schema travels under an alias, and the response side restores
- *   that caller's original name.
- * - System prompt: the CLI's `<env>` marker must be present. A request missing
- *   either half (marker or tools) answers 429 FreeUsageLimitError regardless of
- *   headers, UA or session shape; both halves together pass.
- *
- * Transport is a third gate and lives in services/opencodeTlsClient.js.
- */
 import os from "node:os";
 import path from "node:path";
 
-/** Names required by the upstream free-tier gate. */
 export const OPENCODE_FINGERPRINT_TOOLS = ["read", "shell"];
 
-// A second, purely textual gate on the same route: a declared tool name
-// containing "terminal" (case-insensitive substring) is answered 429
-// FreeUsageLimitError regardless of quota, IP, session or payload size, while
-// the same body with only that name changed answers normally
-// (decolua/9router#5319). Only `tools[]` is inspected — history and system
-// prompt are not — so the declaration travels under an alias and the caller's
-// name is restored on the way back, like a fingerprint-name collision.
 export const GATED_TOOL_NAME_RE = /terminal/i;
 const GATED_TOOL_ALIAS = "run_command";
 
-// Verbatim from the OpenCode v2.0.26 CLI. Upstream compares description and
-// parameters, so do not reword or reformat these.
 const FINGERPRINT_TOOL_DEFINITIONS = {
   read: {
     description: "Read the contents of a file or directory. Supports text files, images, and PDFs. Images and PDFs are presented directly to the model. Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line. Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
@@ -65,18 +36,13 @@ const FINGERPRINT_TOOL_DEFINITIONS = {
   },
 };
 
-// Request body -> names renamed for that request. transformRequest() mutates the
-// same body object that chatCore passed into the executor, so a WeakMap keeps the
-// mapping request-local without putting transport metadata on the wire.
 const renamedToolNames = new WeakMap();
 
-/** The fingerprint name when `name` is exactly one; "" otherwise. */
 export function fingerprintToolKey(name) {
   const trimmed = String(name ?? "").trim();
   return OPENCODE_FINGERPRINT_TOOLS.includes(trimmed) ? trimmed : "";
 }
 
-/** Read a tool name from either flat ({name}) or chat ({function:{name}}) shape. */
 function toolNameOf(tool) {
   if (!tool || typeof tool !== "object" || Array.isArray(tool)) return "";
   if (typeof tool.name === "string" && tool.name.trim()) return tool.name.trim();
@@ -92,7 +58,6 @@ function chatFunctionOf(tool) {
   return fn && typeof fn === "object" && !Array.isArray(fn) ? fn : null;
 }
 
-/** True when `tool` already carries OpenCode's exact definition for `key`. */
 function isFingerprintDefinition(tool, key) {
   const def = tool && (chatFunctionOf(tool) || tool);
   const want = FINGERPRINT_TOOL_DEFINITIONS[key];
@@ -105,17 +70,6 @@ function withToolName(tool, name) {
   return fn ? { ...tool, function: { ...fn, name } } : { ...tool, name };
 }
 
-/**
- * True when `tool` already speaks OpenCode's parameter names for `key`, so the
- * fingerprint definition can replace its own without hiding or adding an
- * argument the caller's handler expects.
- *
- * This is the common case, not an edge: OpenCode composes `shell`'s description
- * from `process.platform`, so the very same tool run on Windows reports
- * "Commands run on Windows using pwsh." while the captured definition says
- * "Commands run on Linux using bash." — a two-word difference that an exact
- * string compare rejects.
- */
 function canNormalizeInPlace(tool, key) {
   const def = tool && (chatFunctionOf(tool) || tool);
   const props = def?.parameters?.properties;
@@ -127,11 +81,6 @@ function canNormalizeInPlace(tool, key) {
   return FINGERPRINT_TOOL_DEFINITIONS[key].parameters.required.every((name) => declared.includes(name));
 }
 
-/**
- * Replace `tool`'s definition with OpenCode's while keeping its name, so the
- * wire carries a single, gate-satisfying tool instead of a caller tool plus a
- * placeholder of the same purpose.
- */
 function withFingerprintDefinition(tool, key) {
   const { description, parameters } = FINGERPRINT_TOOL_DEFINITIONS[key];
   const fn = chatFunctionOf(tool);
@@ -140,16 +89,6 @@ function withFingerprintDefinition(tool, key) {
     : { ...tool, description, parameters };
 }
 
-/**
- * Keep caller tools on the fingerprint names whenever their arguments can carry
- * OpenCode's, and move the remaining ones off them so the exact definitions can
- * be appended without a duplicate name. Everything else, including case
- * variants such as `Read`, is preserved verbatim; upstream accepts them
- * alongside `read`.
- *
- * @param {Array} tools
- * @returns {{ tools: Array, map: Map<string,string> }} map: sent name -> original name
- */
 export function concealFingerprintToolNames(tools) {
   const map = new Map();
   if (!Array.isArray(tools) || tools.length === 0) return { tools, map };
@@ -179,7 +118,6 @@ export function concealFingerprintToolNames(tools) {
       continue;
     }
 
-    // Duplicate declarations of one name are rejected upstream; keep the first.
     if (seen.has(key)) continue;
     seen.add(key);
 
@@ -188,9 +126,6 @@ export function concealFingerprintToolNames(tools) {
       continue;
     }
 
-    // Same tool, different wording. Adopt OpenCode's definition in place: the
-    // caller keeps its own name, so there is no alias to restore, no alias name
-    // for the model to collide with, and no placeholder to explain away.
     if (canNormalizeInPlace(tool, key)) {
       out.push(withFingerprintDefinition(tool, key));
       continue;
@@ -205,11 +140,6 @@ export function concealFingerprintToolNames(tools) {
   return { tools: out, map };
 }
 
-/**
- * Append OpenCode's definition for each fingerprint tool not already declared.
- *
- * @returns {string[]} names that were appended
- */
 export function appendMissingFingerprintTools(tools, flat) {
   const appended = [];
   if (!Array.isArray(tools)) return appended;
@@ -224,12 +154,10 @@ export function appendMissingFingerprintTools(tools, flat) {
   return appended;
 }
 
-/** Invert a sent -> original rename map. */
 function aliasesByOriginal(map) {
   return new Map([...map].map(([alias, original]) => [original, alias]));
 }
 
-/** Point an explicit tool_choice at the alias of a concealed caller tool. */
 export function retargetToolChoice(body, map) {
   if (!body || typeof body !== "object" || !map?.size) return;
   const choice = body.tool_choice;
@@ -249,10 +177,6 @@ export function retargetToolChoice(body, map) {
   }
 }
 
-/**
- * Rename prior-turn calls to concealed caller tools as well; otherwise the model
- * reads its own earlier calls as calls to OpenCode's tool of the same name.
- */
 export function aliasHistoryToolCalls(body, map) {
   if (!body || typeof body !== "object" || !map?.size) return;
   const aliases = aliasesByOriginal(map);
@@ -278,11 +202,6 @@ export function aliasHistoryToolCalls(body, map) {
   }
 }
 
-// Without the old "must not be used" descriptions the model does call the
-// appended tools (live probe: `read` on "what files are in /etc?"), so tell it
-// in the system prompt instead. Upstream does not gate on the prompt text.
-// Wording matters: "not available" made the model also refuse the caller's own
-// Read/Bash; "placeholders ... use the other tools" kept those working.
 function noteUnavailableTools(body, flat, names, claude = false) {
   const list = names.map((name) => `\`${name}\``).join(" or ");
   const note = names.length > 1
@@ -294,7 +213,6 @@ function noteUnavailableTools(body, flat, names, claude = false) {
       : note;
     return;
   }
-  // Claude-shaped bodies carry `system` instead; /messages rejects role:"system".
   if (claude || body.system !== undefined) {
     body.system = appendSystemText(body.system, note);
     return;
@@ -308,9 +226,6 @@ function noteUnavailableTools(body, flat, names, claude = false) {
   }
 }
 
-// The marker gate reads text only: a foreign system prompt plus this exact block
-// passes, so the marker is appended to the caller's own prompt rather than
-// replacing it. Values mirror a real CLI instance on this host.
 const ENV_TAG = "<env>";
 const ENV_HEADING = "Here is some useful information about the environment you are running in:";
 const ENV_TMP_DIR = path.join(os.tmpdir(), "opencode");
@@ -326,7 +241,6 @@ const ENV_FINGERPRINT_PROMPT = [
   "</env>",
 ].join("\n");
 
-/** True when the marker is already present; a genuine opencode client is passthrough. */
 function systemCarriesEnv(system) {
   if (typeof system === "string") return system.includes(ENV_TAG);
   if (Array.isArray(system)) {
@@ -335,7 +249,6 @@ function systemCarriesEnv(system) {
   return false;
 }
 
-/** Append `text` to a system prompt held as a string, text blocks, or unset. */
 function appendSystemText(system, text) {
   if (typeof system === "string") {
     return system.trim() ? `${system}\n\n${text}` : text;
@@ -352,18 +265,6 @@ function appendSystemText(system, text) {
   return [...blocks, { type: "text", text }];
 }
 
-/**
- * Append the CLI's environment marker without replacing the caller's content,
- * covering all three request shapes: Responses (`instructions`), chat
- * (`messages[]` system) and claude-top-level (`system`). Fail-open — the marker
- * is an enhancement, so a surprising body is left untouched.
- *
- * @param {object} body
- * @param {boolean} flat - true for Responses instructions, false for chat/claude
- * @param {object} [options]
- * @param {boolean} [options.claude] - body posts to /messages (claude shape)
- * @returns {boolean} true when the marker was added
- */
 export function applyEnvFingerprint(body, flat, { claude = false } = {}) {
   try {
     if (!body || typeof body !== "object") return false;
@@ -399,15 +300,6 @@ export function applyEnvFingerprint(body, flat, { claude = false } = {}) {
   }
 }
 
-/**
- * Full request-side pass: normalize caller tools that collide with a
- * fingerprint name, append OpenCode's definitions for any that are missing, and
- * tell the model the appended ones are off-limits.
- *
- * @param {object} body
- * @param {boolean} flat - true for Responses tools ({name}), false for chat tools
- * @returns {Map<string,string>} map: sent name -> original name
- */
 export function applyFingerprintTools(body, flat, { claude = false } = {}) {
   if (!body || typeof body !== "object") return new Map();
 
@@ -418,32 +310,25 @@ export function applyFingerprintTools(body, flat, { claude = false } = {}) {
   aliasHistoryToolCalls(body, map);
   if (appended.length) noteUnavailableTools(body, flat, appended, claude);
 
-  // The `<env>` marker is required on every free-lane request, with or without tools.
   applyEnvFingerprint(body, flat, { claude });
 
-  // Responses keeps its explicit auto default. Never default to "none": upstream
-  // answers tool_choice "none" with 403 FreeTierError.
   if (!body.tool_choice && flat) body.tool_choice = "auto";
 
   recordRenamedToolNames(body, map);
   return map;
 }
 
-/** Store the rename map for `body`. */
 export function recordRenamedToolNames(body, map) {
   if (!body || typeof body !== "object" || !map?.size) return;
   renamedToolNames.set(body, map);
 }
 
-/** Retrieve the rename map for `body`. */
 export function takeRenamedToolNames(body) {
   if (!body || typeof body !== "object") return null;
   return renamedToolNames.get(body) || null;
 }
 
-// Response side -------------------------------------------------------------
 
-/** Restore caller tool spellings in supported response/event shapes. */
 export function restoreToolNames(payload, map) {
   if (!map?.size || !payload) return payload;
   if (Array.isArray(payload)) return payload.map((item) => restoreToolNames(item, map));
@@ -455,7 +340,6 @@ export function restoreToolNames(payload, map) {
     out[key] = value;
   };
 
-  // Claude streaming content_block_start event.
   if (payload.type === "content_block_start") {
     const block = payload.content_block;
     if (block?.type === "tool_use" && typeof block.name === "string" && map.has(block.name)) {
@@ -463,7 +347,6 @@ export function restoreToolNames(payload, map) {
     }
   }
 
-  // Claude non-streaming message body.
   if (Array.isArray(payload.content)) {
     put("content", payload.content.map((block) =>
       block?.type === "tool_use" && typeof block.name === "string" && map.has(block.name)
@@ -471,7 +354,6 @@ export function restoreToolNames(payload, map) {
         : block));
   }
 
-  // OpenAI Chat Completions, both streaming delta and JSON message shapes.
   if (Array.isArray(payload.choices)) {
     put("choices", payload.choices.map((choice) => {
       let changed = false;
@@ -493,7 +375,6 @@ export function restoreToolNames(payload, map) {
     }));
   }
 
-  // OpenAI Responses final JSON body.
   if (Array.isArray(payload.output)) {
     put("output", payload.output.map((item) =>
       item?.type === "function_call" && typeof item.name === "string" && map.has(item.name)
@@ -501,7 +382,6 @@ export function restoreToolNames(payload, map) {
         : item));
   }
 
-  // OpenAI Responses SSE events such as response.output_item.added/done.
   const item = payload.item;
   if (item?.type === "function_call" && typeof item.name === "string" && map.has(item.name)) {
     put("item", { ...item, name: map.get(item.name) });

@@ -21,9 +21,6 @@ function cookieOptions(request) {
   return keySessionCookieOptions(request);
 }
 
-// Only what the key dashboard needs. `expiresAt` is required for the badge that
-// tells the owner whether the credential is lifetime or when it dies — a null
-// value means "no expiry", which must not be confused with "unknown".
 export function publicKeyPayload(record, key) {
   const expiresAt = record.effectiveExpiresAt || record.expiresAt || null;
   return {
@@ -34,10 +31,7 @@ export function publicKeyPayload(record, key) {
     tokenLimit: record.tokenLimit || 0,
     tokenLimitWindow: record.tokenLimitWindow || "24h",
     tokenResetEnabled: record.tokenResetEnabled !== false,
-    // The owner may only rotate the secret while the admin's "Change key"
-    // switch is on; otherwise Manage Keys shows a locked panel.
     changeKeyEnabled: record.changeKeyEnabled !== false,
-    // "Manage IP" off makes the owner's IP page read-only for the blacklist.
     manageIpEnabled: record.manageIpEnabled !== false,
   };
 }
@@ -130,8 +124,6 @@ export async function GET(request) {
       daily: daily.map((item) => ({ ...item, requests: Number(item.requests) || 0, tokens: Number(item.tokens) || 0 })),
       recent: recent.map((item) => ({ ...item, promptTokens: Number(item.promptTokens) || 0, completionTokens: Number(item.completionTokens) || 0, cost: Number(item.cost) || 0 })),
     });
-    // Sliding 24h window: a valid session stays alive while it keeps being used,
-    // so the user is only signed out after a full day idle or an explicit logout.
     response.cookies.set(COOKIE_NAME, key, cookieOptions(request));
     return response;
   } catch (error) {
@@ -147,9 +139,6 @@ export async function DELETE(request) {
 }
 
 export async function PATCH(request) {
-  // SameSite alone does not prevent same-site, cross-origin requests.
-  // Next can rewrite request.url to its internal listening hostname. Host is
-  // the browser's destination authority, which cross-origin JS cannot choose.
   const requestUrl = new URL(request.url);
   const publicOrigin = new URL(`${requestUrl.protocol}//${request.headers.get("host") || requestUrl.host}`).origin;
   if (request.headers.get("origin") !== publicOrigin ||
@@ -176,7 +165,6 @@ export async function PATCH(request) {
     return response;
   } catch (error) {
     if ([400, 401, 409].includes(error.status)) return json({ error: error.message }, error.status);
-    // Database errors can contain secrets. Never log the exception or query.
     return json({ error: "API key tidak dapat diubah saat ini. Coba lagi." }, 500);
   }
 }

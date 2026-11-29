@@ -1,4 +1,3 @@
-// Contact channels shown on the "Hubungi Developer" page.
 export const CONTACTS = [
   {
     platform: "Telegram",

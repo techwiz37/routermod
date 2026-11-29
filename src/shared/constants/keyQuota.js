@@ -1,7 +1,5 @@
-// Rolling windows available for the per-key token quota.
-// `ms` is the lookback used when summing usageHistory rows.
 export const TOKEN_WINDOWS = {
-  "1m": { ms: 60 * 1000, label: "1 minute" }, // For testing only
+  "1m": { ms: 60 * 1000, label: "1 minute" },
   "1h": { ms: 60 * 60 * 1000, label: "1 hour" },
   "24h": { ms: 24 * 60 * 60 * 1000, label: "24 hours" },
   "7d": { ms: 7 * 24 * 60 * 60 * 1000, label: "7 days" },
@@ -14,12 +12,6 @@ export function tokenWindowMs(window) {
   return (TOKEN_WINDOWS[window] || TOKEN_WINDOWS[DEFAULT_TOKEN_WINDOW]).ms;
 }
 
-/**
- * Absolute expiry for a key. An explicit expiresAt always wins. Otherwise a
- * quota with "Reset token" turned off is a fixed lifetime: the key dies when
- * the window ends, whether or not any tokens are left. A quota that resets
- * every window never expires on its own.
- */
 export function keyExpiryAt(record) {
   if (!record) return null;
   if (record.expiresAt) return record.expiresAt;

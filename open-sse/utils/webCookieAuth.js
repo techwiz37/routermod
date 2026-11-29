@@ -1,6 +1,3 @@
-// Cookie-input normalization for web-cookie providers.
-// Accepts whatever the user pasted (bare value, `name=value`, full DevTools
-// blob, or a cookie-editor JSON array) and produces a `Cookie` header string.
 
 export function stripCookieInputPrefix(rawValue) {
   const trimmed = (rawValue || "").trim();
@@ -10,18 +7,6 @@ export function stripCookieInputPrefix(rawValue) {
   return withoutBearer.replace(/^cookie:/i, "").trim();
 }
 
-/**
- * Parse a JSON array of cookie objects (or a {cookies: [...]} export) into a header.
- *
- * Accepts the format exported by browser cookie-editor extensions / DevTools:
- * [{"name":"sso","value":"eyJ0eXAi...","domain":".example.com","path":"/"}]
- *
- * Only `name` and `value` are required. Extra fields are silently ignored —
- * they describe the cookie but are not part of the `Cookie` request header.
- *
- * Returns null if the input is not JSON (pass-through).
- * Throws on a JSON entry missing the required `name` or `value` field.
- */
 export function parseJsonCookiesToHeader(rawValue) {
   const trimmed = (rawValue || "").trim();
   if (!trimmed || (!trimmed.startsWith("[") && !trimmed.startsWith("{"))) return null;
@@ -55,7 +40,6 @@ export function parseJsonCookiesToHeader(rawValue) {
   return parts.join("; ");
 }
 
-/** Normalize a complete cookie jar without treating a bare value as a session. */
 export function normalizeCookieHeaderInput(rawValue) {
   const stripped = stripCookieInputPrefix(String(rawValue ?? ""));
   const jsonResult = parseJsonCookiesToHeader(stripped);
@@ -82,7 +66,6 @@ export function normalizeSessionCookieHeader(rawValue, defaultCookieName) {
   return `${defaultCookieName}=${stripped}`;
 }
 
-/** Cookie attributes that appear in a raw blob but are not name=value pairs. */
 const COOKIE_ATTRIBUTE_NAMES = new Set([
   "path",
   "domain",
@@ -93,13 +76,6 @@ const COOKIE_ATTRIBUTE_NAMES = new Set([
   "samesite",
 ]);
 
-/**
- * Parse a Cookie header into Playwright `addCookies()` entries.
- *
- * `__Host-` cookies must be host-only (no Domain attribute) — Chrome rejects
- * the whole batch with "Invalid cookie fields" when one carries a domain — and
- * the host must be concrete (no leading dot). Everything else gets `domain`.
- */
 export function toPlaywrightCookies(rawValue, defaultDomain) {
   const entries = [];
   for (const part of String(rawValue || "").split(";")) {
@@ -128,13 +104,6 @@ export function toPlaywrightCookies(rawValue, defaultDomain) {
   return entries;
 }
 
-/**
- * Extract a single cookie's value from whatever the user pasted. Handles:
- *   - bare value:                "eyJ0eXAi..."              → "eyJ0eXAi..."
- *   - single pair:               "sso=eyJ0eXAi..."          → "eyJ0eXAi..."
- *   - full DevTools cookie blob: "foo=1; sso=eyJ...; bar=2" → "eyJ..."
- * Returns "" if a blob is given that does not contain the named cookie.
- */
 export function extractCookieValue(rawValue, cookieName) {
   const trimmed = stripCookieInputPrefix(rawValue);
   if (!trimmed) return "";
@@ -151,16 +120,6 @@ export function extractCookieValue(rawValue, cookieName) {
   return trimmed;
 }
 
-/**
- * Build the `Cookie` header value for grok.com from whatever the user pasted.
- *
- * Always emits `sso=<value>`. When the pasted blob also carries the paired
- * `sso-rw` write cookie, it is forwarded too — Grok's anti-bot rejects requests
- * that send `sso` without `sso-rw`. The Cloudflare cookies `cf_clearance` and
- * `__cf_bm` are forwarded the same way when present. Like `sso-rw`, each is
- * appended only when it appears as a real cookie pair, so a bare `sso` blob
- * still produces exactly `sso=<value>`.
- */
 export function buildGrokCookieHeader(rawValue) {
   const sso = extractCookieValue(rawValue, "sso");
   if (!sso) return "";
@@ -175,11 +134,8 @@ export function buildGrokCookieHeader(rawValue) {
   return parts.join("; ");
 }
 
-/** Extract Kimi Web's current localStorage access token, with legacy cookie compatibility. */
 
-/** Extract Kimi Web refresh_token from key-value, raw string, or localStorage JSON dump. */
 
-/** Extract both access_token and refresh_token from user input. */
 
 export function normalizeSessionCookieHeaders(rawValues, defaultCookieName) {
   const seen = new Set();

@@ -51,11 +51,6 @@ function percentage(used, limit) {
   return Math.max(0, Math.min(100, (used / limit) * 100));
 }
 
-/**
- * Read-only billing view for an API-key session. All monetary figures are
- * estimates derived from recorded token usage and the configured rate card —
- * never an actual invoice. Limits are the key's own spend/token quotas.
- */
 export async function GET(request) {
   try {
     const key = request.cookies.get(COOKIE_NAME)?.value;
@@ -109,8 +104,6 @@ export async function GET(request) {
       ),
     ]);
 
-    // Friendly provider names for the breakdown. Custom connections are
-    // identified by their provider-node name when available.
     let nodeNames = new Map();
     try {
       const nodes = await getProviderNodes();

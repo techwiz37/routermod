@@ -108,10 +108,10 @@ export function buildStoredZip(files) {
     const crc = crc32(content);
 
     const local = new DataView(new ArrayBuffer(30));
-    local.setUint32(0, 0x04034b50, true); // local file header signature
-    local.setUint16(4, 20, true); // version needed
-    local.setUint16(6, 0x0800, true); // UTF-8 filename flag
-    local.setUint16(8, 0, true); // method: stored
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(4, 20, true);
+    local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true);
     local.setUint32(14, crc, true);
     local.setUint32(18, content.length, true);
     local.setUint32(22, content.length, true);
@@ -119,14 +119,14 @@ export function buildStoredZip(files) {
     chunks.push(Buffer.from(local.buffer), Buffer.from(nameBytes), Buffer.from(content));
 
     const centralHeader = new DataView(new ArrayBuffer(46));
-    centralHeader.setUint32(0, 0x02014b50, true); // central directory signature
-    centralHeader.setUint16(8, 0x0800, true); // UTF-8 flag
-    centralHeader.setUint16(10, 0, true); // method: stored
+    centralHeader.setUint32(0, 0x02014b50, true);
+    centralHeader.setUint16(8, 0x0800, true);
+    centralHeader.setUint16(10, 0, true);
     centralHeader.setUint32(16, crc, true);
     centralHeader.setUint32(20, content.length, true);
     centralHeader.setUint32(24, content.length, true);
     centralHeader.setUint16(28, nameBytes.length, true);
-    centralHeader.setUint32(42, offset, true); // local header offset
+    centralHeader.setUint32(42, offset, true);
     central.push(Buffer.from(centralHeader.buffer), Buffer.from(nameBytes));
 
     offset += 30 + nameBytes.length + content.length;
@@ -135,7 +135,7 @@ export function buildStoredZip(files) {
   const centralStart = offset;
   const centralSize = central.reduce((sum, part) => sum + part.length, 0);
   const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true); // end of central directory signature
+  end.setUint32(0, 0x06054b50, true);
   end.setUint16(8, files.length, true);
   end.setUint16(10, files.length, true);
   end.setUint32(12, centralSize, true);

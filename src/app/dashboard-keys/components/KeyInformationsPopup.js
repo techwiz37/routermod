@@ -8,14 +8,6 @@ import { onLocaleChange, translate } from "@/i18n/runtime";
 
 const ACK_EVENT = "routermod:informations-read";
 
-/**
- * One-time information popup for an API-key session.
- *
- * It is mounted by KeyDashboardLayout so every key page checks for unread
- * notices after sign-in. The acknowledgement is stored server-side per key, so
- * a later login (or another device) sees no popup until an admin publishes a
- * new notice.
- */
 export default function KeyInformationsPopup() {
   const pathname = usePathname();
   const [items, setItems] = useState([]);
@@ -37,7 +29,6 @@ export default function KeyInformationsPopup() {
         setItems(unread);
         if (unread.length > 0) setOpen(true);
       } catch {
-        // A notice must never break the dashboard; the info page still lists it.
       }
     }
     load();
@@ -55,7 +46,6 @@ export default function KeyInformationsPopup() {
         cache: "no-store",
       });
     } catch {
-      // Closing is still better than trapping the owner if the write fails.
     } finally {
       window.dispatchEvent(new CustomEvent(ACK_EVENT));
       setOpen(false);
@@ -63,8 +53,6 @@ export default function KeyInformationsPopup() {
     }
   }, [items, saving]);
 
-  // The Informations page shows the same notices inline, so a modal on top of
-  // it would duplicate the content and ask for a second acknowledgement.
   if (pathname === "/dashboard-keys/informations") return null;
   if (!open || items.length === 0) return null;
 

@@ -92,7 +92,7 @@ export async function POST(request) {
     try {
       const existingSettings = await fs.readFile(settingsPath, "utf-8");
       settings = JSON.parse(existingSettings);
-    } catch { /* No existing settings */ }
+    } catch {  }
 
     if (!settings.customModels) {
       settings.customModels = [];
@@ -106,7 +106,7 @@ export async function POST(request) {
     let defaultIndex = 0;
     if (typeof activeModel === "string") {
       if (activeModel === "") {
-        defaultIndex = -1; // signal: don't set a default
+        defaultIndex = -1;
       } else {
         const idx = modelsArray.indexOf(activeModel);
         defaultIndex = idx >= 0 ? idx : 0;

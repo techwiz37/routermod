@@ -6,7 +6,6 @@ import ModelTestButton from "@/shared/components/ModelTestButton";
 import ModelCapabilities from "@/shared/components/ModelCapabilities";
 
 function EditPopover({ model, alias, isCustom, providerAlias, caps, capsEditable, onSave, onClose }) {
-  // Support both old format (alias) and new format (custom ID with slash)
   const initCustomId = alias || `${providerAlias || ""}/${model.id}`;
 
   const [customId, setCustomId] = useState(initCustomId);
@@ -16,7 +15,6 @@ function EditPopover({ model, alias, isCustom, providerAlias, caps, capsEditable
 
   useEffect(() => { firstRef.current?.focus(); }, []);
 
-  // Parse customId to extract prefix and modelId for backward compatibility
   const customIdParts = customId.trim().split("/");
   const hasSlash = customIdParts.length > 1;
   const previewAlias = customId.trim();
@@ -25,8 +23,6 @@ function EditPopover({ model, alias, isCustom, providerAlias, caps, capsEditable
     e.preventDefault();
     if (!originalId.trim() || !previewAlias) return;
     const payload = { modelId: model.id, newId: originalId.trim(), name: hasSlash ? previewAlias : `${providerAlias}/${previewAlias}`, customId: hasSlash ? previewAlias : `${providerAlias}/${previewAlias}` };
-    // Custom models store a caps override; only send a patch when the user
-    // changed the selector. A `null` vision value removes the override.
     if (capsEditable && vision !== visionFromCaps(caps)) {
       payload.caps = { vision: vision === "yes" ? true : vision === "no" ? false : null };
     }
@@ -188,7 +184,7 @@ export default function ModelRow({
         )}
       </div>
 
-      {/* Edit popover — inline below row */}
+      {}
       {editing && onEdit && (
         <EditPopover
           model={model}

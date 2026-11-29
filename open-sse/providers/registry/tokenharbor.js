@@ -21,18 +21,9 @@ export default {
   category: "apikey",
   authType: "apikey",
   transport: {
-    // OpenAI-compatible. `format` is left at the shared "openai" default and
-    // `thinkingFormat` is deliberately NOT declared: Token Harbor forwards
-    // requests verbatim, so each model must resolve its own thinking wire
-    // format through providers/capabilities.js. Setting a provider-wide value
-    // would force one format (e.g. claude-adaptive) onto every model.
     baseUrl: "https://tokenharbor.ai/v1/chat/completions",
     validateUrl: "https://tokenharbor.ai/v1/models",
   },
-  // Curated seed; the live catalogue is fetched via modelsFetcher and any other
-  // id is accepted via passthroughModels. Their catalogue rotates (the :free set
-  // in particular), so this stays deliberately small and is only the offline
-  // fallback. Ids are bare — Token Harbor does not prefix them by upstream vendor.
   models: [
     { id: "claude-opus-5.5", name: "Claude Opus 5.5" },
     { id: "claude-sonnet-5", name: "Claude Sonnet 5" },

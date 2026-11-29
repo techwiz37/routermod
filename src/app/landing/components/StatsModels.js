@@ -392,7 +392,7 @@ export default function StatsModels() {
       controller = new AbortController();
       try {
         const response = await fetch("/api/public/models", {
-          cache: "force-cache",
+          cache: "no-store",
           signal: controller.signal,
         });
         if (!response.ok) throw new Error("catalogue_unavailable");
@@ -433,8 +433,6 @@ export default function StatsModels() {
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
-  // Optional live probe for "recommendations only". A failed probe must never
-  // empty the catalogue: the filter falls back to traffic-based recommendations.
   useEffect(() => {
     if (!recommendationsOnly || !payload?.models?.length) return undefined;
 
@@ -445,9 +443,6 @@ export default function StatsModels() {
     let disposed = false;
 
     (async () => {
-      // The server streams NDJSON so this card can show "3 / 200" plus the model
-      // currently being probed. A whole-catalogue probe takes minutes; a silent
-      // spinner made it look stuck.
       setLiveCheck({ ...EMPTY_LIVE_CHECK, status: "running", total: candidates.length });
       try {
         const response = await fetch("/api/public/models/health-check", {
@@ -534,7 +529,20 @@ export default function StatsModels() {
     };
   }, [recommendationsOnly, payload]);
 
-  const providers = payload?.providers || [];
+  const providers = useMemo(() => {
+    const withModels = new Set(
+      (payload?.models || [])
+        .map((model) => model.provider?.id)
+        .filter(Boolean),
+    );
+    return (payload?.providers || []).filter((provider) => withModels.has(provider.id));
+  }, [payload]);
+  useEffect(() => {
+    if (providerFilter && !providers.some((provider) => provider.id === providerFilter)) {
+      setProviderFilter("");
+      setPage(1);
+    }
+  }, [providers, providerFilter]);
   const kinds = useMemo(
     () => Array.from(new Set((payload?.models || []).map((model) => model.kind || "llm"))).sort(),
     [payload],
@@ -560,8 +568,6 @@ export default function StatsModels() {
       : { models: base, usedFallback: false };
     const sorted = selected.models.slice().sort((a, b) => {
       if (recommendationsOnly) {
-        // Models with a live answer first (fastest first token wins), then
-        // traffic-proven recommendations.
         const ta = liveCheck.data?.[a.id]?.status === "ok" ? (liveCheck.data[a.id].ttft ?? Infinity) : Infinity;
         const tb = liveCheck.data?.[b.id]?.status === "ok" ? (liveCheck.data[b.id].ttft ?? Infinity) : Infinity;
         if (ta !== tb) return ta - tb;
@@ -601,7 +607,6 @@ export default function StatsModels() {
       clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopiedId(""), 1500);
     } catch {
-      /* clipboard access is optional */
     }
   };
 

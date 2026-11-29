@@ -19,10 +19,8 @@ function classifyConnection(conn) {
   const errorCode = String(conn.errorCode || "");
   const now = Date.now();
 
-  // Check rateLimitedUntil
   const hasActiveRateLimit = conn.rateLimitedUntil && new Date(conn.rateLimitedUntil).getTime() > now;
 
-  // Check active model locks
   let earliestModelLock = null;
   for (const [k, v] of Object.entries(conn)) {
     if (k.startsWith("modelLock_") && v) {
@@ -48,8 +46,6 @@ function classifyConnection(conn) {
     lastError.includes("too many requests") ||
     errorCode === "429" || errorCode === "402";
 
-  // unavailable + no lastError → recently cleared limit, treat as active
-  // unavailable + limit keywords → still limited
   const isUnavailableLimit =
     testStatus === "unavailable" && (isLimitError || errorCode === "429" || errorCode === "402");
 
@@ -96,13 +92,11 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const isLiveCheck = searchParams.get("check") === "1" || searchParams.get("live") === "1";
     if (isLiveCheck) {
-      // Run test on ALL active connections to detect fresh 429/402 errors
       try {
         const { testSingleConnection } = await import("@/app/api/providers/[id]/test/testUtils.js");
         const { getProviderConnections: getAllConns } = await import("@/models");
         const allConns = await getAllConns().catch(() => []);
         const activeConns = allConns.filter(c => c.isActive !== false);
-        // Test in batches of 5 concurrently, max 30 total to avoid timeout
         const toTest = activeConns.slice(0, 30);
         for (let i = 0; i < toTest.length; i += 5) {
           await Promise.all(
@@ -114,7 +108,6 @@ export async function GET(request) {
       } catch {}
     }
 
-    // Get usage stats for current month (not lifetime "all")
     const now = new Date();
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -212,11 +205,9 @@ export async function GET(request) {
     let overallLimitedAccounts = 0;
     let overallFailedAccounts = 0;
 
-    // Get overall tokens & requests from usageStats (already filtered by period)
     const overallTokens = (usageStats.totalPromptTokens || 0) + (usageStats.totalCompletionTokens || 0);
     const overallRequests = usageStats.totalRequests || 0;
 
-    // Only list providers that actually have accounts or are free/noAuth
     const providersList = Object.values(providerMap)
       .filter((item) => item.isFree || item.totalAccounts > 0)
       .map((item) => {
@@ -231,7 +222,6 @@ export async function GET(request) {
         item.completionTokens = completion;
         item.requests = reqCount;
 
-        // Skip free/noAuth providers from account counts (no real accounts to track)
         if (!item.isFree) {
           overallTotalAccounts += item.totalAccounts;
           overallActiveAccounts += item.activeAccounts;

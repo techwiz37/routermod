@@ -24,8 +24,6 @@ function getLocaleFromCookie() {
 
 export default function ProfilePage() {
   const [locale, setLocale] = useState(() => getLocaleFromCookie());
-  // Values that only exist in the browser are rendered after mount so the
-  // server and the first client render stay identical (no hydration error).
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const [langOpen, setLangOpen] = useState(false);
@@ -54,6 +52,13 @@ export default function ProfilePage() {
   const [oidcTestLoading, setOidcTestLoading] = useState(false);
   const [oidcTestStatus, setOidcTestStatus] = useState({ type: "", message: "" });
   const [oidcExpanded, setOidcExpanded] = useState(false);
+  const [referralForm, setReferralForm] = useState({
+    referralGithubClientId: "",
+    referralGithubFollowTarget: "techwiz37",
+  });
+  const [referralSecret, setReferralSecret] = useState("");
+  const [referralStatus, setReferralStatus] = useState({ type: "", message: "" });
+  const [referralLoading, setReferralLoading] = useState(false);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const oidcRedirectUri = origin ? `${origin}/api/auth/oidc/callback` : "/api/auth/oidc/callback";
@@ -131,6 +136,10 @@ export default function ProfilePage() {
         ) {
           setOidcExpanded(true);
         }
+        setReferralForm({
+          referralGithubClientId: data?.referralGithubClientId || "",
+          referralGithubFollowTarget: data?.referralGithubFollowTarget || "techwiz37",
+        });
         setProxyForm({
           outboundProxyEnabled: data?.outboundProxyEnabled === true,
           outboundProxyUrl: data?.outboundProxyUrl || "",
@@ -148,6 +157,40 @@ export default function ProfilePage() {
         setLoading(false);
       });
   }, []);
+
+  const saveReferralSettings = async () => {
+    setReferralStatus({ type: "", message: "" });
+    setReferralLoading(true);
+    try {
+      const clientId = referralForm.referralGithubClientId.trim();
+      const followTarget = referralForm.referralGithubFollowTarget.trim() || "techwiz37";
+      const secret = referralSecret.trim();
+      const payload = {
+        referralGithubClientId: clientId,
+        referralGithubFollowTarget: followTarget,
+        ...(secret ? { referralGithubClientSecret: secret } : {}),
+      };
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Failed to save referral settings");
+      setSettings((prev) => ({
+        ...prev,
+        referralGithubClientId: clientId,
+        referralGithubFollowTarget: followTarget,
+        referralGithubConfigured: Boolean(clientId && (secret || prev.referralGithubConfigured)),
+      }));
+      setReferralSecret("");
+      setReferralStatus({ type: "success", message: "Referral GitHub settings saved" });
+    } catch (err) {
+      setReferralStatus({ type: "error", message: err.message || "Failed to save referral settings" });
+    } finally {
+      setReferralLoading(false);
+    }
+  };
 
   const saveWarpRotation = async (e) => {
     e.preventDefault();
@@ -812,7 +855,7 @@ export default function ProfilePage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="min-w-0">
         <p className="an-eyebrow">
           <span className="an-num">12</span>
@@ -828,7 +871,7 @@ export default function ProfilePage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid settings-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label="Mode"
@@ -861,7 +904,7 @@ export default function ProfilePage() {
       </div>
 
       <SurfaceSkinContext.Provider value="antares">
-        {/* Local Mode Info */}
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -920,7 +963,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Language */}
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -956,7 +999,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Security */}
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -995,13 +1038,7 @@ export default function ProfilePage() {
                     />
                   </div>
                 )}
-                {/* {!settings.hasPassword && (
-                  <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20">
-                    <p className="text-sm text-blue-600 dark:text-blue-400">
-                      Setting password for the first time. Leave current password empty or use default: <code className="bg-blue-500/20 px-1 rounded">merdeka</code>
-                    </p>
-                  </div>
-                )} */}
+                {}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="flex flex-col gap-2">
                     <label className="text-xs sm:text-sm font-medium">New Password</label>
@@ -1041,7 +1078,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Single Sign-On (SSO) */}
+        {}
         <section className="an-panel">
           <button
             type="button"
@@ -1071,7 +1108,7 @@ export default function ProfilePage() {
                 Configure enterprise Single Sign-On (SSO) for dashboard access using SAML 2.0 or OIDC.
               </p>
 
-              {/* SSO Protocol Switcher Tabs */}
+              {}
               <div className="flex flex-col gap-2">
                 <label className="font-medium text-sm sm:text-base">SSO Protocol</label>
                 <div className="flex p-1 rounded-lg bg-black/5 dark:bg-white/5 border border-border">
@@ -1102,7 +1139,7 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              {/* Auth Mode selection */}
+              {}
               <div className="flex flex-col gap-2">
                 <label className="font-medium text-sm sm:text-base">Auth Mode</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1153,7 +1190,7 @@ export default function ProfilePage() {
 
               {ssoTypeTab === "saml" ? (
                 <div className="flex flex-col gap-4 pt-2 border-t border-border/50">
-                  {/* IdP Setup Guidelines Banner & Collapsible Drawer */}
+                  {}
                   <div className="rounded-lg border border-border bg-bg/80 overflow-hidden">
                     <button
                       type="button"
@@ -1255,7 +1292,7 @@ export default function ProfilePage() {
                     )}
                   </div>
 
-                  {/* Quick Import Card */}
+                  {}
                   <div className="p-3 rounded-lg border border-dashed border-primary/40 bg-primary/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <p className="font-medium text-sm text-text-main">1-Click IdP Metadata XML Import</p>
@@ -1533,7 +1570,85 @@ export default function ProfilePage() {
           )}
         </section>
 
-        {/* Routing Preferences */}
+        {}
+        <section className="an-panel">
+          <header className="an-panel-head">
+            <span className="an-panel-ico" aria-hidden>
+              <span className="material-symbols-outlined">link</span>
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="an-panel-title">Referral GitHub OAuth</h2>
+              <p className="an-panel-sub">
+                {settings.referralGithubConfigured
+                  ? "GitHub sign-in is configured for referrals"
+                  : "Required before visitors can redeem referral links"}
+              </p>
+            </div>
+          </header>
+          <div className="an-panel-pad flex flex-col gap-4">
+            <p className="text-xs sm:text-sm text-text-muted">
+              Create a GitHub OAuth App, then paste its Client ID and Client Secret here. The app only needs the
+              <code className="mx-1 font-mono">read:user</code> and
+              <code className="mx-1 font-mono">user:follow</code> scopes, which the referral flow requests automatically.
+            </p>
+
+            <div className="grid grid-cols-1 gap-4">
+              <div className="flex flex-col gap-2">
+                <label className="font-medium text-sm sm:text-base">Client ID</label>
+                <Input
+                  placeholder="Ov23li..."
+                  value={referralForm.referralGithubClientId}
+                  onChange={(e) => setReferralForm((prev) => ({ ...prev, referralGithubClientId: e.target.value }))}
+                  disabled={loading || referralLoading}
+                />
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-medium text-sm sm:text-base">Client Secret</label>
+                <Input
+                  type="password"
+                  placeholder={settings.referralGithubConfigured ? "Leave blank to keep the existing secret" : "Paste the OAuth app client secret"}
+                  value={referralSecret}
+                  onChange={(e) => setReferralSecret(e.target.value)}
+                  disabled={loading || referralLoading}
+                />
+                <p className="text-xs sm:text-sm text-text-muted">This value is write-only after saving.</p>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <label className="font-medium text-sm sm:text-base">Follow target</label>
+                <Input
+                  placeholder="techwiz37"
+                  value={referralForm.referralGithubFollowTarget}
+                  onChange={(e) => setReferralForm((prev) => ({ ...prev, referralGithubFollowTarget: e.target.value }))}
+                  disabled={loading || referralLoading}
+                />
+                <p className="text-xs sm:text-sm text-text-muted">
+                  Followed automatically during redemption. Visitors never see or choose this account.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border-2 border-border bg-surface-2 shadow-[2px_2px_0_var(--color-border)] p-3 text-xs sm:text-sm text-text-muted">
+              <p className="font-medium text-text-main mb-1">Authorization callback URL</p>
+              <code className="block break-all font-mono">{origin}/api/public/referral/callback</code>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-border/50">
+              <Button type="button" variant="primary" loading={referralLoading} onClick={saveReferralSettings} className="w-full sm:w-auto">
+                Save referral settings
+              </Button>
+            </div>
+
+            {referralStatus.message && (
+              <p className={`text-xs sm:text-sm ${referralStatus.type === "error" ? "text-red-500" : "text-green-500"}`}>
+                {referralStatus.message}
+              </p>
+            )}
+          </div>
+        </section>
+
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -1559,7 +1674,7 @@ export default function ProfilePage() {
               />
             </div>
 
-            {/* Sticky Round Robin Limit */}
+            {}
             {settings.fallbackStrategy === "round-robin" && (
               <div className="flex items-start sm:items-center justify-between gap-4 pt-2 border-t border-border/50">
                 <div className="flex-1 min-w-0">
@@ -1580,7 +1695,7 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {/* Combo Round Robin */}
+            {}
             <div className="flex items-start sm:items-center justify-between gap-4 pt-4 border-t border-border/50">
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-sm sm:text-base">Combo Round Robin</p>
@@ -1595,7 +1710,7 @@ export default function ProfilePage() {
               />
             </div>
 
-            {/* Combo Sticky Round Robin Limit */}
+            {}
             {settings.comboStrategy === "round-robin" && (
               <div className="flex items-center justify-between pt-2 border-t border-border/50">
                 <div>
@@ -1627,7 +1742,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Network */}
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -1755,7 +1870,7 @@ export default function ProfilePage() {
           </div>
         </section>
 
-        {/* Observability Settings */}
+        {}
         <section className="an-panel">
           <header className="an-panel-head">
             <span className="an-panel-ico" aria-hidden>
@@ -1807,7 +1922,7 @@ export default function ProfilePage() {
           </Button>
         </div>
 
-        {/* App Info */}
+        {}
         <div className="text-center text-xs text-text-muted py-2">
           <p className="font-mono">{APP_CONFIG.name} v{APP_CONFIG.version}</p>
           <p className="mt-1">{isRemoteHost ? "Remote Mode" : "Local Mode — data stored on your machine"}</p>

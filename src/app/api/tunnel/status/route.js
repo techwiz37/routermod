@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getTunnelStatus, getTailscaleStatus, getDownloadStatus } from "@/lib/tunnel";
 
-const STATUS_CACHE_TTL_MS = 3000; // coalesce rapid polls; underlying probes already cache 10s
+const STATUS_CACHE_TTL_MS = 3000;
 
 const statusCache = (global.__tunnelStatusCache ??= { value: null, fetchedAt: 0 });
 

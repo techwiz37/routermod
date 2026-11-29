@@ -1,16 +1,3 @@
-// obscura.js — Shared Obscura browser engine.
-//
-// Obscura (https://github.com/h4ckf0r0day/obscura) is a lightweight Rust
-// headless browser (~30MB resident) that speaks the Chrome DevTools Protocol.
-// Playwright's `chromium.connectOverCDP` drives it like a real Chrome, so the
-// browser pool can use it without holding a 150-400MB Chromium process.
-//
-// Lifecycle: one Obscura `serve` process is spawned lazily on first use and
-// shared for the server's lifetime. Callers receive a fresh CDP connection on
-// demand; closing the connection does not stop the shared server. Set
-// OBSCURA_CDP_ENDPOINT to point at an already-running Obscura instead of
-// spawning one here (the process is then not owned by this module). The
-// module is also disabled entirely when NINEROUTER_BROWSER_POOL=off.
 
 import { spawn } from "node:child_process";
 import { loadRuntimeDep } from "./lazyRuntime.js";
@@ -51,7 +38,6 @@ async function obscuraBinaryPath() {
       accessSync(candidate, constants.X_OK);
       if (existsSync(candidate)) return candidate;
     } catch {
-      /* not executable here — keep looking */
     }
   }
   return null;
@@ -63,21 +49,17 @@ async function waitForCdpEndpoint(endpoint, timeoutMs) {
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
-      // Probe /json/version, not the base URL: Obscura's HTTP server answers
-      // the CDP info route, while a bare GET to "/" never completes a response.
       const probe = endpoint.replace(/^ws/, "http").replace(/\/$/, "") + "/json/version";
       const res = await fetch(probe, { signal: controller.signal });
       clearTimeout(timer);
       if (res.ok) return true;
     } catch {
-      /* not up yet */
     }
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
 }
 
-/** Ensure the shared Obscura server is up; returns its endpoint or null. */
 export async function ensureObscuraServer() {
   if (!isObscuraUsable()) return null;
   if (shared) return shared;
@@ -94,11 +76,8 @@ export async function ensureObscuraServer() {
     const child = spawn(bin, ["serve", "--port", String(port), "--host", "127.0.0.1"], {
       stdio: ["ignore", "ignore", "pipe"],
     });
-    child.stderr?.on("data", () => {}); // obscura logs verbosely — swallow
+    child.stderr?.on("data", () => {});
     const endpointForServer = `http://127.0.0.1:${port}`;
-    // A bad binary path (or a binary that cannot serve) must not hold the
-    // readiness wait for the full timeout: bail as soon as the child exits
-    // (or fails to spawn at all — 'exit' alone misses an ENOENT 'error').
     const died = new Promise((resolve) => {
       child.once("exit", () => resolve(true));
       child.once("error", () => resolve(true));
@@ -121,11 +100,6 @@ export async function ensureObscuraServer() {
   }
 }
 
-/**
- * Connect Playwright to the shared Obscura server. Returns null when Obscura
- * is disabled, not installed, or the server could not start (callers fall
- * back to their previous Chromium strategy).
- */
 export async function connectObscuraBrowser() {
   const server = await ensureObscuraServer();
   if (!server) return null;
@@ -138,13 +112,11 @@ export async function connectObscuraBrowser() {
   }
 }
 
-/** Caution: this terminates the shared `obscura serve` process (process-lifetime anyway). */
 export function killSharedObscuraServer() {
   if (shared?.child) {
     try {
       shared.child.kill("SIGKILL");
     } catch {
-      /* ignore */
     }
   }
   shared = null;

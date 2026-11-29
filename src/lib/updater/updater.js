@@ -24,7 +24,7 @@ function getDataDir() {
   return path.join(os.homedir(), ".9router");
 }
 const updateDir = path.join(getDataDir(), "update");
-try { fs.mkdirSync(updateDir, { recursive: true }); } catch { /* best effort */ }
+try { fs.mkdirSync(updateDir, { recursive: true }); } catch {  }
 const statusFile = path.join(updateDir, "status.json");
 const logFile = path.join(updateDir, "install.log");
 
@@ -47,11 +47,11 @@ function pushLog(line) {
   if (!trimmed) return;
   state.logTail.push(trimmed);
   if (state.logTail.length > tailLines) state.logTail = state.logTail.slice(-tailLines);
-  try { fs.appendFileSync(logFile, `${trimmed}\n`); } catch { /* best effort */ }
+  try { fs.appendFileSync(logFile, `${trimmed}\n`); } catch {  }
 }
 
 function persistStatus() {
-  try { fs.writeFileSync(statusFile, JSON.stringify(state, null, 2)); } catch { /* best effort */ }
+  try { fs.writeFileSync(statusFile, JSON.stringify(state, null, 2)); } catch {  }
 }
 
 function setPhase(phase) {
@@ -167,7 +167,7 @@ function openBrowser(url) {
   const cmd = platform === "darwin" ? `open "${url}"`
     : platform === "win32" ? `start "" "${url}"`
     : `xdg-open "${url}"`;
-  try { spawn(cmd, { shell: true, detached: true, stdio: "ignore" }).unref(); } catch { /* ignore */ }
+  try { spawn(cmd, { shell: true, detached: true, stdio: "ignore" }).unref(); } catch {  }
 }
 
 async function waitForAppAndOpenBrowser() {
@@ -189,7 +189,7 @@ function relaunchApp() {
   const cmd = process.env.UPDATER_RELAUNCH_CMD;
   if (!cmd) return;
   let args = [];
-  try { args = JSON.parse(process.env.UPDATER_RELAUNCH_ARGS || "[]"); } catch { /* noop */ }
+  try { args = JSON.parse(process.env.UPDATER_RELAUNCH_ARGS || "[]"); } catch {  }
   const isWin = process.platform === "win32";
   try {
     const child = spawn(cmd, args, {
@@ -216,7 +216,7 @@ function finalize(success, exitCode, error) {
   setPhase(success ? "done" : "error");
   if (success) relaunchApp();
   setTimeout(() => {
-    try { server.close(); } catch { /* ignore */ }
+    try { server.close(); } catch {  }
     process.exit(success ? 0 : 1);
   }, lingerMs);
 }

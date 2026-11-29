@@ -6,7 +6,6 @@ import LandingSidebar from "./LandingSidebar";
 import Footer from "./Footer";
 import { LandingLocaleProvider } from "../LandingLocaleContext";
 
-/** Shared public-page shell: top bar on small screens, sidebar on desktop. */
 export default function LandingShell({ children }) {
   return (
     <LandingLocaleProvider>

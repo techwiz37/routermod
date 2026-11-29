@@ -28,7 +28,7 @@ export async function POST(request, { params }) {
           const data = await modelsRes.json();
           models = (data.models || []).map((m) => ({ id: m.id || m.name, name: m.name || m.id }));
         }
-      } catch { /* fallback to empty */ }
+      } catch {  }
     }
 
     if (models.length === 0) {

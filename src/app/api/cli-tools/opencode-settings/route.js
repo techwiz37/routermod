@@ -21,9 +21,6 @@ const ALIAS_TO_PROVIDER_ID = {
   ...ALIAS_TO_ID,
 };
 
-// opencode "variants" built from the levels 9Router itself offers for a model
-// ("alias/model" → same set as the dashboard picker). Returns null when the
-// model has no reasoning levels, so nothing is written for it.
 const buildEffortVariants = (fullModelId) => {
   const slash = fullModelId.indexOf("/");
   if (slash <= 0) return null;
@@ -120,7 +117,7 @@ export async function POST(request) {
     try {
       const existing = await fs.readFile(configPath, "utf-8");
       config = JSON.parse(existing);
-    } catch { /* No existing config */ }
+    } catch {  }
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
     const keyToUse = await resolveCliApiKey(apiKey);
@@ -128,7 +125,6 @@ export async function POST(request) {
 
     if (!config.provider) config.provider = {};
 
-    // Keep provider map in sync with router-only policy: drop stale providers.
     for (const key of Object.keys(config.provider)) {
       if (key !== "9router") delete config.provider[key];
     }
@@ -146,7 +142,6 @@ export async function POST(request) {
     for (const m of modelsArray) {
       if (!m || typeof m !== "string") continue;
       const entry = { name: m, modalities: { input: ["text", "image"], output: ["text"] } };
-      // Keep variants the user already tuned; only generate them when absent.
       const variants = existingProvider.models[m]?.variants || buildEffortVariants(m);
       if (variants) entry.variants = variants;
       existingProvider.models[m] = entry;

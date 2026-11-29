@@ -192,7 +192,7 @@ export default function ProviderLimits() {
       }
       const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname;
       router.replace(newUrl, { scroll: false });
-    } catch { /* non-fatal: URL sync is best-effort */ }
+    } catch {  }
   }, [pathname, router, searchParams]);
   const [providerOptions, setProviderOptions] = useState([]);
   const [accountFilter, setAccountFilter] = useState("all");
@@ -857,7 +857,7 @@ export default function ProviderLimits() {
 
   return (
     <div className="an-scope flex min-w-0 flex-col gap-5">
-      {/* Header Controls */}
+      {}
         <section className="an-panel !overflow-visible border border-[var(--t-line)] bg-[radial-gradient(circle_at_top_right,rgba(232,0,31,0.12),transparent_38%),var(--t-panel)] shadow-[0_18px_50px_rgba(0,0,0,0.14)]">
         <header className="an-panel-head">
             <span className="an-panel-ico !bg-[var(--t-accent-soft)] !text-[var(--t-star-ink)]" aria-hidden>
@@ -1031,7 +1031,7 @@ export default function ProviderLimits() {
              <span className="hidden sm:inline">{translate("Expiring first")}</span>
           </button>
 
-          {/* Bulk: disable depleted */}
+          {}
           <button
             type="button"
             onClick={handleDisableDepleted}
@@ -1043,7 +1043,7 @@ export default function ProviderLimits() {
              <span className="hidden sm:inline">{translate("Turn off Empty")}</span>
           </button>
 
-          {/* Bulk: enable available */}
+          {}
           <button
             type="button"
             onClick={handleEnableAvailable}
@@ -1057,7 +1057,7 @@ export default function ProviderLimits() {
              <span className="hidden sm:inline">{translate("Turn on Available")}</span>
           </button>
 
-          {/* Auto-refresh toggle */}
+          {}
           <button
             onClick={() => setAutoRefresh((prev) => !prev)}
             className="an-btn an-ghost h-8 px-3 text-[11px] gap-1.5 shrink-0"
@@ -1081,7 +1081,7 @@ export default function ProviderLimits() {
           </button>
 
 
-          {/* Refresh all button */}
+          {}
           <button
             type="button"
             onClick={() => refreshAll(true)}
@@ -1100,7 +1100,7 @@ export default function ProviderLimits() {
          </div>
        </section>
 
-      {/* Provider cards: 2 columns, compact */}
+      {}
       {!connectionsLoading && !hasVisibleConnections && (
         <Card padding="lg">
           <div className="py-12 text-center">

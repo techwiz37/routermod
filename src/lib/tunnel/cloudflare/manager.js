@@ -35,10 +35,6 @@ async function postRegister(shortId, tunnelUrl) {
   }
 }
 
-// Register with the worker, retrying transient failures. A fresh shortId (the
-// "regenerate" path) has no mapping at all, so a single network blip used to
-// leave the public URL answering 502 "Tunnel not found" while cloudflared was
-// perfectly healthy. Backoff keeps the first attempt instant for restarts.
 export async function registerTunnelUrl(shortId, tunnelUrl, attempts = 5, cancelToken = svc.cancelToken) {
   let lastError = null;
   for (let i = 0; i < attempts; i++) {
@@ -48,7 +44,6 @@ export async function registerTunnelUrl(shortId, tunnelUrl, attempts = 5, cancel
       return;
     } catch (e) {
       lastError = e;
-      // 4xx (bad body/shortId) will never succeed by retrying.
       if (e.status && e.status >= 400 && e.status < 500) break;
       console.warn(`[Tunnel] register attempt ${i + 1}/${attempts} failed: ${e.message}`);
       await new Promise((r) => setTimeout(r, Math.min(1000 * 2 ** i, 8000)));
@@ -57,9 +52,6 @@ export async function registerTunnelUrl(shortId, tunnelUrl, attempts = 5, cancel
   throw lastError || new Error("Tunnel registration failed");
 }
 
-// After the worker reports the URL registered, wait until the public URL
-// actually answers. The worker KV can lag a few seconds behind the write; a
-// short grace probe avoids reporting success while the domain is still 502.
 async function waitForPublicReady(publicUrl, cancelToken, timeoutMs = 90000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -67,7 +59,7 @@ async function waitForPublicReady(publicUrl, cancelToken, timeoutMs = 90000) {
     try {
       const res = await fetch(`${publicUrl}/api/tunnel/ping`, { signal: AbortSignal.timeout(8000) });
       if (res.ok) return true;
-    } catch { /* worker/KV not ready yet */ }
+    } catch {  }
     await new Promise((r) => setTimeout(r, 3000));
   }
   return false;
@@ -90,15 +82,9 @@ export async function enableTunnel(localPort = parseInt(process.env.PORT || "133
     const publicUrl = publicUrlFor(shortId);
 
     if (isCloudflaredRunning() && existing?.tunnelUrl && existing?.shortId) {
-      // Probe the tunnel directly first. The public URL goes through the worker
-      // and can fail for reasons that are not the tunnel's fault: a stale KV
-      // mapping after a restart, or a slow cold start of the worker. Killing a
-      // perfectly healthy cloudflared in that case rotates the quick-tunnel URL
-      // and leaves every remote device with ERR_CONNECTION_REFUSED for a while.
       const directOk = await probeUrlAlive(existing.tunnelUrl);
       if (directOk) {
         console.log(`[Tunnel] already running, reuse: ${publicUrl}`);
-        // Make sure the worker points at this tunnel, then verify publicly.
         try { await registerTunnelUrl(shortId, existing.tunnelUrl, 3, token); } catch (e) {
           console.warn(`[Tunnel] reuse re-register failed: ${e.message}`);
         }
@@ -142,31 +128,22 @@ export async function enableTunnel(localPort = parseInt(process.env.PORT || "133
     console.log(`[Tunnel] cloudflared spawned: ${tunnelUrl}`);
     throwIfCancelled(token);
 
-    // Register the NEW url before touching disk. Previously the state file kept
-    // the previous (dead) tunnelUrl while this new one was being registered, so
-    // any reader — the worker repair watchdog included — re-registered the old,
-    // dead URL and the public domain stayed 530.
     try {
       await registerTunnelUrl(shortId, tunnelUrl);
     } catch (e) {
       saveState({ shortId, tunnelUrl, publicUrl });
       throw e;
     }
-    // Persist immediately so a concurrent repair never resurrects a stale URL.
     saveState({ shortId, tunnelUrl, publicUrl });
     await updateSettings({ tunnelEnabled: true, tunnelUrl });
 
     await waitForHealth(publicUrl, token).catch((e) => {
       if (token.cancelled) throw e;
-      // Cloudflare caches negative DNS for a few seconds — the endpoint is
-      // registered and working, so keep it active instead of failing hard.
       console.warn(`[Tunnel] public URL not healthy yet: ${e.message}`);
     });
 
-    // Confirm the worker actually serves the mapping before declaring success.
     const ready = await waitForPublicReady(publicUrl, token);
     if (!ready) {
-      // Last resort: re-register once, KV may have been cleared by the worker.
       console.warn("[Tunnel] public URL still unreachable, re-registering once");
       await registerTunnelUrl(shortId, tunnelUrl, 2);
       await waitForPublicReady(publicUrl, token, 30000);

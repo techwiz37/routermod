@@ -28,9 +28,9 @@ import { killAllBridges } from "../../lib/mcp/stdioSseBridge";
       const appSrc = dirname(dirname(thisFile));
       const candidate = join(appSrc, "mitm", "server.js");
       if (existsSync(candidate)) process.env.MITM_SERVER_PATH = candidate;
-    } catch { /* ignore */ }
+    } catch {  }
   }
-  try { initDbHooks(getSettings, updateSettings); } catch { /* ignore */ }
+  try { initDbHooks(getSettings, updateSettings); } catch {  }
 })();
 
 process.setMaxListeners(20);
@@ -53,14 +53,14 @@ export async function initializeApp() {
   try {
     if (!g.signalHandlersRegistered) {
       const cleanup = () => {
-        try { removeAllDNSEntriesSync(); } catch { /* best effort */ }
-        try { killAllBridges(); } catch { /* best effort */ }
+        try { removeAllDNSEntriesSync(); } catch {  }
+        try { killAllBridges(); } catch {  }
         killCloudflared();
         process.exit();
       };
       process.on("SIGINT", cleanup);
       process.on("SIGTERM", cleanup);
-      process.on("exit", () => { try { removeAllDNSEntriesSync(); } catch { /* ignore */ } });
+      process.on("exit", () => { try { removeAllDNSEntriesSync(); } catch {  } });
       g.signalHandlersRegistered = true;
     }
 
@@ -79,7 +79,6 @@ export async function initializeApp() {
 async function runHeavyStartup() {
   await cleanupProviderConnections();
   
-  // Start auto-cleanup for expired API keys
   startExpiredKeysCleanup();
   
   const settings = await getSettings();
@@ -145,8 +144,6 @@ async function runHeavyStartup() {
     .catch((e) => console.log("[BackgroundCookieRefresh] scheduler start failed:", e.message));
 }
 
-// Cheap local check: keeps the scheduler module (and its provider graph) unloaded
-// when nothing opted in. An enabled schedule counts on its own.
 function hasQuotaAutoPingEnabled(settings) {
   return [settings?.claudeAutoPing, settings?.codexAutoPing].some((config) => (
     Object.values(config?.connections || {}).some(Boolean)
@@ -187,10 +184,6 @@ async function autoStartMitm(settings) {
   }
 }
 
-// A restart only has to happen when cloudflared is actually gone. Passing
-// "startup" as a force reason made every app restart kill a healthy tunnel,
-// rotate the quick-tunnel URL, and leave remote devices hitting a dead mapping
-// (ERR_CONNECTION_REFUSED) until the worker caught up.
 const FORCE_RESTART_REASONS = /^(netchange|sleep|sleep\+netchange|unexpected-exit)$/;
 
 
@@ -201,8 +194,6 @@ async function safeRestartTunnel(reason) {
   if (svc.cancelToken.cancelled) return;
   if (svc.spawnInProgress) return;
 
-  // Never respawn while the running cloudflared is healthy: a respawn rotates
-  // the quick-tunnel URL and breaks every already-open client.
   if (isCloudflaredRunning()) return;
 
   const force = FORCE_RESTART_REASONS.test(reason);
@@ -274,15 +265,9 @@ function startWatchdog() {
   if (g.watchdogInterval.unref) g.watchdogInterval.unref();
 }
 
-// cloudflared can be perfectly healthy while the worker mapping is missing or
-// stale — the symptom is exactly what remote devices see: the public URL
-// refuses connections while `localhost` works. Re-register in place instead of
-// respawning (which would rotate the URL and break clients further).
 async function safeRepairPublicMapping() {
   const settings = await getSettings();
   if (!settings.tunnelEnabled) return;
-  // A spawn in progress owns registration; repairing concurrently would push a
-  // stale URL over the one being registered.
   if (isTunnelReconnecting()) return;
   const state = loadState();
   if (!state?.shortId || !state?.tunnelUrl) return;
@@ -292,11 +277,8 @@ async function safeRepairPublicMapping() {
   try {
     const res = await fetch(`${publicUrl}/api/tunnel/ping`, { signal: AbortSignal.timeout(15000) });
     if (res.ok) return;
-  } catch { /* fall through to repair */ }
+  } catch {  }
 
-  // The recorded url may be a previous tunnel that is long gone. Ask our own
-  // ping endpoint which URL this process is actually serving, and only fall
-  // back to the state file when the local app cannot answer.
   let tunnelUrl = state.tunnelUrl;
   try {
     const local = await fetch("http://127.0.0.1:1337/api/tunnel/ping", { signal: AbortSignal.timeout(8000) });
@@ -304,9 +286,8 @@ async function safeRepairPublicMapping() {
       const info = await local.json().catch(() => null);
       if (info?.tunnelUrl) tunnelUrl = info.tunnelUrl;
     }
-  } catch { /* keep state value */ }
+  } catch {  }
 
-  // Direct tunnel must be alive; otherwise leave the respawn path to do its job.
   try {
     const direct = await fetch(`${tunnelUrl}/api/tunnel/ping`, { signal: AbortSignal.timeout(15000) });
     if (!direct.ok) return;
@@ -367,9 +348,9 @@ function startNetworkMonitor() {
       const wasOffline = g.lastOnline === false;
       g.lastOnline = online;
 
-      if (!online) return; // no internet → idle, don't restart
+      if (!online) return;
 
-      const onlineEdge = wasOffline; // offline → online transition
+      const onlineEdge = wasOffline;
       if (!networkChanged && !wasSleep && !onlineEdge) return;
 
       await new Promise((r) => setTimeout(r, NETWORK_SETTLE_MS));

@@ -13,8 +13,6 @@ export async function POST(request) {
     if (!record || record.isActive === false || (record.expiresAt && Date.parse(record.expiresAt) <= Date.now())) {
       return Response.json({ error: "invalid_key" }, { status: 401, headers: HEADERS });
     }
-    // Reuse the API catalogue and its allow-list/IP rules. Do not accept a
-    // caller-supplied CLI bypass marker or expose account/provider metadata.
     const headers = new Headers(request.headers);
     headers.delete("x-9r-cli-token");
     headers.set("Authorization", `Bearer ${key}`);

@@ -6,7 +6,7 @@ export function prepareUpstreamBody(url, body) {
   try {
     const target = new URL(url);
     rule = UPSTREAM_BODY_LIMITS.find(entry => entry.hostname === target.hostname && entry.pathname === target.pathname.replace(/\/$/, ""));
-  } catch { /* Unknown endpoints keep their normal transport behavior. */ }
+  } catch {  }
   if (!rule) return { body, removedGroups: 0 };
 
   const fit = fitChatBodyToBytes(body, rule.maxBytes);

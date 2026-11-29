@@ -19,7 +19,7 @@ function CommunityPopup({ onClose }) {
 
       <div className="relative w-full max-w-sm bg-surface border-2 border-border rounded-xl shadow-[4px_6px_0px_var(--color-border)] animate-in fade-in zoom-in-95 duration-150 z-10 overflow-hidden">
 
-        {/* Header */}
+        {}
         <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b-2 border-border bg-surface-2">
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg border-2 border-border bg-[var(--color-primary)]/10 shadow-[1.5px_1.5px_0_var(--color-border)] flex items-center justify-center">
@@ -39,13 +39,13 @@ function CommunityPopup({ onClose }) {
           </button>
         </div>
 
-        {/* Body */}
+        {}
         <div className="p-4 flex flex-col gap-3">
           <p className="text-xs text-text-muted leading-relaxed">
             {translate("Join the RouterMod community — ask questions, swap configs, get the latest feature news, and help each other out.")}
           </p>
 
-          {/* Telegram */}
+          {}
           <a
             href={TG_URL}
             target="_blank"
@@ -62,7 +62,7 @@ function CommunityPopup({ onClose }) {
             <span className="material-symbols-outlined text-[14px] text-[#229ED9] shrink-0 opacity-60 group-hover:opacity-100 transition-opacity">open_in_new</span>
           </a>
 
-          {/* WhatsApp */}
+          {}
           <a
             href={WA_URL}
             target="_blank"
@@ -119,11 +119,9 @@ function getToastStyle(type) {
 
 export default function DashboardLayout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  // Desktop sidebar collapse (persisted so it survives navigation).
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [showCommunity, setShowCommunity] = useState(false);
   const pathname = usePathname();
-  // Halaman yang dipakai seperti aplikasi (tinggi penuh, tanpa footer).
   const isWorkspace = pathname === "/dashboard/basic-chat" || pathname === "/dashboard/agent";
   const notifications = useNotificationStore((state) => state.notifications);
   const removeNotification = useNotificationStore((state) => state.removeNotification);
@@ -132,12 +130,10 @@ export default function DashboardLayout({ children }) {
   useEffect(() => onLocaleChange(() => setLocaleVersion((version) => version + 1)), []);
 
   useEffect(() => {
-    // Deferred so the first paint keeps the expanded default and the stored
-    // preference only applies after hydration.
     const id = setTimeout(() => {
       try {
         setSidebarCollapsed(window.localStorage.getItem("routermod:sidebar-collapsed") === "1");
-      } catch { /* storage unavailable */ }
+      } catch {  }
     }, 0);
     return () => clearTimeout(id);
   }, []);
@@ -147,14 +143,12 @@ export default function DashboardLayout({ children }) {
       const next = !prev;
       try {
         window.localStorage.setItem("routermod:sidebar-collapsed", next ? "1" : "0");
-      } catch { /* storage unavailable */ }
+      } catch {  }
       return next;
     });
   };
 
   useEffect(() => {
-    // Show the community invite once per browser session so it never blocks
-    // the dashboard controls on subsequent navigations.
     let seen = false;
     try {
       seen = window.sessionStorage.getItem("routermod:community-shown") === "1";
@@ -228,7 +222,7 @@ export default function DashboardLayout({ children }) {
           );
         })}
       </div>
-      {/* Mobile sidebar overlay */}
+      {}
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px] lg:hidden"
@@ -236,7 +230,7 @@ export default function DashboardLayout({ children }) {
         />
       )}
 
-      {/* Sidebar - Desktop (collapsible) */}
+      {}
       <div
         className={`hidden lg:flex lg:h-full shrink-0 transition-[width] duration-200 ease-out overflow-hidden ${
           sidebarCollapsed ? "w-[68px]" : "w-[264px]"
@@ -245,7 +239,7 @@ export default function DashboardLayout({ children }) {
         <Sidebar collapsed={sidebarCollapsed} />
       </div>
 
-      {/* Sidebar - Mobile */}
+      {}
       <div
         className={`fixed inset-y-0 left-0 z-50 w-[280px] max-w-[calc(100vw-24px)] transform shadow-[12px_0_40px_rgba(0,0,0,0.45)] lg:hidden transition-transform duration-300 ease-out ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
@@ -254,14 +248,13 @@ export default function DashboardLayout({ children }) {
         <Sidebar onClose={() => setSidebarOpen(false)} />
       </div>
 
-      {/* Main content */}
+      {}
       <main className="flex flex-col flex-1 h-full min-w-0 relative overflow-x-clip transition-colors duration-300 isolate bg-[var(--color-bg)] text-[var(--color-text)]">
-        {/* Top Accent Reticle (identical to login) */}
+        {}
         <div className="fixed top-0 left-0 right-0 h-[2.5px] bg-gradient-to-r from-transparent via-[var(--color-primary)] to-transparent z-50 pointer-events-none opacity-80" />
 
         <Header
           onMenuClick={() => {
-            // Desktop: collapse/expand the sidebar. Mobile: open the drawer.
             if (typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches) {
               toggleSidebar();
             } else {
@@ -281,7 +274,7 @@ export default function DashboardLayout({ children }) {
             </div>
           </div>
 
-          {/* Footer — shown on all non-workspace pages */}
+          {}
           {isWorkspace ? null : <AntaresFooter />}
         </div>
       </main>

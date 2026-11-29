@@ -1,7 +1,5 @@
 "use strict";
 
-// Cross-platform Chrome/Chromium resolver shared by ag_runner.js and
-// session_recovery.js. Works on Windows, Linux and macOS.
 
 const fs = require("fs");
 const path = require("path");
@@ -10,7 +8,6 @@ const os = require("os");
 function candidatePaths() {
   const list = [];
 
-  // Explicit overrides win on every OS.
   for (const env of [
     process.env.PUPPETEER_EXECUTABLE_PATH,
     process.env.CHROME_PATH,
@@ -44,7 +41,6 @@ function candidatePaths() {
     );
     const home = os.homedir();
     list.push(path.join(home, ".local", "bin", "chromium"));
-    // macOS
     list.push(
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
       "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -62,7 +58,6 @@ function findChrome() {
     } catch (_e) {}
   }
 
-  // Last resort: resolve from PATH via `which`/`where`.
   try {
     const { execFileSync } = require("child_process");
     const finder = process.platform === "win32" ? "where" : "which";

@@ -5,7 +5,7 @@ const cursor = {
   flowType: "import_token",
   mapTokens: (tokens) => ({
     accessToken: tokens.accessToken,
-    refreshToken: null, // Cursor doesn't have public refresh endpoint
+    refreshToken: null,
     expiresIn: tokens.expiresIn || 86400,
     providerSpecificData: {
       machineId: tokens.machineId,

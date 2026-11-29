@@ -1,15 +1,3 @@
-/**
- * OpenAI → CommandCode request translator
- *
- * Upstream `/alpha/generate` schema (verified live with curl 2026-05-07):
- *  - params.system: STRING at top level (Anthropic-style; system messages NOT allowed in messages[])
- *  - params.messages[*].role ∈ {"user","assistant","tool"}
- *  - params.messages[*].content: Array of content blocks (NEVER a string)
- *  - image_url / image source → {type:"image", image:"data:...;base64,...", mimeType}
- *  - tool_use blocks (assistant): {type:"tool-call", toolCallId, toolName, input}
- *  - tool_result blocks (role=user): {type:"tool-result", toolCallId, toolName, output}
- *  - tools[*]: Anthropic plain {name, description, input_schema}
- */
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
 import { ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
@@ -116,9 +104,6 @@ const COMMAND_CODE_MAX_TOKENS = 64000;
 function convertMessages(messages = []) {
   const out = [];
   const systemTexts = [];
-  // Build a lookup map of toolCallId -> toolName across all assistant turns.
-  // Standard OpenAI/Claude tool-response turns omit the tool name on role:"tool",
-  // which would otherwise leave toolName empty and crash upstream /alpha/generate.
   const toolCallIdToName = new Map();
   for (const m of messages) {
     if (m?.role === ROLE.ASSISTANT && Array.isArray(m.tool_calls)) {
@@ -225,7 +210,6 @@ export function openaiToCommandCodeRequest(model, body, stream, credentials) {
   if (tools) params.tools = tools;
   if (body.top_p != null) params.top_p = body.top_p;
 
-  // Reasoning effort if specified by client (Claude effort or OpenAI reasoning_effort)
   const effort = body.reasoning_effort ??
     body.output_config?.effort ??
     (typeof body.reasoning === "object" ? body.reasoning?.effort : null);
@@ -236,7 +220,6 @@ export function openaiToCommandCodeRequest(model, body, stream, credentials) {
   const today = new Date().toISOString().slice(0, 10);
 
   return {
-    // Conversation-stable (session captured by translateRequest); the executor reuses it as x-session-id.
     threadId: toCommandCodeSessionUuid(credentials?._clientSessionId),
     memory: null,
     taste: null,

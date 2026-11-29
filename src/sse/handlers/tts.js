@@ -4,7 +4,7 @@ import {
 } from "../services/auth.js";
 import { getSettings } from "@/lib/localDb";
 import { getModelInfo, getComboModels } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccess, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccess, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 import { handleTtsCore } from "open-sse/handlers/ttsCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -28,9 +28,9 @@ export async function handleTts(request) {
 
   const url = new URL(request.url);
   const modelStr = body.model;
-  const responseFormat = url.searchParams.get("response_format") || "mp3"; // mp3 (default) | json
-  const language = body.language || ""; // Optional language hint (currently used by Gemini)
-  const style = body.style || ""; // Optional style/voice instructions (e.g. Xiaomi MiMo)
+  const responseFormat = url.searchParams.get("response_format") || "mp3";
+  const language = body.language || "";
+  const style = body.style || "";
   log.request("POST", `${url.pathname} | ${modelStr} | format=${responseFormat}${language ? ` | lang=${language}` : ""}`);
 
   const settings = await getSettings();
@@ -58,7 +58,7 @@ export async function handleTts(request) {
     return handleComboChat({
       body,
       models: comboModels,
-      handleSingleModel: (b, m) => handleSingleModelTts(b, m, responseFormat, language, style),
+      handleSingleModel: (b, m) => handleSingleModelTts(b, m, responseFormat, language, style, request),
       log,
       comboName: modelStr,
       comboStrategy,
@@ -66,14 +66,18 @@ export async function handleTts(request) {
     });
   }
 
-  return handleSingleModelTts(body, modelStr, responseFormat, language, style);
+  return handleSingleModelTts(body, modelStr, responseFormat, language, style, request);
 }
 
-async function handleSingleModelTts(body, modelStr, responseFormat, language, style) {
+async function handleSingleModelTts(body, modelStr, responseFormat, language, style, request = null) {
   const modelInfo = await getModelInfo(modelStr);
   if (!modelInfo.provider) return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid model format");
 
   const { provider, model } = modelInfo;
+
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, provider);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
+
   log.info("ROUTING", `Provider: ${provider}, Voice: ${model}`);
 
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
@@ -89,7 +93,13 @@ async function handleSingleModelTts(body, modelStr, responseFormat, language, st
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+      if (credentials?.endpointUnavailable) {
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
       if (credentials?.allRateLimited) {
         const msg = lastError || credentials.lastError || "Unavailable";
         const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;

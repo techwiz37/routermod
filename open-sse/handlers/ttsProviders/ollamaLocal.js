@@ -27,15 +27,12 @@ export default {
           ttsModel = val;
           voice = DEFAULT_VOICE;
         } else {
-          // If val does not start with phonon, treat it as a voice name with default model
           ttsModel = DEFAULT_MODEL;
           voice = val;
         }
       }
     }
 
-    // Ollama /v1/audio/speech natively supports "wav" or "pcm".
-    // If client requested "mp3" or "json" (or unspecified), request "wav" from Ollama.
     const upstreamFormat = (responseFormat === "pcm") ? "pcm" : "wav";
 
     const payload = {
@@ -60,7 +57,6 @@ export default {
         body: JSON.stringify(payload),
       });
 
-      // If requested phonon model 404s, discover installed phonon tags or fallback
       if (!res.ok && res.status === 404 && ttsModel.startsWith("phonon")) {
         let altModel = null;
         try {
@@ -86,13 +82,11 @@ export default {
           if (retryModelRes.ok) {
             return responseToBase64(retryModelRes, responseFormat || "wav");
           }
-          // If altModel gave a 400 (e.g. voice mismatch), continue to voice fallback below
           res = retryModelRes;
           ttsModel = altModel;
         }
       }
 
-      // If requested voice is not supported by this checkpoint, fallback to "default" voice
       if (!res.ok && res.status === 400 && voice !== DEFAULT_VOICE) {
         const errText = await res.clone().text().catch(() => "");
         if (errText.includes("voice") && errText.includes("not found")) {

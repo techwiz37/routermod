@@ -1,6 +1,3 @@
-// Login page stats are public and identical for every visitor. Start both
-// requests as soon as the bundle loads (in parallel with the auth check) so
-// the live feed and top-models card already have data when they mount.
 
 const LOGS_URL = "/api/usage/logs?limit=30";
 const TOP_URL = "/api/usage/top-models?limit=10";

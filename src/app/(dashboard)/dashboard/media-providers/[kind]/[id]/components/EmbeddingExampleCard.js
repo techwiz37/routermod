@@ -109,7 +109,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
       subtitle={`${translate("POST")} /v1/embeddings`}
     >
       <div className="flex flex-col gap-3">
-        {/* Model — text input for custom node, dropdown otherwise */}
+        {}
         <Row label={translate("Model")}>
           {isCustom ? (
             <input
@@ -131,7 +131,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           )}
         </Row>
 
-        {/* Endpoint */}
+        {}
         <Row label={translate("Endpoint")}>
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <input
@@ -140,7 +140,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
               className="an-input mono h-9 min-w-0 flex-1 !py-0 px-3 text-[13px]"
               placeholder="http://localhost:3000"
             />
-            {/* Tunnel toggle — only show if tunnel URL is available */}
+            {}
             {tunnelEndpoint && (
               <button
                 onClick={() => setUseTunnel((v) => !v)}
@@ -154,7 +154,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           </div>
         </Row>
 
-        {/* API Key */}
+        {}
         <Row label={translate("API Key")}>
           <input
             type="password"
@@ -165,7 +165,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           />
         </Row>
 
-        {/* Input */}
+        {}
         <Row label={translate("Input")}>
           <div className="relative">
             <input
@@ -185,7 +185,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           </div>
         </Row>
 
-        {/* Dimensions (optional) — truncate embedding vector length */}
+        {}
         <Row label={translate("Dimensions")}>
           <input
             type="number"
@@ -197,7 +197,7 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           />
         </Row>
 
-        {/* Curl + Run */}
+        {}
         <div className="mt-1">
           <div className="mb-1.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="an-label !mb-0">{translate("Request")}</span>
@@ -224,10 +224,10 @@ export function EmbeddingExampleCard({ providerId, customAlias }) {
           <pre className="an-code-block">{curlSnippet}</pre>
         </div>
 
-        {/* Error */}
+        {}
         {error && <p className="break-words font-mono text-[11.5px] text-[var(--t-danger)]">{error}</p>}
 
-        {/* Response — default example or real result */}
+        {}
         <div>
           <div className="mb-1.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="an-label !mb-0">

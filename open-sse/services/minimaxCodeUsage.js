@@ -1,19 +1,9 @@
-// MiniMax Code account usage — credits balance, plan tier, and M Plan rate
-// windows, read the way MiniMax Code itself reads them (its signed account
-// API). Protocol from @magpie-community/opencode-minimax-auth 0.1.1
-// (docs/minimax-code-proxy-plan.md §2 / P2).
-//
-// Signing (account API only — the chat and coding_plan/remains endpoints are
-// plain Bearer): the request carries mcode query params, a `yy` md5 over
-// path+query, body and now, and `x-signature` md5(ts + secret [+ body]).
 
 import { createHash } from "node:crypto";
 import { getLeaseToken, isLeaseConnection } from "./minimaxCodeLease.js";
 
 const SIGN_SECRET = "I*7Cf%WZ#S&%1RlZJ&C2";
 
-// CN quirk: the chat host is agent.minimax.cn but the account API lives on
-// agent.minimaxi.com (plugin SITES table).
 const SITES = {
   "minimax-code": { agent: "https://agent.minimaxi.com", platform: "https://www.minimaxi.com", lang: "zh" },
   "minimax-code-global": { agent: "https://agent.minimax.io", platform: "https://platform.minimax.io", lang: "en" },
@@ -24,11 +14,6 @@ const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : undefi
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const str = (o, k) => (typeof o?.[k] === "string" && o[k].trim() ? o[k].trim() : undefined);
 
-/**
- * Build a signed request of MiniMax Code's account API, as mcode signs one:
- * `yy` over the encoded path+query, the JSON body ("{}" for a GET) and md5(now);
- * `x-signature` over ts (and the body of a POST).
- */
 export function signedAccountRequest(site, path, { access, userID, body, now = Date.now(), tzOffsetSec = new Date().getTimezoneOffset() * -60 } = {}) {
   const url = new URL(path, site.agent);
   url.search = new URLSearchParams({
@@ -81,7 +66,6 @@ async function accountCall(site, path, opts, what) {
   return checked(env, what);
 }
 
-/** Who the account is: realUserID, email, name (best-effort). */
 export async function getMiniMaxCodeIdentity(site, access) {
   const env = await accountCall(site, "/v1/api/user/info", { access }, "account");
   const d = obj(env.data);
@@ -92,7 +76,6 @@ export async function getMiniMaxCodeIdentity(site, access) {
   return { realUserID: id, email: first("userEmail", "email", "userMail", "user_email"), name: first("name", "userName", "user_name") };
 }
 
-/** Read a membership answer (or workspace entry) as mcode does. */
 export function parseMembership(e) {
   const d = obj(e?.data);
   const pick = (k) => e?.[k] ?? d?.[k];
@@ -113,7 +96,6 @@ export function parseMembership(e) {
   };
 }
 
-/** The account's plan and credits: its own workspace (type 0), then the membership API. */
 export async function getMiniMaxCodeMembership(site, access, userID) {
   let ws;
   try {
@@ -142,7 +124,6 @@ export async function getMiniMaxCodeMembership(site, access, userID) {
   }
 }
 
-/** Read the M Plan's rate windows from coding_plan/remains (plain Bearer). */
 export async function getMiniMaxPlanWindows(site, access, group) {
   const res = await fetch(`${site.platform}/v1/api/openplatform/coding_plan/remains`, {
     headers: { Accept: "application/json", Authorization: `Bearer ${access}`, ...(group ? { "X-Group-Id": group } : {}) },
@@ -152,7 +133,6 @@ export async function getMiniMaxPlanWindows(site, access, group) {
   return parsePlanWindows(await res.json().catch(() => null));
 }
 
-/** Parse coding_plan/remains into {name, used%, remaining%, resetAt} windows. */
 export function parsePlanWindows(body) {
   const br = obj(body?.base_resp);
   if (br && typeof br.status_code === "number" && br.status_code !== 0) {
@@ -194,17 +174,8 @@ export function parsePlanWindows(body) {
   return out;
 }
 
-/**
- * Usage handler (USAGE_HANDLERS shape): credits balance, plan, and M Plan
- * windows for one connection. Returns { quotas, user } for the dashboard's
- * parseQuotaData; a refused sign-in becomes an auth-expired message so the
- * route force-refreshes and retries once.
- */
 export async function getMiniMaxCodeUsage(connection) {
   const site = SITES[connection.provider];
-  // Lease connections store no token — borrow one from the desktop broker;
-  // if the app isn't running, usage falls back to the plain "not implemented"
-  // message below instead of surfacing a broker error.
   let access = connection.accessToken;
   if (!access && isLeaseConnection(connection)) {
     try {
@@ -255,8 +226,6 @@ export async function getMiniMaxCodeUsage(connection) {
     };
   } catch (e) {
     if (e instanceof AccountRefused) {
-      // Wording matches the route's isAuthExpiredMessage patterns so the
-      // OAuth path force-refreshes the token and retries once.
       return { message: `MiniMax Code sign-in expired — unauthorized, please re-authorize (${e.message})` };
     }
     return { message: e?.message ?? String(e) };

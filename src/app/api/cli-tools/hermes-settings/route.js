@@ -192,10 +192,6 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl and model are required" }, { status: 400 });
     }
 
-    // audio: { enabled, model } — wire Hermes speech-to-text through 9router's
-    // /v1/audio/transcriptions. Absent = leave the stt section untouched (legacy CLI
-    // callers). enabled:true needs a provider-qualified STT model (9router routes on it);
-    // enabled:false removes exactly the wiring this endpoint writes.
     const audioEnabled = audio ? truthy(audio.enabled) : false;
     const audioModel = typeof audio?.model === "string" ? audio.model.trim() : "";
     if (audioEnabled && !audioModel) {
@@ -204,8 +200,6 @@ export async function POST(request) {
 
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
-    // applyToAll refreshes endpoint + API key only (and the model blocks those belong to);
-    // the stt wiring is per-profile and follows the single-profile path below.
     if (truthy(body.applyToAll ?? getQueryParam(request, "applyToAll"))) {
       return await applyToAllProfiles({ normalizedBaseUrl, apiKey, model: defaultSel?.model });
     }
@@ -257,7 +251,7 @@ export async function DELETE(request) {
       try {
         body = await request.json();
       } catch {
-        body = null; // CLI reset sends an empty body → default profile
+        body = null;
       }
     }
 
@@ -307,8 +301,6 @@ export async function DELETE(request) {
     if (sttCfg && is9RouterStt(sttCfg)) {
       yaml = removeStt9Router(yaml);
       removed.stt = true;
-      // User settings living inside the block (language, local, ...) survive the key
-      // removal — report the remainder as kept, like any other preserved section.
       if (parseSttBlock(yaml)) kept.push("stt");
     } else if (sttCfg) {
       kept.push("stt");

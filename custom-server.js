@@ -6,7 +6,6 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { pathToFileURL } = require("url");
 
-// Hardcoded listen address — no .env needed.
 const APP_PORT = "1337";
 const APP_HOSTNAME = "0.0.0.0";
 process.env.PORT = APP_PORT;
@@ -14,10 +13,6 @@ process.env.HOSTNAME = APP_HOSTNAME;
 
 const origCreate = http.createServer.bind(http);
 
-// Per-process secret proving x-9r-real-ip was stamped below rather than sent by the client.
-// A bare `next start` / `next dev` never loads this file, so it cannot produce a matching
-// header even though the env var is inherited by child processes. Named like x-9r-cli-token
-// so the request-detail header sanitizer redacts it too.
 const PEER_TOKEN = crypto.randomBytes(24).toString("hex");
 process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
 
@@ -49,7 +44,6 @@ function startBackgroundConnectionHealthFromCustomServer() {
         try {
           m.stopBackgroundConnectionHealth();
         } catch {
-          /* ignore */
         }
       };
       process.once("SIGINT", stop);
@@ -65,8 +59,6 @@ function startBackgroundConnectionHealthFromCustomServer() {
 function startBackgroundTokenRefreshFromCustomServer() {
   if (backgroundRefreshStarted) return;
   backgroundRefreshStarted = true;
-  // Prefer source path (repo / standalone that still has src). Fail-open if missing
-  // — initializeApp also starts the same scheduler when the Next app boots.
   const modPath = path.join(__dirname, "src", "sse", "services", "backgroundTokenRefresh.js");
   import(pathToFileURL(modPath).href)
     .then((m) => {
@@ -79,14 +71,12 @@ function startBackgroundTokenRefreshFromCustomServer() {
         try {
           m.stopBackgroundTokenRefresh();
         } catch {
-          /* ignore */
         }
       };
       process.once("SIGINT", stop);
       process.once("SIGTERM", stop);
     })
     .catch((e) => {
-      // Expected in published CLI standalone (src/ not on disk). App bootstrap covers it.
       if (process.env.DEBUG_BACKGROUND_TOKEN_REFRESH) {
         console.error("[BackgroundTokenRefresh] import failed:", e && e.message ? e.message : e);
       }
@@ -108,7 +98,6 @@ function startBackgroundCookieRefreshFromCustomServer() {
         try {
           m.stopBackgroundCookieRefresh();
         } catch {
-          /* ignore */
         }
       };
       process.once("SIGINT", stop);
@@ -136,7 +125,6 @@ function startBackupSchedulerFromCustomServer() {
         try {
           m.stopBackupScheduler();
         } catch {
-          /* ignore */
         }
       };
       process.once("SIGINT", stop);
@@ -149,10 +137,6 @@ function startBackupSchedulerFromCustomServer() {
     });
 }
 
-// ── solana.ai bridge supervisor ──────────────────────────────────────────────
-// Running RouterMod is the single entrypoint: if the local solana2api bridge is
-// not answering, start it here and keep it alive. A bridge already started by
-// pm2/systemd is detected through /health and is left alone (no double spawn).
 function solanaBridgeConfig() {
   const baseUrl = process.env.SOLANA2API_BASE_URL || "http://127.0.0.1:18620/v1/chat/completions";
   let healthUrl = baseUrl;
@@ -161,12 +145,11 @@ function solanaBridgeConfig() {
     u.pathname = "/health";
     u.search = "";
     healthUrl = u.toString();
-  } catch { /* fall back to the default health URL */ }
+  } catch {  }
   const repoRoot = path.resolve(__dirname, "..", "..");
   const script = [path.join(__dirname, "scripts", "solana2api.py"), path.join(repoRoot, "scripts", "solana2api.py")]
     .find((p) => fs.existsSync(p)) || path.join(repoRoot, "scripts", "solana2api.py");
   // venv lives outside the repo: a symlink inside the project makes Turbopack
-  // panic while scanning the source tree during `next build`.
   const python = [process.env.SOLANA2API_PYTHON, "/root/.solana2api-venv/bin/python", "/usr/bin/python3"]
     .find((p) => p && fs.existsSync(p));
   return { healthUrl, script, python, cwd: path.dirname(script) };
@@ -230,10 +213,6 @@ function stopSolanaBridgeSupervisor() {
   }
 }
 
-// ── freepi-bridge supervisor ─────────────────────────────────────────────────
-// The Rust bridge is installed by npm's postinstall hook. It only needs the
-// user's FreePi JWT (bridge-managed, never stored in RouterMod). Start it with
-// RouterMod, reuse an already-running one, and restart if it dies.
 function freepiBridgeConfig() {
   const baseUrl = process.env.FREEPI_BRIDGE_BASE_URL || "http://127.0.0.1:8787/v1/chat/completions";
   let healthUrl = baseUrl;
@@ -266,7 +245,6 @@ async function spawnFreepiBridge() {
     console.error("[FreePiBridge] binary missing — run `node scripts/install-freepi-bridge.mjs`");
     return;
   }
-  // Only start when a token exists; otherwise the bridge exits immediately.
   const hasToken = process.env.FREEPI_TOKEN
     || fs.existsSync(path.join(os.homedir(), ".free-pi", "agent", "credentials.json"));
   if (!hasToken) {
@@ -309,8 +287,6 @@ async function startFreepiBridgeSupervisor() {
     }
     return;
   }
-  // The user may sign in AFTER RouterMod has started. Keep polling so the
-  // bridge comes up as soon as the token appears — no manual restart needed.
   if (!freepiHasToken()) {
     if (Date.now() - freepiBridgeLastLogAt > 60000) {
       console.log("[FreePiBridge] waiting for FreePi sign-in from the Providers page");
@@ -349,9 +325,6 @@ function startInitializeAppFromCustomServer() {
     });
 }
 
-// Wrap Next standalone HTTP server...
-// (unspoofable) and strip client-supplied forwarding headers so downstream
-// rate-limiting keys on the real peer address instead of attacker-controlled XFF.
 http.createServer = (...args) => {
   const handler = args.find((a) => typeof a === "function");
   const rest = args.filter((a) => typeof a !== "function");
@@ -362,11 +335,6 @@ http.createServer = (...args) => {
     const xRealIp = req.headers["x-real-ip"];
     const viaProxy = !!(xff || xRealIp);
     const isLoopbackProxy = socketIp === "127.0.0.1" || socketIp === "::1" || socketIp === "::ffff:127.0.0.1";
-    // Trust forwarding headers only when the TCP peer is a local reverse proxy.
-    // Direct/public sockets remain keyed by the unspoofable peer address.
-    // cloudflared connects from loopback and sets cf-connecting-ip. When the
-    // request came through the public relay worker (cf-worker), that header is
-    // the worker's address, so take the hop the worker appended before itself.
     const cfIp = req.headers["cf-connecting-ip"] ? String(req.headers["cf-connecting-ip"]).trim() : "";
     let tunnelIp = "";
     if (isLoopbackProxy && cfIp) {
@@ -404,7 +372,6 @@ http.createServer = (...args) => {
     process.once("exit", stopBridges);
   });
   const origEmit = server.emit;
-  // JBR 25 sends h2c upgrades that the HTTP/1.1 server would otherwise close.
   server.emit = function (event, ...eventArgs) {
     const [req, socket, head] = eventArgs;
     if (event !== "upgrade" || String(req.headers.upgrade || "").toLowerCase() !== "h2c") {
@@ -419,7 +386,6 @@ http.createServer = (...args) => {
     const chunks = [head];
     let received = head.length;
     const serve = () => {
-      // Replay the upgraded request through the existing HTTP/1.1 handler.
       const replay = new http.IncomingMessage(socket);
       Object.assign(replay, { method: req.method, url: req.url, headers: req.headers, complete: true });
       if (received) replay.push(Buffer.concat(chunks, received).subarray(0, contentLength));
@@ -455,8 +421,6 @@ http.createServer = (...args) => {
 if (require.main === module) {
   const standaloneCustom = path.join(__dirname, ".next", "standalone", "custom-server.js");
   if (fs.existsSync(standaloneCustom)) {
-    // Delegate to the standalone build's custom-server (alias-rewritten, supports
-    // auto-resume tunnel on startup). Re-exec so it runs as the main module.
     const { spawn } = require("child_process");
     const child = spawn(process.execPath, [standaloneCustom, ...process.argv.slice(2)], {
       stdio: "inherit",

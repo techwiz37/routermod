@@ -2,19 +2,14 @@ import { makeKv } from "../../src/lib/db/helpers/kvStore.js";
 
 const MAX_SIGNATURES = 2000;
 const MAX_PERSISTED_SIGNATURES = 10_000;
-const MEMORY_TTL_MS = 1000 * 60 * 60; // 1 hour
-const PERSISTED_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const MEMORY_TTL_MS = 1000 * 60 * 60;
+const PERSISTED_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 const SCOPE = "gemini_thought_signatures";
 
 const signatureKv = makeKv(SCOPE);
 const memorySignatures = new Map();
 let pruneCounter = 0;
 
-/**
- * Model family that produced / will consume a signature. Antigravity serves Gemini and Claude
- * models behind the same API, and each backend only accepts its own signatures: a Claude
- * signature replayed to Gemini fails with 400 "Corrupted thought signature." (and vice versa).
- */
 export function signatureFamily(model) {
   const m = typeof model === "string" ? model.toLowerCase() : "";
   if (!m) return null;
@@ -23,7 +18,6 @@ export function signatureFamily(model) {
   return m;
 }
 
-// Entries stored before families were recorded (no `family`) stay usable for any model.
 function isCompatible(entry, family) {
   return !entry.family || !family || entry.family === family;
 }
@@ -75,14 +69,9 @@ async function maybePrunePersisted() {
       }
     }
   } catch {
-    // Fail-open
   }
 }
 
-/**
- * Store a thought signature for a tool_call_id with optional sessionId namespace (RAM + SQLite async).
- * `model` is the model that produced the signature; lookups for another model family skip it.
- */
 export function storeGeminiThoughtSignature(toolCallId, signature, sessionId = null, model = null) {
   if (typeof toolCallId !== "string" || !toolCallId) return;
   if (typeof signature !== "string" || !signature) return;
@@ -104,7 +93,6 @@ export function storeGeminiThoughtSignature(toolCallId, signature, sessionId = n
       expiresAt: now + MEMORY_TTL_MS,
     });
 
-    // Async persist to SQLite kv table without blocking
     signatureKv.set(k, {
       signature,
       family,
@@ -116,10 +104,6 @@ export function storeGeminiThoughtSignature(toolCallId, signature, sessionId = n
   maybePrunePersisted().catch(() => {});
 }
 
-/**
- * Retrieve a thought signature by tool_call_id (RAM first, then SQLite fallback).
- * `model` is the target model; signatures produced by another model family are ignored.
- */
 export async function getGeminiThoughtSignature(toolCallId, sessionId = null, model = null) {
   if (typeof toolCallId !== "string" || !toolCallId) return null;
 
@@ -168,16 +152,11 @@ export async function getGeminiThoughtSignature(toolCallId, sessionId = null, mo
       return row.signature;
     }
   } catch {
-    // Fail-open
   }
 
   return null;
 }
 
-/**
- * Synchronous get from RAM cache only (for sync translators).
- * `model` is the target model; signatures produced by another model family are ignored.
- */
 export function getGeminiThoughtSignatureSync(toolCallId, sessionId = null, model = null) {
   if (typeof toolCallId !== "string" || !toolCallId) return null;
   const family = signatureFamily(model);

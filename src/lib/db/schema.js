@@ -223,12 +223,29 @@ export const TABLES = {
       tokens: "INTEGER NOT NULL",
       expiresAt: "TEXT NOT NULL",
       isActive: "INTEGER DEFAULT 1",
+      maxClaims: "INTEGER NOT NULL DEFAULT 1",
       createdAt: "TEXT NOT NULL",
       updatedAt: "TEXT NOT NULL",
     },
     indexes: [
       "CREATE UNIQUE INDEX IF NOT EXISTS idx_promos_code ON promos(code)",
       "CREATE INDEX IF NOT EXISTS idx_promos_active ON promos(isActive, expiresAt)",
+    ],
+  },
+  plans: {
+    columns: {
+      id: "TEXT PRIMARY KEY",
+      label: "TEXT NOT NULL",
+      tokens: "INTEGER NOT NULL",
+      price: "INTEGER NOT NULL",
+      sortOrder: "INTEGER NOT NULL DEFAULT 0",
+      validityDays: "INTEGER NOT NULL DEFAULT 30",
+      isActive: "INTEGER DEFAULT 1",
+      createdAt: "TEXT NOT NULL",
+      updatedAt: "TEXT NOT NULL",
+    },
+    indexes: [
+      "CREATE INDEX IF NOT EXISTS idx_plans_active ON plans(isActive, sortOrder, price)",
     ],
   },
   promoClaims: {

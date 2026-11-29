@@ -33,9 +33,6 @@ export async function GET(request) {
       kind: "skill",
     }));
 
-    // Repository search is public and does not require a GitHub token. It
-    // discovers other public skill collections without mixing their files
-    // into RouterMod's built-in skill list.
     const topics = {
       all: '"agent skills" OR "SKILL.md"',
       security: '(pentest OR cybersecurity OR infosec OR "security testing") AND (skill OR agent OR SKILL.md)',

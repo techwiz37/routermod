@@ -1,5 +1,4 @@
-/* Provider / result dropdowns. Surfaces use the dashboard tokens so the
-   menus sit on the same Antares palette as the rest of the page. */
+
 .filters {
   display: flex;
   flex-wrap: wrap;

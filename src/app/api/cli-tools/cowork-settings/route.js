@@ -89,7 +89,7 @@ const resolveAppRootForRead = async () => {
     try {
       await fs.access(path.join(dir, "configLibrary"));
       return dir;
-    } catch { /* try next */ }
+    } catch {  }
   }
   return candidates[0];
 };
@@ -182,7 +182,7 @@ const buildCustomEntries = (customPlugins) => {
 
 const checkInstalled = async () => {
   for (const dir of [...getCandidateRoots(), ...getAppInstallPaths()]) {
-    try { await fs.access(dir); return true; } catch { /* try next */ }
+    try { await fs.access(dir); return true; } catch {  }
   }
   return false;
 };
@@ -331,7 +331,7 @@ export async function POST(request) {
     try { skipResult = await writeSkipApprovals(managedMcpServers); } catch (e) { skipResult = { error: e.message }; }
 
     let localMcpResult = { applied: localPluginNames, via: "3p-sse-bridge" };
-    try { await cleanup1pLegacy(); } catch { /* ignore */ }
+    try { await cleanup1pLegacy(); } catch {  }
 
     return NextResponse.json({
       success: true,
@@ -358,8 +358,8 @@ export async function DELETE() {
     const configPath = path.join(await getConfigDir(), `${meta.appliedId}.json`);
     try { await fs.writeFile(configPath, JSON.stringify({}, null, 2)); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
-    try { await writeSkipApprovals([]); } catch { /* ignore */ }
-    try { await cleanup1pLegacy(); } catch { /* ignore */ }
+    try { await writeSkipApprovals([]); } catch {  }
+    try { await cleanup1pLegacy(); } catch {  }
     return NextResponse.json({ success: true, message: "Cowork config reset" });
   } catch (error) {
     console.log("Error resetting cowork settings:", error);

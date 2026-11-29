@@ -23,11 +23,13 @@ const navItems = [
   { href: "/dashboard/usage", label: "Usage", icon: "bar_chart" },
   { href: "/dashboard/informations", label: "Informations", icon: "campaign" },
   { href: "/dashboard/promos", label: "Promo", icon: "redeem" },
+  { href: "/dashboard/plans", label: "Manage Plan", icon: "sell" },
   { href: "/dashboard/quota", label: "Check Limit", icon: "data_usage" },
   { href: "/dashboard/token-saver", label: "Token Saver", icon: "savings" },
   { href: "/dashboard/automate", label: "Automate", icon: "automation" },
   { href: "/dashboard/cli-tools", label: "Tool CLI", icon: "terminal" },
   { href: "/dashboard/agent", label: "AI Agent", icon: "smart_toy" },
+  { href: "/dashboard/ip-management", label: "IP Management", icon: "shield" },
 ];
 
 const keyNavItems = [
@@ -38,8 +40,10 @@ const keyNavItems = [
   { href: "/dashboard-keys/billing", label: "Billing", icon: "receipt_long" },
   { href: "/dashboard-keys/topup", label: "Topup Token", icon: "add_card" },
   { href: "/dashboard-keys/promos", label: "Promo", icon: "redeem" },
+  { href: "/dashboard-keys/referral", label: "Referral", icon: "share" },
   { href: "/dashboard-keys/manage-keys", label: "Manage Keys", icon: "key" },
   { href: "/dashboard-keys/permissions", label: "Permissions & List IP", icon: "shield_person" },
+  { href: "/dashboard-keys/api-docs", label: "API Docs", icon: "menu_book" },
 ];
 
 const debugItems = [
@@ -49,6 +53,7 @@ const debugItems = [
 
 const systemItems = [
   { href: "/dashboard/payment", label: "Payment & Mutations", icon: "account_balance_wallet" },
+  { href: "/dashboard/transactions", label: "Manage Transactions", icon: "receipt_long" },
   { href: "/dashboard/settings/pricing", label: "Price Settings", icon: "payments" },
   { href: "/dashboard/proxy-pools", label: "Proxy Pools", icon: "lan" },
   { href: "/dashboard/jailbreaks", label: "Jailbreaks", icon: "security" },
@@ -144,7 +149,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
   };
 
   const handleCopyAndShutdown = async () => {
-    try { await navigator.clipboard.writeText(INSTALL_CMD); } catch { /* clipboard blocked */ }
+    try { await navigator.clipboard.writeText(INSTALL_CMD); } catch {  }
     copy(INSTALL_CMD);
     let remaining = UPDATER_CONFIG.shutdownCountdownSec;
     setShutdownCountdown(remaining);
@@ -176,7 +181,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
           collapsed ? "w-[68px]" : "w-[264px]"
         )}
       >
-        {/* Brand */}
+        {}
         <div className={cn("relative flex h-[58px] shrink-0 items-center border-b border-[var(--t-line-soft)]", collapsed ? "justify-center px-2" : "gap-2.5 px-3.5")}>
           <Link
             href={sessionType === "apiKey" ? "/dashboard-keys" : "/dashboard"}
@@ -225,7 +230,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
           )}
         </div>
 
-        {/* Status */}
+        {}
         <div className={cn("flex shrink-0 items-center border-b border-[var(--t-line-soft)] py-2", collapsed ? "justify-center px-2" : "gap-2 px-4")}>
           <span className="relative flex size-1.5 shrink-0">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-[var(--t-ok)] opacity-60" />
@@ -239,7 +244,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
           )}
         </div>
 
-        {/* Navigation */}
+        {}
         <nav className="scrollbar-none min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-1.5">
           <SectionLabel collapsed={collapsed}>{translate("Main Menu")}</SectionLabel>
           <div className="space-y-0.5">
@@ -258,7 +263,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
             <>
               <SectionLabel collapsed={collapsed}>{translate("System")}</SectionLabel>
               <div className="space-y-0.5">
-                {/* Media Providers accordion */}
+                {}
                 {collapsed ? (
                   <Link
                     href="/dashboard/media-providers/embedding"
@@ -343,7 +348,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
             </>
             )}
 
-          {/* Update notice */}
+          {}
           {sessionType === "admin" && updateInfo && (
             <div className={cn("mt-3 rounded-[10px] border border-[var(--t-line)] bg-[var(--t-raised)] p-2.5", collapsed && "px-1.5")}>
               {collapsed ? (
@@ -381,7 +386,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
           )}
         </nav>
 
-        {/* Footer */}
+        {}
         <div className={cn("flex h-11 shrink-0 items-center border-t border-[var(--t-line-soft)] px-3", collapsed ? "justify-center" : "justify-between")}>
           {collapsed ? (
             <span className="font-mono text-[9px] text-[var(--t-dim)]">v{APP_CONFIG.version}</span>
@@ -394,7 +399,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
         </div>
       </aside>
 
-      {/* Update Confirmation Modal */}
+      {}
       <ConfirmModal
         isOpen={showUpdateModal}
         onClose={() => setShowUpdateModal(false)}
@@ -406,7 +411,7 @@ export default function Sidebar({ onClose, sessionType = "admin", collapsed = fa
         variant="primary"
       />
 
-      {/* Disconnected / Updating Overlay */}
+      {}
       {(isDisconnected || isUpdating) && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
           {isUpdating ? (

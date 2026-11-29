@@ -2,10 +2,6 @@ export default {
   version: 10,
   name: "topup-invoices",
   up(adapter) {
-    // One row per QRIS topup attempt. `mutationId` is UNIQUE so a GoBiz
-    // transaction can settle at most one invoice, ever. That is the guard
-    // against a previously paid transaction of the same nominal being reused
-    // for a later invoice.
     adapter.exec(`
       CREATE TABLE IF NOT EXISTS topupInvoices (
         id TEXT PRIMARY KEY,
@@ -36,9 +32,6 @@ export default {
         ON topupInvoices(apiKey, createdAt DESC)
     `);
 
-    // Additive, time-limited topup balance. The base `tokenLimit` stays
-    // untouched so an admin edit is never confused with a purchase. Active
-    // topup tokens expire after TOPUP_VALIDITY_DAYS.
     for (const sql of [
       "ALTER TABLE apiKeys ADD COLUMN topupTokens INTEGER DEFAULT 0",
       "ALTER TABLE apiKeys ADD COLUMN topupExpiresAt TEXT",

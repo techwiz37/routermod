@@ -72,7 +72,7 @@ export function createSamlInstance(settings, origin) {
     acceptedClockSkewMs: 60000,
     wantAssertionsSigned: true,
     validateInResponseTo: "never",
-    requestIdExpirationMs: 28800000, // 8 hours
+    requestIdExpirationMs: 28800000,
   });
 }
 

@@ -42,7 +42,7 @@ const checkDevinInstalled = async () => {
     try {
       await fs.access(candidate);
       return { installed: true, source: candidate };
-    } catch { /* keep probing */ }
+    } catch {  }
   }
   return { installed: false, source: null };
 };

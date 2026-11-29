@@ -1,6 +1,3 @@
-// One Chromium process, a fresh context per request. Contexts are
-// not shared, so two accounts never type into the same page. The process
-// closes after it has been idle.
 
 export const GEMINI_WEB_BROWSER_IDLE_MS = 60000;
 

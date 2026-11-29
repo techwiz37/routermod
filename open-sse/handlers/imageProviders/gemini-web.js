@@ -1,12 +1,9 @@
-// Gemini Web image adapter — delegates to the executor's DOM-driven image
-// generation (type the prompt, wait for the rendered image, download in-page).
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

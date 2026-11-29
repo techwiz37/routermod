@@ -10,24 +10,11 @@ import { isKiroRefreshRejectionExpired } from "open-sse/shared/kiroRefreshState.
 import { KIRO_LIMIT_REACTIVATION_FIELD } from "open-sse/config/errorConfig.js";
 import { claimScheduler, releaseScheduler } from "@/lib/singletonScheduler";
 
-const INTERVAL_MS = 60 * 1000; // Check every 1 minute
+const INTERVAL_MS = 60 * 1000;
 const INITIAL_DELAY_MS = 5 * 1000;
 const MAX_CONCURRENT_CHECKS = 5;
-// A Kiro grant rejected by the upstream (access_denied/invalid_grant) can never
-// recover on its own. Retire it after a short grace period and let the krg.js
-// hook register a replacement, instead of leaving a dead account with a
-// "Refresh token ditolak" badge that the operator must clean up by hand.
 const KIRO_DEAD_GRANT_GRACE_MS = Number(process.env.KIRO_DEAD_GRANT_GRACE_MS) || 15 * 60 * 1000;
-// Kiro accounts die in two ways: AWS suspends the User ID (deleted) or the
-// credential burns its quota (402, off for 24h). Both paths only fire the krg
-// hook on an EVENT, so a batch that ends with 0/4 successes leaves the pool
-// empty forever — no event means no trigger. This floor keeps a watchdog on
-// every health tick so the pool is refilled without waiting for traffic.
-// A running krg batch already gates the hook (live-PID check), so the watchdog
-// can never stack a second batch on top of one in flight.
 const KIRO_POOL_MIN_READY = Math.max(0, Number(process.env.ROUTERMOD_KIRO_MIN_READY ?? 1));
-// One refill request per minute at most; krg batches take minutes, so this only
-// absorbs the window where the previous batch just exited unsuccessfully.
 const KIRO_POOL_TOPUP_GAP_MS = Number(process.env.ROUTERMOD_KIRO_POOL_TOPUP_GAP_MS) || 60 * 1000;
 
 let started = false;
@@ -75,9 +62,6 @@ export function isConnectionDead(conn) {
   if (!conn) return false;
   if (conn.isActive === false) return true;
   if (isConnectionLimited(conn)) return false;
-  // A connection whose refresh token was permanently rejected can't be
-  // resurrected by a health probe (only a fresh Cookie Sync can). Skip it so
-  // the 60s health loop doesn't retrigger invalid_grant refreshes forever.
   if (isRefreshRejectedCooldown(conn)) return false;
   const status = conn.testStatus;
   return status === "failed" || status === "error" || status === "unavailable";
@@ -91,11 +75,6 @@ export function shouldRetireDeadKiroGrant(conn, nowMs = Date.now()) {
   return Number.isFinite(at) && nowMs - at >= KIRO_DEAD_GRANT_GRACE_MS;
 }
 
-/**
- * How many Kiro credentials can actually serve a request right now.
- * Suspended accounts are deleted elsewhere; this only has to reject the three
- * states that keep a row alive but useless: inactive, dead badge, quota lock.
- */
 export function countKiroReady(connections) {
   if (!Array.isArray(connections)) return 0;
   let ready = 0;
@@ -110,11 +89,6 @@ export function countKiroReady(connections) {
   return ready;
 }
 
-/**
- * Watchdog decision: is the ready pool below its floor (and therefore a krg
- * refill should be requested)? Rate-limited to one request per top-up gap; the
- * hook itself refuses to spawn while a krg process is already alive.
- */
 export function shouldTopUpKiroPool(connections, {
   minReady = KIRO_POOL_MIN_READY,
   nowMs = Date.now(),
@@ -135,9 +109,6 @@ export async function runDeadAccountsCheck() {
     const allRows = await getProviderConnections();
     const now = Date.now();
 
-    // A refresh rejection is only valid for its TTL. Once it lapses, drop the
-    // persisted marker AND the matching error badge so the dashboard stops
-    // showing "Refresh token ditolak…" for an account that is eligible again.
     for (const conn of allRows) {
       if (conn.provider !== "kiro") continue;
       const rejection = conn.providerSpecificData?.kiroRefreshError;
@@ -153,8 +124,6 @@ export async function runDeadAccountsCheck() {
       log.info("BG_HEALTH", `Cleared expired Kiro refresh rejection: ${conn.name || conn.id}`);
     }
 
-    // Retire still-valid but permanently rejected grants after the grace
-    // period. The suspension hook replaces them with freshly registered ones.
     for (const conn of allRows) {
       if (!shouldRetireDeadKiroGrant(conn, now)) continue;
       const rejection = conn.providerSpecificData.kiroRefreshError;
@@ -163,9 +132,6 @@ export async function runDeadAccountsCheck() {
       runKiroSuspensionHook(conn.id);
     }
 
-    // A suspended Kiro User ID can never be used again. Purge any credential
-    // that was stamped with suspension on a previous run, even if it is off or
-    // still carrying a cooldown — otherwise it stays in the DB forever.
     for (const conn of allRows) {
       if (conn.provider !== "kiro") continue;
       const storedError = [conn.lastError, conn.deactivatedReason].filter(Boolean).join(" ");
@@ -175,8 +141,6 @@ export async function runDeadAccountsCheck() {
       runKiroSuspensionHook(conn.id);
     }
 
-    // Quota-limited Kiro accounts were switched off by markAccountUnavailable
-    // / failureTracker. Bring them back after their 24h window elapses.
     const reactivateDue = allRows.filter((conn) =>
       conn.isActive === false
       && conn[KIRO_LIMIT_REACTIVATION_FIELD]
@@ -194,8 +158,6 @@ export async function runDeadAccountsCheck() {
 
     const allConnections = allRows.filter((conn) => conn.isActive !== false && !reactivateDue.some((c) => c.id === conn.id));
 
-    // Catalog checks use the per-credential cache, so active Kiro sessions are
-    // checked periodically even when no chat request selects them.
     const kiroConnections = allConnections.filter((conn) => conn.provider === "kiro" && !isConnectionLimited(conn) && !isRefreshRejectedCooldown(conn));
     for (let i = 0; i < kiroConnections.length; i += MAX_CONCURRENT_CHECKS) {
       await Promise.all(kiroConnections.slice(i, i + MAX_CONCURRENT_CHECKS).map(async (conn) => {
@@ -217,7 +179,6 @@ export async function runDeadAccountsCheck() {
       }));
     }
 
-    // 1. Clear any expired model locks / rateLimitedUntil
     for (const conn of allConnections) {
       let needsUpdate = false;
       const patch = {};
@@ -233,9 +194,6 @@ export async function runDeadAccountsCheck() {
         }
       }
       if (needsUpdate) {
-        // The lock that justified an unavailable/failed badge has lapsed: clear
-        // the badge too, otherwise `isConnectionDead` keeps re-probing the
-        // account on every tick and the UI shows a stale "unavailable".
         const badgeStale = ["failed", "error", "unavailable"].includes(conn.testStatus);
         if (badgeStale) {
           patch.testStatus = "active";
@@ -248,16 +206,8 @@ export async function runDeadAccountsCheck() {
       }
     }
 
-    // 2. Check accounts that are unavailable/dead (no active lock = genuinely failed)
     const refreshedConnections = await getProviderConnections({ isActive: true });
 
-    // 2a. Refill the Kiro pool. Runs before the dead-account early return on
-    // purpose: an empty pool normally has no dead rows (quota-locked accounts
-    // are not "dead"), which used to make this tick return without ever asking
-    // krg for a replacement.
-    //
-    // Flip the krg proxy mode first when the current one keeps failing: the
-    // spawn below inherits whatever env this writes.
     try {
       await maybeAdaptKiroFarmProxy();
     } catch (err) {

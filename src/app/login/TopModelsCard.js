@@ -44,7 +44,6 @@ export default function TopModelsCard({ locale = "en" }) {
     let alive = true;
     const fetchTopModels = async (usePrefetch = false) => {
       try {
-        // Reuse the prefetched response for the first paint.
         const data = (usePrefetch && getLoginTopModels())
           ? await getLoginTopModels()
           : await loadLoginTopModels();
@@ -61,7 +60,7 @@ export default function TopModelsCard({ locale = "en" }) {
     };
 
     fetchTopModels(true);
-    const interval = setInterval(() => fetchTopModels(false), 30000); // Refresh every 30s
+    const interval = setInterval(() => fetchTopModels(false), 30000);
     return () => { alive = false; clearInterval(interval); };
   }, []);
 

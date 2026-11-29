@@ -8,16 +8,6 @@ function sessionStoreCjs() {
   return requireCjs("../../bot/session_store.js");
 }
 
-// Background Antigravity cookie refresher.
-//
-// Every tick it re-opens a headless browser per connection that has a saved
-// cookie jar, rides the Antigravity web session, and persists the rotated
-// cookies. This keeps Google's short-lived PSIDTS cookies fresh so the session
-// fallback (src/bot/session_recovery.js) can still mint access tokens after the
-// OAuth refresh token dies.
-//
-// Default interval is 1 minute (override with BG_COOKIE_REFRESH_INTERVAL_MS).
-// Only antigravity connections with a persisted cookie jar are touched.
 
 export const DEFAULT_COOKIE_REFRESH_INTERVAL_MS = 60 * 1000;
 const INITIAL_DELAY_MS = 30 * 1000;
@@ -58,7 +48,6 @@ async function refreshOne(connection) {
   return refreshCookieForConnection(connection);
 }
 
-// A connection is worth refreshing only if a cookie jar exists on disk.
 function hasCookieJar(connection) {
   try {
     const store = sessionStoreCjs();

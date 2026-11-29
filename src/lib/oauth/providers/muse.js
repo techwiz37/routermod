@@ -80,7 +80,7 @@ const muse = {
           msg = [err.title, err.detail].filter(Boolean).join(": ");
           if (err.action_url) msg += ` — ${err.action_url}`;
         }
-      } catch { /* non-JSON error body */ }
+      } catch {  }
       throw new Error(`Muse Code key mint failed: ${msg}`);
     }
 

@@ -148,7 +148,7 @@ export default function SessionRateLimitCard({
   return (
     <div className="an-panel an-scope mb-3">
       <div className="an-panel-pad">
-        {/* Header — icon sits above so the title lines up flush-left with the form */}
+        {}
         <div className="an-rate-head mb-4 flex min-w-0 flex-col gap-2">
           <span className="an-panel-ico an-rate-ico" aria-hidden>
             <span className="material-symbols-outlined">speed</span>
@@ -166,7 +166,7 @@ export default function SessionRateLimitCard({
           </div>
         </div>
 
-        {/* Target model selector — matches SystemPromptCard */}
+        {}
         <label
           className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted"
           htmlFor="session-rate-limit-model"
@@ -192,7 +192,7 @@ export default function SessionRateLimitCard({
           />
         </div>
 
-        {/* Quota & Window controls */}
+        {}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
           <div className="sm:col-span-5">
             <label
@@ -254,7 +254,7 @@ export default function SessionRateLimitCard({
           </div>
         </div>
 
-        {/* Action bar */}
+        {}
         <div className="an-rate-actions mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <button
             type="button"
@@ -291,7 +291,7 @@ export default function SessionRateLimitCard({
           </span>
         </div>
 
-        {/* Configured rules list */}
+        {}
         <div className="mt-4 border-t border-border/60 pt-3">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">

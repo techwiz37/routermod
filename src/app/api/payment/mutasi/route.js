@@ -48,11 +48,7 @@ export async function GET(request) {
       const right = b.timestamp ? Date.parse(b.timestamp) : 0;
       return (Number.isFinite(right) ? right : 0) - (Number.isFinite(left) ? left : 0);
     });
-    // Settle any pending QRIS topup invoices against these mutations. Safe to
-    // repeat: a mutation id can only be consumed once.
     const settled = await settleTopupInvoices(result.rows).catch(() => []);
-    // Buy Key invoices share the same mutation registry, so the same rows are
-    // offered here too; the unique claim decides which invoice (if any) wins.
     const keySettled = await settleKeyPurchaseInvoices(result.rows).catch(() => []);
     const total = rows.reduce((sum, row) => sum + (Number(row.jumlah) || 0), 0);
     return json({

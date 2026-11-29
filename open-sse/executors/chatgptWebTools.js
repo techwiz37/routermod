@@ -1,16 +1,3 @@
-// Tool-call emulation helpers for web-cookie executors.
-//
-// Web-cookie providers (Perplexity Web, Gemini Web, etc.) may have no native
-// function calling. When the OpenAI request carries `tools`, the prompt-side
-// shim (`prepareToolMessages` in ../translator/webTools.js) injects a `<tool>`
-// contract; on the response side we parse `<tool>{...}</tool>` blocks back
-// into OpenAI `tool_calls`.
-//
-// The whole tool-mode orchestration lives here — provider-agnostic — so each
-// executor only gains an import + a single delegating call. Despite the
-// filename (kept from the first caller), this module is shared:
-// `buildToolModeResponse()` accepts an `idSeed` so every provider gets its own
-// `tool_calls[].id` prefix.
 
 import { buildToolAwareResult } from "../translator/webTools.js";
 
@@ -24,11 +11,6 @@ function sseChunk(data) {
   return `data: ${JSON.stringify(data)}\n\n`;
 }
 
-/**
- * Parse any `<tool>` blocks in a buffered JSON completion's assistant content
- * into OpenAI tool_calls and rewrite the choice. On parse failure the original
- * body passes through untouched.
- */
 async function applyToolCallsToJsonResponse(response, requestedTools, idSeed) {
   const bodyText = await response.text();
   try {
@@ -57,13 +39,6 @@ async function applyToolCallsToJsonResponse(response, requestedTools, idSeed) {
   }
 }
 
-/**
- * Replay an already-built OpenAI `chat.completion` object as a buffered SSE
- * stream: a role chunk, one delta per tool call, then a terminal chunk carrying
- * `finish_reason`. Every `delta.tool_calls` entry carries `index` — clients
- * accumulate parallel calls by that field, and a missing index collapses them
- * into the first slot. No token-by-token streaming while tools are active.
- */
 function toolCompletionToSseStream(completion, cid, created, model) {
   const encoder = new TextEncoder();
   const choice = completion?.choices?.[0] ?? {};
@@ -98,11 +73,6 @@ function toolCompletionToSseStream(completion, cid, created, model) {
   });
 }
 
-/**
- * Tool mode: parse `<tool>` blocks in an already-buffered JSON completion into
- * tool_calls, then return either the JSON completion (non-streaming) or a
- * terminal SSE replay of it (streaming).
- */
 export async function buildToolModeResponse(bufferedJson, requestedTools, stream, meta) {
   if (!bufferedJson.ok) return bufferedJson;
   const jsonResponse = await applyToolCallsToJsonResponse(

@@ -1,13 +1,5 @@
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 
-/**
- * Live OpenCode Free catalogue with a short in-process cache.
- *
- * The OpenCode CLI reads https://opencode.ai/zen/v1/models on every launch, so
- * RouterMod must follow the same source for new/removed free models. public
- * /v1/models deliberately skips slow dynamic provider discovery — OpenCode is
- * public, fast and cached here, so it is safe to include on the fast path.
- */
 
 const CATALOG_URL = "https://opencode.ai/zen/v1/models";
 const TTL_MS = 10 * 60 * 1000;
@@ -43,8 +35,6 @@ export async function getLiveOpenCodeFreeModels() {
     cache = { data: models, expiresAt: Date.now() + TTL_MS };
     return models;
   } catch {
-    // Stale cache is better than an empty list when the catalogue is briefly
-    // unreachable; fall back to the seeded registry only on a cold failure.
     if (cache.data) return cache.data;
     return [...seededIds()].map((id) => ({ id, name: id }));
   }

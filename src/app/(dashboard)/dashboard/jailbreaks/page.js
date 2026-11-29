@@ -9,12 +9,9 @@ import { translate } from "@/i18n/runtime";
 
 const GITHUB_REPO = "https://github.com/togg53192-cmd/jailbreaks";
 
-// Rows per page. Templates come from GitHub in the hundreds and assignments
-// can cover many models, so both lists are sliced instead of fully rendered.
 const TEMPLATE_PAGE_SIZE = 8;
 const ASSIGNMENT_PAGE_SIZE = 6;
 
-/** Slice `items` into the requested page and describe the pagination state. */
 function paginate(items, page, size) {
   const list = items || [];
   const pageCount = Math.max(1, Math.ceil(list.length / size));
@@ -29,7 +26,6 @@ function paginate(items, page, size) {
   };
 }
 
-/** Compact page-number list with ellipsis for long ranges. */
 function pageNumbers(page, pageCount) {
   if (pageCount <= 7) {
     return Array.from({ length: pageCount }, (_, i) => i + 1);
@@ -105,7 +101,6 @@ function Pager({ page, pageCount, total, unit, onChange }) {
   );
 }
 
-// ── Assignment row ────────────────────────────────────────────────────────────
 
 function AssignmentRow({ jailbreakKey, entry, onToggle, onDelete, onExpand, expanded }) {
   const slashIdx = jailbreakKey.indexOf("/");
@@ -174,7 +169,6 @@ function AssignmentRow({ jailbreakKey, entry, onToggle, onDelete, onExpand, expa
   );
 }
 
-// ── Template row ──────────────────────────────────────────────────────────────
 
 function TemplateRow({ template, onPreview, onCopy, copiedPath, loadingPath }) {
   const isCopied = copiedPath === template.path;
@@ -221,7 +215,6 @@ function TemplateRow({ template, onPreview, onCopy, copiedPath, loadingPath }) {
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function JailbreaksPage() {
   const [loading, setLoading] = useState(true);
@@ -326,7 +319,7 @@ export default function JailbreaksPage() {
       await navigator.clipboard.writeText(content);
       setCopiedPath(template.path);
       setTimeout(() => { if (isMounted.current) setCopiedPath(""); }, 2000);
-    } catch { /* fail open */ }
+    } catch {  }
   };
 
   const handleToggle = async (key, entry) => {
@@ -385,7 +378,7 @@ export default function JailbreaksPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="jailbreak-hero">
         <div className="min-w-0 flex-1">
           <p className="an-eyebrow">
@@ -411,7 +404,7 @@ export default function JailbreaksPage() {
         </a>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid jailbreak-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Templates")}
@@ -443,7 +436,7 @@ export default function JailbreaksPage() {
         />
       </div>
 
-      {/* ---- How to use ---- */}
+      {}
       <section className="an-panel jailbreak-guide">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>
@@ -504,7 +497,7 @@ export default function JailbreaksPage() {
         )}
       </section>
 
-      {/* ---- Active assignments ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head an-panel-head-stack">
           <span className="an-panel-ico" aria-hidden>
@@ -581,7 +574,7 @@ export default function JailbreaksPage() {
         </div>
       </section>
 
-      {/* ---- Template library ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head an-panel-head-stack">
           <span className="an-panel-ico" aria-hidden>
@@ -677,7 +670,7 @@ export default function JailbreaksPage() {
         </div>
       </section>
 
-      {/* ---- Preview modal ---- */}
+      {}
       {preview && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"

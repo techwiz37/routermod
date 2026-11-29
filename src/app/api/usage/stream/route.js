@@ -1,67 +1,72 @@
-import { getUsageStats, statsEmitter, getActiveRequests } from "@/lib/usageDb";
+import { statsEmitter, getActiveRequests } from "@/lib/usageDb";
 
 export const dynamic = "force-dynamic";
 
+const MIN_INTERVAL_MS = 1000;
+const DEBOUNCE_MS = 250;
+
 export async function GET() {
   const encoder = new TextEncoder();
-  const state = { closed: false, keepalive: null, send: null, sendPending: null, cachedStats: null };
+  const state = { closed: false, keepalive: null, timer: null, lastSent: 0 };
+
+  const teardown = (controller) => {
+    if (state.closed) return;
+    state.closed = true;
+    statsEmitter.off("update", state.send);
+    statsEmitter.off("pending", state.send);
+    clearInterval(state.keepalive);
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+    try { controller.close(); } catch {}
+  };
+
+  const buildPayload = async () => {
+    const { activeRequests, recentRequests, errorProvider, pending } = await getActiveRequests();
+    return { activeRequests, recentRequests, errorProvider, pending };
+  };
 
   const stream = new ReadableStream({
     async start(controller) {
       state.send = async () => {
         if (state.closed) return;
         try {
-          if (state.cachedStats) {
-            const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
-            const quickStats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(quickStats)}\n\n`));
-          }
-          const stats = await getUsageStats();
-          state.cachedStats = stats;
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
+          const payload = await buildPayload();
+          if (state.closed) return;
+          state.lastSent = Date.now();
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
         } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.keepalive);
+          teardown(controller);
         }
       };
 
-      state.sendPending = async () => {
-        if (state.closed || !state.cachedStats) return;
-        try {
-          const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
-          const stats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
-        } catch {
-          state.closed = true;
-          statsEmitter.off("update", state.send);
-          statsEmitter.off("pending", state.sendPending);
-          clearInterval(state.keepalive);
-        }
+      state.schedule = () => {
+        if (state.closed) return;
+        if (state.timer) return;
+        const wait = Math.max(DEBOUNCE_MS, MIN_INTERVAL_MS - (Date.now() - state.lastSent));
+        state.timer = setTimeout(() => {
+          state.timer = null;
+          state.send();
+        }, wait);
       };
 
       await state.send();
-
-      statsEmitter.on("update", state.send);
-      statsEmitter.on("pending", state.sendPending);
+      statsEmitter.on("update", state.schedule);
+      statsEmitter.on("pending", state.schedule);
 
       state.keepalive = setInterval(() => {
         if (state.closed) { clearInterval(state.keepalive); return; }
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
         } catch {
-          state.closed = true;
-          clearInterval(state.keepalive);
+          teardown(controller);
         }
       }, 25000);
     },
 
     cancel() {
-      state.closed = true;
-      statsEmitter.off("update", state.send);
-      statsEmitter.off("pending", state.sendPending);
-      clearInterval(state.keepalive);
+      teardown(null);
     },
   });
 

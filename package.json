@@ -55,7 +55,8 @@
     "cli:pack": "npm --prefix cli run pack:cli",
     "cli:publish": "npm --prefix cli run publish:cli",
     "postinstall": "node scripts/install-freepi-bridge.mjs",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "test": "node --test --test-timeout=30000 tests/**/*.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

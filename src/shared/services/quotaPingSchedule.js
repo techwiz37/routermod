@@ -1,9 +1,3 @@
-// Anchored ping schedule: fires pings at fixed local wall-clock slots instead of
-// (or on top of) the reactive "ping right after reset" behaviour.
-//
-// With anchor 09:30, a 5h window and 3 slots/day the schedule is
-// 09:30 / 14:30 / 19:30 local time — the overnight gap is what re-aligns the
-// next day back onto the 09:30 anchor, since 24h is not a multiple of 5h.
 
 export function getLocalTimezone() {
   try {
@@ -20,7 +14,6 @@ export const PING_SCHEDULE_DEFAULTS = {
   slotsPerDay: 3,
 };
 
-// Fire a slot that came due while the process was down/busy, but never a stale one.
 export const SLOT_GRACE_MS = 30 * 60 * 1000;
 
 const HOUR_MS = 3600000;
@@ -55,7 +48,6 @@ function clampNumber(value, fallback, min, max) {
   return Math.min(max, Math.max(min, parsed));
 }
 
-// Returns a fully-defaulted schedule, or null when it is absent/disabled/invalid.
 export function normalizePingSchedule(raw) {
   if (!raw || raw.enabled !== true) return null;
 
@@ -94,7 +86,6 @@ function zoneOffsetMs(utcMs, timezone) {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - utcMs;
 }
 
-// Wall-clock time in `timezone` → UTC epoch ms (second pass covers DST shifts).
 function zonedWallClockToUtcMs({ year, month, day, hour, minute }, timezone) {
   const naive = Date.UTC(year, month - 1, day, hour, minute);
   const offset = zoneOffsetMs(naive, timezone);
@@ -109,7 +100,6 @@ function slotKey(anchorDayMs, timezone, index) {
   return `${date}#${index}`;
 }
 
-// All slots belonging to the anchor day that contains `anchorDayMs`.
 function slotsForAnchorDay(schedule, anchorDayMs) {
   const { hour, minute } = parseAnchor(schedule.anchor);
   const p = zonedParts(anchorDayMs, schedule.timezone);
@@ -122,8 +112,6 @@ function slotsForAnchorDay(schedule, anchorDayMs) {
   }));
 }
 
-// Slots from yesterday + today cover everything that can already be due, since a
-// day's slots never span more than 24h from its anchor.
 export function getScheduleSlots(schedule, nowMs = Date.now()) {
   const normalized = normalizePingSchedule(schedule);
   if (!normalized) return [];
@@ -134,7 +122,6 @@ export function getScheduleSlots(schedule, nowMs = Date.now()) {
   ].sort((a, b) => a.at - b.at);
 }
 
-// Most recent slot that is due and still inside the grace window.
 export function getDuePingSlot(schedule, nowMs = Date.now(), graceMs = SLOT_GRACE_MS) {
   const due = getScheduleSlots(schedule, nowMs).filter((slot) => slot.at <= nowMs && nowMs - slot.at <= graceMs);
   return due.length ? due[due.length - 1] : null;
@@ -144,7 +131,6 @@ export function getNextPingSlot(schedule, nowMs = Date.now()) {
   return getScheduleSlots(schedule, nowMs).find((slot) => slot.at > nowMs) || null;
 }
 
-// "09:30 → 14:30 → 19:30" preview for the UI; window end of the last slot included by caller.
 export function getScheduleSlotLabels(schedule) {
   const normalized = normalizePingSchedule(schedule);
   if (!normalized) return [];

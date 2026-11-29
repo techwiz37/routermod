@@ -7,9 +7,6 @@ import AntaresFooter from "@/shared/components/AntaresFooter";
 import KeyInformationsPopup from "./components/KeyInformationsPopup";
 import { onLocaleChange, translate } from "@/i18n/runtime";
 
-// Reuse admin chrome and shell geometry, but never mount its admin fetching,
-// preloads, update controls, or server-wide actions in an API-key session.
-// Direction: admin RouterMod shell. ENERGY 1 / RHYTHM 1 / MOTION 1.
 export default function KeyDashboardLayout({ children, onLogout }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -23,7 +20,7 @@ export default function KeyDashboardLayout({ children, onLogout }) {
     const timer = window.setTimeout(() => {
       try {
         setSidebarCollapsed(localStorage.getItem("routermod:key-sidebar-collapsed") === "1");
-      } catch { /* Storage may be unavailable. */ }
+      } catch {  }
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -67,7 +64,7 @@ export default function KeyDashboardLayout({ children, onLogout }) {
     }
     setSidebarCollapsed((previous) => {
       const next = !previous;
-      try { localStorage.setItem("routermod:key-sidebar-collapsed", next ? "1" : "0"); } catch { /* Storage may be unavailable. */ }
+      try { localStorage.setItem("routermod:key-sidebar-collapsed", next ? "1" : "0"); } catch {  }
       return next;
     });
   }

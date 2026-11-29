@@ -66,10 +66,6 @@ function nowStamp() {
   return `${hh}:${mm}:${ss}.${ms}`;
 }
 
-/**
- * A captured console line keeps its own timestamp, level and message so the
- * dashboard can show when the line really happened (not when it was received).
- */
 function toLogEntry(level, args) {
   return {
     id: state.nextId++,
@@ -106,7 +102,6 @@ export function initConsoleLogCapture() {
       try {
         appendEntry(toLogEntry(level, args));
       } catch {
-        /* never break the app because of the log capture */
       }
       state.originals[level](...args);
     };

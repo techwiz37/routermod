@@ -1,4 +1,3 @@
-// Stateful decoder for ChatGPT's compact `delta_encoding: v1` document stream.
 
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -33,7 +32,6 @@ function parseJson(data) {
   }
 }
 
-/** Parse one plain-text `encoded_item` into its SSE-compatible frames. */
 export function parseChatGptWebEncodedItem(encodedItem) {
   const events = [];
   const lines = encodedItem.replace(/\r\n?/g, "\n").split("\n");
@@ -136,7 +134,6 @@ function requireOperation(value) {
   return value;
 }
 
-/** Stateful decoder for the compact `delta_encoding: v1` document stream. */
 export class ChatGptWebDeltaV1Decoder {
   constructor() {
     this.document = null;

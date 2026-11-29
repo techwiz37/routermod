@@ -39,6 +39,7 @@ export function getProviderCustomModelRows({
       fullModel,
       source: "custom",
       type: rowType,
+      ...(typeof model.baseUrl === "string" && model.baseUrl.trim() ? { baseUrl: model.baseUrl.trim() } : {}),
       ...(model.caps && typeof model.caps === "object" ? { caps: model.caps } : {}),
       ...(model.isFree === true ? { isFree: true } : {}),
     });
@@ -50,8 +51,6 @@ export function getProviderCustomModelRows({
   for (const [alias, fullModel] of Object.entries(modelAliases || {})) {
     if (typeof fullModel !== "string" || !fullModel.startsWith(prefix)) continue;
     const id = fullModel.slice(prefix.length);
-    // A legacy alias may intentionally point at a built-in model. It is still
-    // its own public row and must remain editable/deletable independently.
     if (!id) continue;
     const rowKey = `alias:${alias}`;
     if (seenRows.has(rowKey)) continue;

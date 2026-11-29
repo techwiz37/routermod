@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Install the freepi-bridge binary into routersmod's local bin directory.
- * Runs from package.json postinstall so `npm install routermod` is enough —
- * no manual curl / terminal command required.
- *
- * Overrides:
- *   FREEPI_BRIDGE_VERSION   pin a release tag (default: latest)
- *   FREEPI_BRIDGE_SKIP=1    skip download (e.g. offline / unsupported platform)
- */
 import { mkdir, rename, chmod, rm, stat } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -64,7 +55,6 @@ async function main() {
     await chmod(BIN, 0o755);
     console.log("[freepi-bridge] installed:", BIN);
   } catch (error) {
-    // Never break npm install because of an optional bridge download.
     console.warn("[freepi-bridge] install skipped:", error.message);
   } finally {
     await rm(tmp, { recursive: true, force: true });

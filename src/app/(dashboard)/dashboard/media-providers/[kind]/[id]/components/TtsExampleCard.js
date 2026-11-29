@@ -23,7 +23,7 @@ export function TtsExampleCard({ providerId }) {
 
   const [selectedVoice, setSelectedVoice]     = useState(config.defaultVoiceId || "");
   const [selectedVoiceName, setSelectedVoiceName] = useState("");
-  const [voiceId, setVoiceId]               = useState(config.defaultVoiceId || ""); // editable voice id (elevenlabs/config providers)
+  const [voiceId, setVoiceId]               = useState(config.defaultVoiceId || "");
   const [countryVoices, setCountryVoices]     = useState([]);
   const [selectedLang, setSelectedLang]       = useState("");
   const [selectedModel, setSelectedModel]     = useState(() => {
@@ -37,14 +37,14 @@ export function TtsExampleCard({ providerId }) {
   });
 
   const [input, setInput]               = useState("Hello, this is a text to speech test.");
-  const [style, setStyle]               = useState(""); // style/voice instructions (e.g. MiMo voicedesign)
+  const [style, setStyle]               = useState("");
   const [apiKey, setApiKey]             = useState("");
   const [useTunnel, setUseTunnel]       = useState(false);
   const [localEndpoint, setLocalEndpoint]   = useState("");
   const [tunnelEndpoint, setTunnelEndpoint] = useState("");
-  const [responseFormat, setResponseFormat] = useState("mp3"); // mp3 | json
+  const [responseFormat, setResponseFormat] = useState("mp3");
   const [audioUrl, setAudioUrl]         = useState("");
-  const [jsonResponse, setJsonResponse] = useState(null); // Store JSON response
+  const [jsonResponse, setJsonResponse] = useState(null);
   const [running, setRunning]           = useState(false);
   const [error, setError]               = useState("");
   const [latency, setLatency]           = useState(null);
@@ -114,7 +114,7 @@ export function TtsExampleCard({ providerId }) {
     setModalOpen(true);
     setModalSearch("");
     setModalError("");
-    if (languages.length) return; // already loaded
+    if (languages.length) return;
     setModalLoading(true);
     try {
       if (config.voiceSource === "hardcoded") {
@@ -213,7 +213,7 @@ export function TtsExampleCard({ providerId }) {
       
       if (responseFormat === "json") {
         const data = await res.json();
-        setJsonResponse(data); // Store full JSON response
+        setJsonResponse(data);
         const format = data.format || "mp3";
         const audioBlob = await fetch(`data:audio/${format};base64,${data.audio}`).then(r => r.blob());
         setAudioUrl(URL.createObjectURL(audioBlob));
@@ -234,7 +234,7 @@ export function TtsExampleCard({ providerId }) {
         <h2 className="text-lg font-semibold mb-4">Example</h2>
 
         <div className="flex flex-col gap-2.5">
-          {/* Endpoint + API Key as read-only text */}
+          {}
           <Row label="Endpoint">
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
               <span className="w-full min-w-0 flex-1 px-3 py-1.5 text-sm font-mono text-text-main bg-sidebar rounded-lg truncate">
@@ -264,7 +264,7 @@ export function TtsExampleCard({ providerId }) {
             </span>
           </Row>
 
-          {/* Model selector — prefer PROVIDER_MODELS[kind=tts], else providerModels via modelKey */}
+          {}
           {providerId === "selfhosted-tts" && (
             <Row label="Model">
               <input
@@ -292,7 +292,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Language hint dropdown (Gemini, Xiaomi MiMo) — sends body.language to guide pronunciation */}
+          {}
           {config.hasLanguageHint && (
             <Row label="Language">
               <select
@@ -310,7 +310,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Language row + Browse button (edge-tts, local-device, elevenlabs) */}
+          {}
           {config.hasBrowseButton && (
             <Row label="Language">
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -333,7 +333,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Voice chips — shown after language picked (edge-tts, local-device) or always (OpenAI/ElevenLabs/MiMo) */}
+          {}
           {countryVoices.length > 0 && (
             <Row label="Voice">
               <div className="flex flex-wrap gap-1.5">
@@ -366,7 +366,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Voice ID input (ElevenLabs) — manual entry or auto-fill from chip */}
+          {}
           {config.hasVoiceIdInput && (
             <Row label="Voice ID">
               <div className="flex flex-col gap-1">
@@ -394,7 +394,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Google TTS: Language dropdown */}
+          {}
           {config.hasLanguageDropdown && (
             <Row label="Language">
               <select
@@ -413,7 +413,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Input */}
+          {}
           <Row label="Input">
             <div className="relative">
               <input
@@ -433,7 +433,7 @@ export function TtsExampleCard({ providerId }) {
             </div>
           </Row>
 
-          {/* Style / voice instructions (Xiaomi MiMo) */}
+          {}
           {config.hasStyleInput && (
             <Row label={translate("Style")}>
               <div className="relative">
@@ -457,7 +457,7 @@ export function TtsExampleCard({ providerId }) {
             </Row>
           )}
 
-          {/* Output Format */}
+          {}
           <Row label="Output Format">
             <select
               value={responseFormat}
@@ -469,7 +469,7 @@ export function TtsExampleCard({ providerId }) {
             </select>
           </Row>
 
-          {/* Curl + Run */}
+          {}
           <div className="mt-1">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
               <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Request</span>
@@ -498,7 +498,7 @@ export function TtsExampleCard({ providerId }) {
 
           {error && <p className="text-xs text-red-500 break-words">{error}</p>}
 
-          {/* Audio player */}
+          {}
           {audioUrl ? (
             <div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
@@ -512,7 +512,7 @@ export function TtsExampleCard({ providerId }) {
               </div>
               <audio controls src={audioUrl} className="w-full" />
               
-              {/* JSON Response (if format is json) */}
+              {}
               {jsonResponse && (
                 <div className="mt-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-1.5">
@@ -536,7 +536,7 @@ export function TtsExampleCard({ providerId }) {
         </div>
       </Card>
 
-      {/* Country Picker Modal */}
+      {}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
@@ -548,7 +548,7 @@ export function TtsExampleCard({ providerId }) {
             style={{ backgroundColor: "var(--color-bg)", isolation: "isolate" }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
+            {}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0 rounded-t-xl">
               <h3 className="text-sm font-semibold">Select Language</h3>
               <button onClick={() => setModalOpen(false)} className="text-text-muted hover:text-primary transition-colors">
@@ -556,7 +556,7 @@ export function TtsExampleCard({ providerId }) {
               </button>
             </div>
 
-            {/* Search */}
+            {}
             <div className="px-4 py-2.5 border-b border-border shrink-0">
               <input
                 autoFocus
@@ -567,7 +567,7 @@ export function TtsExampleCard({ providerId }) {
               />
             </div>
 
-            {/* Language list */}
+            {}
             <div className="overflow-y-auto flex-1 p-2">
               {modalError && <p className="text-xs text-red-500 px-2 py-1">{modalError}</p>}
               {modalLoading ? (

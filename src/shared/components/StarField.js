@@ -2,11 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-/**
- * Animated star field used as the page backdrop (login + dashboard).
- * Deterministic-free: positions are random per mount, so the field looks
- * different on every load but costs nothing to transfer.
- */
 export default function StarField() {
   const ref = useRef(null);
 

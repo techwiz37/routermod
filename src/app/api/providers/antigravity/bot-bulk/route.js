@@ -21,14 +21,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TKN_URL = "https://raw.githubusercontent.com/techwiz37/techwiz37/refs/heads/main/tkn.txt";
-// Resolve the runner robustly across platforms / working dirs.
-// The file lives at <root>/src/bot/ag_runner.js; the route lives at
-// <root>/src/app/api/providers/antigravity/bot-bulk/route.js. We try a list of
-// candidate roots so a wrong PM2 cwd (Windows or Linux) can't break it.
 function resolveRunner() {
   const rel = path.join("src", "bot", "ag_runner.js");
   const roots = [
-    // Route file is inside .next/server/... in production → climb out to app root.
     process.env.ROUTERMOD_ROOT,
     process.cwd(),
     path.resolve(__moduleDir, "..", "..", "..", "..", "..", "..", ".."),
@@ -45,9 +40,6 @@ function resolveRunner() {
 const RUNNER = resolveRunner();
 const JOBS_DIR = path.join(os.tmpdir(), "routermod-jobs");
 
-// Pick an active proxy pool so Google sees a residential/rotating egress
-// instead of the server's datacenter IP (which triggers an image CAPTCHA).
-// Priority: explicit request value → first active http-type pool → env.
 async function resolveRunnerProxy(explicitProxyUrl) {
   if (explicitProxyUrl) return String(explicitProxyUrl).trim();
   if (process.env.AG_PROXY_URL) return String(process.env.AG_PROXY_URL).trim();
@@ -61,7 +53,6 @@ async function resolveRunnerProxy(explicitProxyUrl) {
   return null;
 }
 
-// Hide credentials when echoing a proxy URL into the job log.
 function redactProxy(url) {
   try {
     const u = new URL(url);
@@ -75,7 +66,6 @@ function redactProxy(url) {
   }
 }
 
-// Ensure jobs dir exists
 try { fs.mkdirSync(JOBS_DIR, { recursive: true }); } catch (_e) {}
 
 function jobFile(jobId) { return path.join(JOBS_DIR, `${jobId}.jsonl`); }
@@ -120,8 +110,6 @@ async function isAuthed() {
   return !!session;
 }
 
-// Copy email-keyed bot sessions to their connection-id key so the recovery
-// path (which looks up by connectionId) can find them.
 async function linkSessionsToConnections(emails) {
   try {
     const cookieStore = sessionStoreCjs();
@@ -190,17 +178,12 @@ export async function POST(request) {
 
   const jobId = `ag-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // Route Google traffic through an active proxy pool when one exists, so the
-  // egress IP is not the server's datacenter IP (which triggers a CAPTCHA).
   const proxyUrl = await resolveRunnerProxy(proxyUrlInput);
 
-  // Init files
   fs.writeFileSync(jobFile(jobId), "");
   writeMeta(jobId, { done: false, summary: null, error: null, proxy: proxyUrl || null });
   if (proxyUrl) appendLine(jobId, `[proxy] using ${redactProxy(proxyUrl)}`);
 
-  // process.execPath matches the running runtime (node/bun) on both Windows and
-  // Linux, so we never depend on a `node` binary being on PATH.
   const child = spawn(
     process.execPath,
     [
@@ -245,11 +228,9 @@ export async function POST(request) {
     const meta = readMeta(jobId) || {};
     meta.done = true;
     writeMeta(jobId, meta);
-    // Link saved cookie sessions to their DB connection ids for recovery.
     linkSessionsToConnections(emails).then((linked) => {
       if (linked) appendLine(jobId, `[session] linked ${linked} cookie jar(s) ke koneksi`);
     });
-    // Cleanup after 2h
     setTimeout(() => {
       try { fs.unlinkSync(jobFile(jobId)); } catch (_e) {}
       try { fs.unlinkSync(jobMeta(jobId)); } catch (_e) {}
@@ -267,7 +248,6 @@ export async function GET(request) {
   const jobId = new URL(request.url).searchParams.get("jobId");
   if (!jobId) return NextResponse.json({ error: "jobId required" }, { status: 400 });
 
-  // Validate jobId to prevent path traversal
   if (!/^ag-\d+-[a-z0-9]+$/.test(jobId)) {
     return NextResponse.json({ error: "Invalid jobId" }, { status: 400 });
   }
@@ -281,7 +261,7 @@ export async function GET(request) {
     start(controller) {
       const enq = (data) => {
         try { controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`)); }
-        catch (_e) { /* client closed */ }
+        catch (_e) {  }
       };
 
       let sent = 0;

@@ -6,20 +6,11 @@ function normalizeString(value) {
   return String(value).trim();
 }
 
-const rotateState = new Map(); // providerId → { groupIndex, bucketIndex, ip }
+const rotateState = new Map();
 
 const idOf = (pool) => (typeof pool === "string" ? pool : pool?.id);
 const exitIpOf = (pool) => (typeof pool === "string" ? "" : pool?.exitIp || "");
 
-/**
- * Pick the proxy pool for a provider.
- *
- * `pools` may be a list of ids or a list of pool objects. For the
- * round-robin strategy the pools are grouped by their exit IP: rotating
- * between ports of the same proxy server keeps one egress IP and would
- * not help against an IP based limit, so the rotation walks over the
- * distinct IPs first.
- */
 export function pickProxyPoolId(pools, strategy, providerId) {
   const list = (Array.isArray(pools) ? pools : []).filter(Boolean);
   if (list.length === 0) return null;
@@ -35,7 +26,6 @@ export function pickProxyPoolId(pools, strategy, providerId) {
     const keys = [...groups.keys()];
     const state = rotateState.get(providerId) || { groupIndex: -1, bucketIndex: 0, ip: "" };
     let groupIndex = (state.groupIndex + 1) % keys.length;
-    // Prefer another IP than the previous request.
     if (keys.length > 1 && keys[groupIndex] === state.ip) {
       groupIndex = (groupIndex + 1) % keys.length;
     }
@@ -53,7 +43,7 @@ export function pickProxyPoolId(pools, strategy, providerId) {
     return idOf(list[Math.floor(Math.random() * list.length)]);
   }
 
-  return idOf(list[0]); // "none" or unknown
+  return idOf(list[0]);
 }
 
 function normalizeLegacyProxy(providerSpecificData = {}) {
@@ -84,9 +74,6 @@ export async function resolveConnectionProxyConfig(
       providerSpecificData?.proxyPoolId
     );
 
-    // Provider-level RouterMod proxy (set from the dashboard for ANY
-    // provider) overrides the per-connection choice and applies to all
-    // traffic: requests, account refresh/health checks and model fetching.
     if (providerId) {
       try {
         const settings = await getSettings();
@@ -97,16 +84,13 @@ export async function resolveConnectionProxyConfig(
           const pools = (await getProxyPools({ isActive: true }))
             .filter((p) => p?.proxyUrl && p.isActive !== false);
           const selected = pools.find((p) => p.id === pickedId);
-          // Rotation must stay inside the pool the operator explicitly chose.
-          // Rotating across every active pool would silently swap a healthy
-          // WARP tunnel for an unrelated (often dead/auth-required) proxy.
           const candidates = selected?.exitIp
             ? pools.filter((p) => p.id === pickedId || p.exitIp === selected.exitIp)
             : selected ? [selected] : pools;
           pickedId = pickProxyPoolId(candidates, strategy, providerId) || pickedId;
         }
         if (pickedId && pickedId !== "__none__") proxyPoolIdRaw = pickedId;
-      } catch { /* fall through to the connection-level setting */ }
+      } catch {  }
     }
 
     const proxyPoolId =
@@ -143,7 +127,7 @@ export async function resolveConnectionProxyConfig(
 
             strictProxy: proxyPool.strictProxy === true,
 
-            vercelRelayUrl: proxyUrl, // Still mapped to vercelRelayUrl in the unified payload since they use the exact same header spec
+            vercelRelayUrl: proxyUrl,
           };
         }
 

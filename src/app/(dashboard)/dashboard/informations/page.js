@@ -42,9 +42,6 @@ export default function InformationsPage() {
 
   useEffect(() => onLocaleChange(() => setLocale(getCurrentLocale())), []);
 
-  // Grow the message field with its content up to a share of the viewport,
-  // then let it scroll internally. This keeps long announcements comfortable
-  // to write on both mobile and desktop without overflowing the modal.
   useEffect(() => {
     if (!editorOpen) return;
     const frame = requestAnimationFrame(() => {

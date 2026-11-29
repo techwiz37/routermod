@@ -10,7 +10,6 @@ let active = 0;
 const failure = (status, message) => Object.assign(new Error(message), { status });
 const cors = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
 
-// Keep the signal connected until the response body finishes, not just headers.
 export function codexHttpFetch(url, { headers, body, signal }) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();

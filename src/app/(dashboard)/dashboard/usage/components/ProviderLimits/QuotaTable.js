@@ -146,13 +146,7 @@ export default function QuotaTable({
           const colors = isCreditBalance
             ? { text: "text-blue-600 dark:text-blue-400", bg: "bg-blue-500", bgLight: "bg-blue-500/10", emoji: "💰" }
             : getColorClasses(quota.remaining);
-          // Qoder flags open-ended plans with `neverExpires` (its API reports a
-          // year-9999 sentinel). Return "-"/"Never expires" rather than an empty
-          // countdown: the render below branches on `countdown !== "-"`, so an
-          // empty string would fall through to the "in " label.
           const countdown = quota.neverExpires ? "-" : formatResetTime(quota.resetAt);
-          // Providers that expose a detail page but no per-bucket reset date
-          // (Qoder add-on grants) get a pointer to it instead of a bare "N/A".
           const seeDetails = !quota.neverExpires && !quota.resetAt && Boolean(quota.detailUrl);
           const resetDisplay = quota.neverExpires
             ? "Never expires"
@@ -163,8 +157,6 @@ export default function QuotaTable({
           const recurring = quota.recurring !== false;
           const countdownLabel = recurring ? `in ${countdown}` : `expires in ${countdown}`;
 
-          // "See details" rows are a link to the provider's own usage page —
-          // used where the API exposes no per-bucket date (Qoder add-on grants).
           const renderResetCell = (className) =>
             seeDetails ? (
               <a
@@ -187,7 +179,7 @@ export default function QuotaTable({
               key={`${quota.name}-${quota.index}`}
               className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--t-line-soft)] transition-colors hover:bg-white/[0.015] ${cellPad}`}
             >
-              {/* Name */}
+              {}
               <div className="flex w-full sm:w-36 min-w-0 items-center gap-1.5">
                 <span className="text-[10px] shrink-0">{colors.emoji}</span>
                 <span className={`${nameText} font-medium text-[var(--t-ink)] truncate`}>
@@ -195,7 +187,7 @@ export default function QuotaTable({
                 </span>
               </div>
 
-              {/* Progress + used/total */}
+              {}
               <div className={`w-full sm:w-auto sm:flex-1 min-w-0 ${compact ? "space-y-1" : "space-y-1.5"}`}>
                 {!isUnlimited && !isCreditBalance && (
                 <div className={`${compact ? "h-1" : "h-1.5"} rounded-full overflow-hidden bg-[var(--t-raised)]`}>
@@ -231,7 +223,7 @@ export default function QuotaTable({
                 </div>
               </div>
 
-              {/* Reset time */}
+              {}
               <div className="min-w-0 shrink ml-auto">
                 {countdown !== "-" || resetDisplay ? (
                   compact ? (
@@ -260,7 +252,7 @@ export default function QuotaTable({
                 )}
               </div>
 
-              {/* Hide action */}
+              {}
               {hasHideAction && (
                 <button
                   type="button"

@@ -26,7 +26,7 @@ import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken, clearKiroRefreshRejection } from "../services/tokenRefresh.js";
 import { getProjectIdForConnection } from "open-sse/services/projectId.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
-import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccess, filterAdapterModels, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 import { resolveSmartChoice } from "../services/systemoneRouter.js";
 import { resolveSessionIdentity } from "open-sse/utils/sessionManager.js";
 import { resolveInjections, resolveJailbreakText, applyInjections, getPromptModelCandidates } from "../services/promptInjection.js";
@@ -58,8 +58,6 @@ export async function handleChat(request, clientRawRequest = null) {
     const ip = normalizeIp(getClientIp(request));
     clientRawRequest.clientIp = ip && ip !== "unknown" ? ip : null;
   }
-  // Only the authenticated internal model probe may see upstream diagnostics.
-  // Never trust the marker alone on the public completion endpoint.
   clientRawRequest.trustedDiagnostics = request.headers.get("x-routermod-model-test") === "1"
     && request.headers.get("x-9r-cli-token") === await getConsistentMachineId("9r-cli-auth");
   const { model: modelStr, contextMarker } = stripModelContextMarker(body.model);
@@ -187,9 +185,6 @@ export async function handleChat(request, clientRawRequest = null) {
     });
   }
 
-  // Keep the original public model identifier for per-model system-prompt
-  // lookup. `getModelInfo()` resolves custom IDs to the canonical upstream
-  // model, but the prompt is configured against the public/custom ID.
   return handleSingleModelChat(body, modelStr, clientRawRequest, request, apiKey, modelStr);
 }
 
@@ -249,6 +244,8 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
 
   const { provider, model } = modelInfo;
 
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, provider);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
 
   const userAgent = request?.headers?.get("user-agent") || "";
 
@@ -259,15 +256,25 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
   let suspensionError = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { requestedModel: requestedModel || model });
+    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, {
+      requestedModel: requestedModel || model,
+      preferredBaseUrl: modelInfo?.baseUrl || null,
+    });
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
       if (suspensionError) return errorResponse(403, suspensionError);
       const maskedClientError = isCustomProvider(provider)
         ? getMaskedProviderErrorMessage(clientRawRequest, body)
         : null;
-      
-      // Trigger auto-registration for Kiro when no accounts ready (either none exist or all rate-limited)
+
+      if (credentials?.endpointUnavailable) {
+        log.warn("CHAT", `[${provider}/${model}] endpoint has no connection: ${credentials.endpointBaseUrl}`);
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          maskedClientError || credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
+
       const isKiro = provider === "kiro" || getProviderAlias(provider) === "kiro";
       if (isKiro && (!credentials || credentials.allRateLimited)) {
         runKiroSuspensionHook("no-accounts-ready");
@@ -319,8 +326,6 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
 
     const chatSettings = await getSettings();
     const providerThinking = (chatSettings.providerThinking || {})[provider] || null;
-    // System prompts are applied after translation in chatCore so each provider
-    // receives its native wire shape. Scripts remain pre-translation turns.
     const providerSystemPrompt = refreshedCredentials.providerSpecificData?.systemPrompt;
 
     const { getModelAliases } = await import("@/models");
@@ -328,18 +333,13 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
     const providerKeys = [provider, getProviderAlias(provider)].filter(Boolean);
     const modelCandidates = getPromptModelCandidates({ provider, model, requestedModel, aliases });
 
-    // Jailbreak: injected as the very first system message, before the
-    // provider system prompt and before all other injections. Stored at
-    // settings.jailbreakModels["provider/model"] (enabled flag must be true).
     const jailbreakText = resolveJailbreakText({ settings: chatSettings, providerKeys, modelCandidates });
 
-    // Prompt injection: global -> per API key -> per model, applied after the
-    // provider/model system prompt so the user's own instructions win.
     let apiKeyRecord = null;
     if (apiKey) {
       try {
         apiKeyRecord = await getApiKeyByKey(apiKey);
-      } catch { /* fail open */ }
+      } catch {  }
     }
     const promptTest = clientRawRequest?.headers?.["x-routermod-prompt-test"] === "1";
     const injections = promptTest ? [] : resolveInjections({
@@ -401,9 +401,6 @@ async function handleSingleModelChat(body, modelStr, clientRawRequest = null, re
         ? (message) => markAccountUnavailable(credentials.connectionId, 403, message, provider, model)
         : undefined,
       onRequestSuccess: async () => {
-        // A successful upstream call proves the account's credentials work.
-        // Drop any stale rejection marker so a healthy account cannot stay
-        // flagged (and later report an old rejection) in the dashboard.
         if (provider === "kiro" && credentials.providerSpecificData?.kiroRefreshError) {
           await clearKiroRefreshRejection(credentials.connectionId);
         }

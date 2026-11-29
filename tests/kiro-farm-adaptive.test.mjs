@@ -45,17 +45,13 @@ test("switches proxy only after N consecutive zero-success batches", () => {
   const now = Date.parse("2026-11-26T10:00:00.000Z");
   const zeros = [{ successes: 0, total: 4 }, { successes: 0, total: 4 }, { successes: 0, total: 4 }];
 
-  // Not enough evidence yet.
   assert.equal(shouldSwitchKiroFarmProxy({ proxy: true, batches: zeros.slice(0, 2), nowMs: now }), null);
-  // One success in the window means the mode is still working.
   assert.equal(
     shouldSwitchKiroFarmProxy({ proxy: true, batches: [...zeros.slice(0, 2), { successes: 1, total: 4 }], nowMs: now }),
     null,
   );
-  // Three failed batches flip the mode in both directions.
   assert.equal(shouldSwitchKiroFarmProxy({ proxy: true, batches: zeros, nowMs: now }), false);
   assert.equal(shouldSwitchKiroFarmProxy({ proxy: false, batches: zeros, nowMs: now }), true);
-  // Cooldown stops rapid flip-flopping.
   assert.equal(shouldSwitchKiroFarmProxy({ proxy: true, batches: zeros, nowMs: now, lastSwitchAt: now - 1000 }), null);
 });
 
@@ -119,7 +115,6 @@ test("adaptive switch waits for the old krg process to exit before counting", as
   assert.equal(waiting.switched, false);
   assert.equal(waiting.reason, "waiting-for-old-batch");
 
-  // Old process is gone: baseline resets, nothing flips on this tick.
   const exited = await maybeAdaptKiroFarmProxy({ ...deps, findPids: () => [] });
   assert.equal(exited.reason, "old-batch-exited");
   assert.equal(persisted.length, 0);

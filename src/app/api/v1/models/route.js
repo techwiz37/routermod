@@ -11,7 +11,7 @@ import {
 import { getProviderConnections, getCombos, getCustomModels, getModelAliases, getModelNames, getSettings } from "@/lib/localDb";
 import { getDisabledModels } from "@/lib/disabledModelsDb";
 import { getDeletedModels } from "@/lib/deletedModelsDb";
-import { getKeyAccessContext, filterModelsListForKey, enforceKeyIpBlacklist } from "@/sse/services/keyAccess.js";
+import { getKeyAccessContext, filterModelsListForKey, enforceKeyIpBlacklist, isFirstApiKey } from "@/sse/services/keyAccess.js";
 import { resolveKiroModels } from "open-sse/services/kiroModels.js";
 import { isKiroSuspension } from "open-sse/shared/kiroSuspension.js";
 import { runKiroSuspensionHook } from "@/lib/kiroSuspensionHook";
@@ -61,11 +61,6 @@ function comboSeatCapabilities(seat) {
   return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, seat.slice(slash + 1));
 }
 
-/**
- * OpenCode Zen publishes a live model catalogue. The free tier ("opencode")
- * serves the models flagged as free; the paid tier ("opencode-zen") serves
- * the whole catalogue.
- */
 const OPENCODE_ZEN_MODELS_URL = "https://opencode.ai/zen/v1/models";
 const OPENCODE_GO_MODELS_URL = "https://opencode.ai/zen/go/v1/models";
 
@@ -86,8 +81,6 @@ async function fetchOpenCodeModels(url, { freeOnly = false } = {}) {
     const list = parseOpenAIStyleModels(data);
     if (!list.length) return null;
 
-    // The seeded free models are the only ids without a "-free" suffix that
-    // the free tier can serve.
     const seeded = new Set(
       (PROVIDER_MODELS[PROVIDER_ID_TO_ALIAS.opencode] || PROVIDER_MODELS.oc || []).map(
         (m) => m.id
@@ -107,11 +100,8 @@ async function fetchOpenCodeModels(url, { freeOnly = false } = {}) {
 }
 
 const LIVE_MODEL_RESOLVERS = {
-  // Free tier: only the free models, refreshed from the live catalogue.
   opencode: async () => fetchOpenCodeModels(OPENCODE_ZEN_MODELS_URL, { freeOnly: true }),
-  // Paid Zen tier: the full catalogue (needs an API key).
   "opencode-zen": async () => fetchOpenCodeModels(OPENCODE_ZEN_MODELS_URL),
-  // OpenCode Go lane.
   "opencode-go": async () => fetchOpenCodeModels(OPENCODE_GO_MODELS_URL),
   kiro: async (conn) => {
     const result = await resolveKiroModels({
@@ -212,8 +202,6 @@ const LIVE_MODEL_RESOLVERS = {
         })),
     };
   },
-  // CommandCode's catalog is public and account-independent, so no per-connection
-  // credentials are needed — the connection only has to exist and be active.
   commandcode: async () => {
     const result = await resolveCommandCodeModels();
     if (!result?.models?.length) return null;
@@ -363,6 +351,13 @@ function comboSeatLimits(combo, combosByName, visiting = new Set()) {
 export async function buildModelsList(kindFilter, options = {}) {
   const skipDynamicFetch = options.skipDynamicFetch === true;
   const onlyActiveConnections = options.onlyActiveConnections === true;
+  const includeHiddenProviders = options.includeHiddenProviders === true;
+
+  const settings = await getSettings().catch(() => ({}));
+  const providerVisibility = settings?.providerVisibility || {};
+  const isProviderPublic = (providerId) =>
+    includeHiddenProviders || !providerId || providerVisibility[providerId] !== false;
+
   let connections = [];
   try {
     connections = await getProviderConnections();
@@ -385,8 +380,6 @@ export async function buildModelsList(kindFilter, options = {}) {
     console.log("Could not fetch custom models");
   }
 
-  // Provider-node prefixes are public model namespaces. The node id remains
-  // an internal ownership key used by customModels.providerAlias.
   let providerNodePrefixes = new Map();
   try {
     const nodes = await getProviderNodes();
@@ -438,12 +431,8 @@ export async function buildModelsList(kindFilter, options = {}) {
     }
   }
 
-  // Include no-auth free providers (opencode, solana, freepi, …) so their
-  // models are exposed in /v1/models AND on the public /models catalogue.
-  // These providers have no DB connection row, so `onlyActiveConnections`
-  // must not filter them out — they are always-on by definition.
   for (const [id, provider] of Object.entries(FREE_PROVIDERS || {})) {
-    if (provider?.noAuth && !activeConnectionByProvider.has(id)) {
+    if (provider?.noAuth && !provider.hidden && !activeConnectionByProvider.has(id)) {
       activeConnectionByProvider.set(id, {
         id: "noauth",
         provider: id,
@@ -481,6 +470,8 @@ export async function buildModelsList(kindFilter, options = {}) {
   if (connections.length === 0 && !onlyActiveConnections) {
     for (const [alias, providerModels] of Object.entries(PROVIDER_MODELS)) {
       const providerId = ALIAS_TO_PROVIDER_ID[alias] || alias;
+      if (AI_PROVIDERS[providerId]?.hidden) continue;
+      if (!isProviderPublic(providerId)) continue;
       if (!providerMatchesKinds(providerId, kindFilter)) continue;
       for (const model of providerModels) {
         if (!kindFilter.includes(modelKind(model))) continue;
@@ -498,6 +489,7 @@ export async function buildModelsList(kindFilter, options = {}) {
     for (const customModel of customModels) {
       if (!customModel?.id || (customModel.type && customModel.type !== "llm")) continue;
       if (!kindFilter.includes(LLM_KIND)) continue;
+      if (!isProviderPublic(customModel.providerAlias)) continue;
        const providerAlias = providerNodePrefixes.get(customModel.providerAlias) || customModel.providerAlias;
       if (!providerAlias) continue;
 
@@ -513,19 +505,18 @@ export async function buildModelsList(kindFilter, options = {}) {
       });
     }
   } else {
-    const settingsForPrefix = await getSettings().catch(() => ({}));
+    const settingsForPrefix = settings;
     const providerPrefixes = settingsForPrefix?.providerPrefixes || {};
-    // Use the DB connections when requested, but ALWAYS append no-auth free
-    // providers — they have no connection row yet are available to every request.
     const activeEntries = onlyActiveConnections
       ? [
           ...connections.map((conn) => [conn.provider, conn]),
           ...Object.entries(FREE_PROVIDERS || {})
-            .filter(([id, p]) => p?.noAuth && !connections.some((c) => c.provider === id))
+            .filter(([id, p]) => p?.noAuth && !p.hidden && !connections.some((c) => c.provider === id))
             .map(([id]) => [id, { id: "noauth", provider: id, isActive: true }]),
         ]
       : [...activeConnectionByProvider.entries()];
     for (const [providerId, conn] of activeEntries) {
+      if (!isProviderPublic(providerId)) continue;
       if (!providerMatchesKinds(providerId, kindFilter)) continue;
 
       const staticAlias = PROVIDER_ID_TO_ALIAS[providerId] || providerId;
@@ -538,8 +529,6 @@ export async function buildModelsList(kindFilter, options = {}) {
         || staticAlias
       ).trim();
       let providerModels = PROVIDER_MODELS[staticAlias] || [];
-      // Keep OpenCode Free in sync with the CLI catalogue even on the fast path
-      // (skipDynamicFetch). The fetch is cached for 10 minutes.
       if (providerId === "opencode" && (!skipDynamicFetch || providerModels.length)) {
         const live = await getLiveOpenCodeFreeModels();
         if (live?.length) providerModels = live;
@@ -571,11 +560,6 @@ export async function buildModelsList(kindFilter, options = {}) {
       }
 
       const liveResolver = LIVE_MODEL_RESOLVERS[providerId];
-      // Public API model discovery must never block on OAuth/provider
-      // catalogues. In particular, a restricted key only needs its already
-      // configured allow-list, while live resolvers can hang when an
-      // upstream account is suspended or unavailable. The dashboard can
-      // still request live discovery through the non-skipping path.
       if (liveResolver && !hasExplicitEnabledModels && !skipDynamicFetch) {
         try {
           const live = await liveResolver(conn);
@@ -676,9 +660,6 @@ export async function buildModelsList(kindFilter, options = {}) {
           return alias === staticAlias || alias === outputAlias || alias === providerId || publicAlias === outputAlias;
         });
         const fullModel = `${outputAlias}/${modelId}`;
-        // Do not collapse aliases which share one upstream target. Each key is
-        // an independently selectable public model ID, even when its value is
-        // the same canonical provider/model pair.
         const legacyAliases = Object.entries(modelAliases || {})
           .filter(([, value]) =>
             value === fullModel ||
@@ -712,7 +693,6 @@ export async function buildModelsList(kindFilter, options = {}) {
 
           const model = {
             id: publicModelId,
-            custom_id: customModel?.id || null,
             display_id: publicModelId,
             object: "model",
             name: displayName,
@@ -790,12 +770,6 @@ export async function OPTIONS() {
   });
 }
 
-// Token caps for the public model list. Reports by default the real window of
-// each model: a client that reads `context_length` plans its conversations from
-// it, so a small artificial cap made every long chat look like an overflow.
-// Override per request with ?maxCtx=<n> / ?maxOut=<n>; ?maxCtx=0 disables the
-// cap, and the server-wide default can be set with MODELS_CTX_CAP /
-// MODELS_OUT_CAP (0 = no cap).
 function envCap(name, fallback) {
   const raw = process.env[name];
   if (raw == null || raw === "") return fallback;
@@ -814,9 +788,6 @@ function envPositive(name, fallback) {
 const DEFAULT_CTX_CAP = envCap("MODELS_CTX_CAP", Infinity);
 const DEFAULT_OUT_CAP = envCap("MODELS_OUT_CAP", Infinity);
 
-// Fallback window published for chat models with no catalog entry at all.
-// Reporting the real floor instead of nothing keeps clients from inventing a
-// tiny default of their own and opening a new chat early.
 const DEFAULT_MODEL_CTX = envPositive("MODELS_DEFAULT_CTX", 200000);
 const DEFAULT_MODEL_OUT = envPositive("MODELS_DEFAULT_OUT", 64000);
 
@@ -831,10 +802,6 @@ function capTokenLimits(models, maxCtxCap, maxOutCap) {
   });
 }
 
-// A client that reads the window from /v1/models must get a number for every
-// chat model, including custom/compatible ones with no catalog entry: an absent
-// field makes those clients fall back to their own small default and open a new
-// chat early. Values come from the resolved capabilities, then from the model id.
 function fillTokenLimits(models, defaultCtx, defaultOut) {
   return models.map((m) => {
     if (m?.kind && m.kind !== LLM_KIND) return m;
@@ -877,18 +844,20 @@ export async function GET(request) {
 
     let data = await filterModelsListForKey(
       await getKeyAccessContext(request),
-      // Model listing must be fast and deterministic. Live provider catalogues
-      // are refreshed by the provider dashboard/autodetect flow; waiting for
-      // every OAuth/provider endpoint here can make a valid API key appear to
-      // time out, especially when the key is restricted to a small allow-list.
-      await buildModelsList([LLM_KIND], { skipDynamicFetch: true })
+      await buildModelsList([LLM_KIND], {
+        skipDynamicFetch: true,
+        includeHiddenProviders: await isFirstApiKey(request),
+      })
     );
 
     data = capTokenLimits(data, maxCtxCap, maxOutCap);
     data = fillTokenLimits(data, DEFAULT_MODEL_CTX, DEFAULT_MODEL_OUT);
 
     return Response.json({ object: "list", data }, {
-      headers: { "Access-Control-Allow-Origin": "*" },
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "no-store, must-revalidate",
+      },
     });
   } catch (error) {
     console.log("Error fetching models:", error);

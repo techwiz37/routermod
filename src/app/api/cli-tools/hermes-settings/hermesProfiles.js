@@ -103,7 +103,7 @@ export const listProfiles = async (root) => {
 
   for (const name of names) {
     const dir = path.join(base, "profiles", name);
-    if (!(await isProfileHome(dir))) continue; // bare dir — Hermes ignores it too
+    if (!(await isProfileHome(dir))) continue;
     entries.push(await buildEntry(name, dir, false));
   }
   return entries;

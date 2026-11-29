@@ -45,14 +45,12 @@ export default {
     clientSecret: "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",
   },
   models: [
-    // Chat picker catalog. Gemini 4 entries shown as Unavailable are not advertised.
     { id: "gemini-3.8-flash-high",   name: "Gemini 3.8 Flash (High)",   upstreamModelId: "gemini-3.8-flash-tiered(high)" },
     { id: "gemini-3.8-flash-medium", name: "Gemini 3.8 Flash (Medium)", upstreamModelId: "gemini-3.8-flash-tiered(medium)" },
     { id: "gemini-3.8-flash-low",    name: "Gemini 3.8 Flash (Low)",    upstreamModelId: "gemini-3.8-flash-tiered(low)" },
     { id: "claude-sonnet-4-6",       name: "Claude Sonnet 4.6 (Thinking)", upstreamModelId: "claude-sonnet-4-6" },
     { id: "claude-opus-4-6-thinking",name: "Claude Opus 4.6 (Thinking)",   upstreamModelId: "claude-opus-4-6-thinking" },
     { id: "gpt-oss-120b-medium",     name: "GPT-OSS 120B (Medium)",        upstreamModelId: "gpt-oss-120b-medium" },
-    // ── Image generation ──────────────────────────────────────────────────
     { id: "gemini-3.1-flash-image",  name: "Gemini 3.1 Flash (Image)", kind: "image", imageGen: true, capabilities: ["textToImage"] },
   ],
   oauth: {

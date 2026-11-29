@@ -1,5 +1,3 @@
-// Compact image format + dimension sniffing (PNG / JPEG / GIF / WebP) for
-// chatgpt-web attachment validation.
 
 export const MAX_IMAGE_DECODE_EDGE = 11264;
 export const MAX_IMAGE_PIXELS = 40 * 1000 * 1000;
@@ -51,7 +49,6 @@ function jpegDimensions(bytes) {
       continue;
     }
     const marker = bytes[offset + 1];
-    // SOF0..SOF15 except DHT(JPEG_DAC), JPG, DHT, DNL variants
     const isSof =
       (marker >= 0xc0 && marker <= 0xc3) ||
       (marker >= 0xc5 && marker <= 0xc7) ||
@@ -72,7 +69,6 @@ function jpegDimensions(bytes) {
   return null;
 }
 
-/** Sniff the image format ("png" | "jpeg" | "gif" | "webp") or null. */
 export function sniffImageFormat(bytes) {
   if (bytes.length >= 8 && bytes.readUInt32BE(0) === 0x89504e47) return "png";
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8) return "jpeg";
@@ -87,7 +83,6 @@ export function sniffImageFormat(bytes) {
   return null;
 }
 
-/** Sniff pixel dimensions or null when undecodable/unsupported. */
 export function sniffImageDimensions(bytes) {
   return pngDimensions(bytes) ?? jpegDimensions(bytes) ?? gifDimensions(bytes) ?? webpDimensions(bytes);
 }

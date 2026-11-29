@@ -31,7 +31,7 @@ export const UPDATER_CONFIG = {
 
 export const THEME_CONFIG = {
   storageKey: "theme",
-  defaultTheme: "light", // "light" | "dark" | "system"
+  defaultTheme: "light",
 };
 
 export const SUBSCRIPTION_CONFIG = {
@@ -56,14 +56,14 @@ export const CONSOLE_LOG_CONFIG = {
 export const CLIENT_STORE_TTL_MS = 60000;
 
 export const QUOTA_AUTOPING_CONFIG = {
-  tickIntervalMs: 60000,                // scheduler tick
-  pingLeadMs: 5000,                     // fire once reset passes (within tolerance)
-  refreshAheadMs: 300000,               // refetch usage when within 5min of reset
-  failureCooldownMs: 900000,            // avoid failed ping spam while upstream/auth is unhealthy
+  tickIntervalMs: 60000,
+  pingLeadMs: 5000,
+  refreshAheadMs: 300000,
+  failureCooldownMs: 900000,
   providers: {
     claude: {
-      settingsKey: "claudeAutoPing",    // preserve existing settings contract
-      quotaKey: "session (5h)",         // quota key returned by usage handler
+      settingsKey: "claudeAutoPing",
+      quotaKey: "session (5h)",
       pingModel: "claude-haiku-4-5-20251001",
       pingText: "hi",
       pingMaxTokens: 1,
@@ -75,7 +75,6 @@ export const QUOTA_AUTOPING_CONFIG = {
       resetAtDriftMs: 30000,
       minPingIntervalMs: 600000,
       skipWhenBlockingQuotaExhausted: true,
-      // gpt-5.6-terra is the lightweight model for auto-pinging Codex 5h reset window.
       pingModel: "gpt-5.6-terra",
       pingText: "hi",
       pingInstructions: "Reply with OK.",
@@ -84,30 +83,20 @@ export const QUOTA_AUTOPING_CONFIG = {
   },
 };
 
-// Proactive health checker for Token Harbor (apikey) accounts.
-//
-// The reactive path (markAccountUnavailable on a real 429) only fires AFTER a
-// user request already hit a limited account. Token Harbor is a prepaid-wallet
-// aggregator, so an exhausted balance surfaces as 402 / "insufficient quota"
-// on the chat endpoint — NOT on /v1/models (which only proves the key is
-// alive). This checker probes each active account on the chat endpoint with a
-// 1-token request to a free model so a limited/exhausted account is detected
-// BEFORE traffic selects it, then locks it via modelLock___all (the same field
-// getProviderCredentials already skips) until it recovers.
 export const TOKENHARBOR_HEALTH_CONFIG = {
   provider: "tokenharbor",
-  settingsKey: "tokenharborHealthEnabled", // set false in settings to opt out
-  tickIntervalMs: 40000,        // check every 40s
-  initialDelayMs: 20000,        // let server finish booting first
-  maxConcurrent: 3,             // parallel probes per tick
-  requestTimeoutMs: 20000,      // abort a hung probe
-  pingModel: "deepseek-v4.1-flash:free", // free model → probe costs ~nothing
+  settingsKey: "tokenharborHealthEnabled",
+  tickIntervalMs: 40000,
+  initialDelayMs: 20000,
+  maxConcurrent: 3,
+  requestTimeoutMs: 20000,
+  pingModel: "deepseek-v4.1-flash:free",
   pingText: "ping",
   pingMaxTokens: 1,
-  limitCooldownMs: 5 * 60 * 1000,  // limited/empty wallet → re-probe later
-  deadCooldownMs: 15 * 60 * 1000,  // rejected key → bg health retests & recovers
-  lockedRecheckMs: 2 * 60 * 1000,  // throttle re-probe of already-locked accounts
-  healthyRecheckMs: 40000,         // healthy accounts re-probed each tick
+  limitCooldownMs: 5 * 60 * 1000,
+  deadCooldownMs: 15 * 60 * 1000,
+  lockedRecheckMs: 2 * 60 * 1000,
+  healthyRecheckMs: 40000,
   limitKeywords: [
     "quota", "balance", "insufficient", "limit", "allowance",
     "exhausted", "too many requests", "rate", "credit", "top up", "topup",

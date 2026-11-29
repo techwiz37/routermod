@@ -1,23 +1,4 @@
-/**
- * Model search filtering utility with support for:
- * 1. Case-insensitive substring matching
- * 2. Negation / exclusion tokens (!keyword or -keyword)
- * 3. Combined queries (e.g. "claude !haiku")
- * 4. Regular expressions (/pattern/flags or /pattern/)
- */
 
-/**
- * Parse a raw search query into a structured query object.
- * @param {string|null|undefined} rawQuery
- * @returns {{
- *   raw: string,
- *   isEmpty: boolean,
- *   isRegex: boolean,
- *   regex: RegExp|null,
- *   positiveTerms: string[],
- *   negativeTerms: string[]
- * }}
- */
 export function parseSearchQuery(rawQuery) {
   if (!rawQuery || typeof rawQuery !== "string") {
     return {
@@ -42,7 +23,6 @@ export function parseSearchQuery(rawQuery) {
     };
   }
 
-  // Check for regex syntax: /pattern/flags or /pattern/
   if (trimmed.startsWith("/")) {
     const fullRegexMatch = trimmed.match(/^\/(.+)\/([a-z]*)$/i);
     if (fullRegexMatch) {
@@ -58,10 +38,8 @@ export function parseSearchQuery(rawQuery) {
           negativeTerms: [],
         };
       } catch {
-        // Invalid regex flags or syntax - fallback to literal
       }
     } else if (trimmed.length > 1) {
-      // Allow live typing for leading slash, e.g. /claude.*
       try {
         const regex = new RegExp(trimmed.slice(1), "i");
         return {
@@ -73,12 +51,10 @@ export function parseSearchQuery(rawQuery) {
           negativeTerms: [],
         };
       } catch {
-        // Syntax not yet valid while typing (e.g. unclosed parenthesis)
       }
     }
   }
 
-  // Standard term parsing with negation support
   const tokens = trimmed.split(/\s+/);
   const positiveTerms = [];
   const negativeTerms = [];
@@ -102,12 +78,6 @@ export function parseSearchQuery(rawQuery) {
   };
 }
 
-/**
- * Check if a set of candidate strings matches the parsed query.
- * @param {string|string[]|object} target
- * @param {ReturnType<typeof parseSearchQuery>|string} queryOrParsed
- * @returns {boolean}
- */
 export function matchesSearch(target, queryOrParsed) {
   const parsed = typeof queryOrParsed === "string" || !queryOrParsed
     ? parseSearchQuery(queryOrParsed)
@@ -117,7 +87,6 @@ export function matchesSearch(target, queryOrParsed) {
     return true;
   }
 
-  // Extract candidate strings from target
   let candidates = [];
   if (typeof target === "string") {
     candidates = [target];
@@ -137,7 +106,6 @@ export function matchesSearch(target, queryOrParsed) {
     return false;
   }
 
-  // Handle Regex
   if (parsed.isRegex && parsed.regex) {
     const fullText = candidates.join(" ");
     const hasNegativeAssertion = /\(\?!|\(\?<!/.test(parsed.raw);
@@ -149,7 +117,6 @@ export function matchesSearch(target, queryOrParsed) {
 
   const lowerCandidates = candidates.map((c) => c.toLowerCase());
 
-  // Handle Negations: reject if ANY candidate contains ANY negative term
   if (parsed.negativeTerms.length > 0) {
     for (const neg of parsed.negativeTerms) {
       if (lowerCandidates.some((c) => c.includes(neg))) {
@@ -158,7 +125,6 @@ export function matchesSearch(target, queryOrParsed) {
     }
   }
 
-  // Handle Positive Terms: ALL positive terms must match at least one candidate
   if (parsed.positiveTerms.length > 0) {
     for (const pos of parsed.positiveTerms) {
       if (!lowerCandidates.some((c) => c.includes(pos))) {
@@ -170,12 +136,6 @@ export function matchesSearch(target, queryOrParsed) {
   return true;
 }
 
-/**
- * Filter an array of model or combo objects by a search query.
- * @param {Array} items
- * @param {string|ReturnType<typeof parseSearchQuery>} query
- * @returns {Array}
- */
 export function filterModelsByQuery(items, query) {
   if (!Array.isArray(items) || items.length === 0) return [];
   const parsed = typeof query === "string" || !query ? parseSearchQuery(query) : query;

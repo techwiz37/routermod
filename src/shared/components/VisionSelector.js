@@ -2,20 +2,12 @@
 
 import { translate } from "@/i18n/runtime";
 
-// Map a caps object to the tri-state vision value.
-//   caps.vision === true  -> "yes"
-//   caps.vision === false -> "no"
-//   otherwise             -> "auto" (catalog default, no override stored)
 export function visionFromCaps(caps) {
   if (caps?.vision === true) return "yes";
   if (caps?.vision === false) return "no";
   return "auto";
 }
 
-// Tri-state vision selector: "Auto" keeps the catalog default (no caps override
-// stored), "Vision"/"No Vision" force the flag on/off explicitly. Fills its
-// container and uses container queries, so it fits narrow model cards and
-// popovers as well as wide forms.
 export default function VisionSelector({ value, onChange, hint, className = "" }) {
   const options = [
     { value: "auto", icon: "auto_awesome", label: translate("Auto") },

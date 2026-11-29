@@ -1,13 +1,9 @@
-// Grok Web image adapter — delegates to the executor, which drives the
-// Cloudflare-gated conversations/new endpoint through the wreq-js TLS client
-// and downloads the finished asset from assets.grok.com as base64.
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

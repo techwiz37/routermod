@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { deleteProviderConnectionsByProvider, deleteProviderNode, getProviderConnections, getProviderNodeById, updateProviderConnection, updateProviderNode } from "@/models";
 import { getRequestLocale, localizedProviderMessage } from "@/lib/i18n/requestLocale";
+import { normalizeBaseUrls, resolveNodeBaseUrl } from "@/lib/providerNodeBaseUrls";
 
 export async function PUT(request, { params }) {
   const locale = getRequestLocale(request);
   try {
     const { id } = await params;
     const body = await request.json();
-    const { name, prefix, apiType, baseUrl, systemPrompt } = body;
+    const { name, prefix, apiType, baseUrl, baseUrls, systemPrompt } = body;
     const node = await getProviderNodeById(id);
 
     if (!node) {
@@ -16,8 +17,13 @@ export async function PUT(request, { params }) {
 
     const finalName = name !== undefined ? name.trim() : node.name;
     const finalPrefix = prefix !== undefined ? prefix.trim() : node.prefix;
-    const finalBaseUrl = baseUrl !== undefined ? baseUrl.trim() : node.baseUrl;
     const finalApiType = apiType !== undefined ? apiType : node.apiType;
+    const finalBaseUrls = normalizeBaseUrls({
+      baseUrls: baseUrls !== undefined ? baseUrls : node.baseUrls,
+      baseUrl: baseUrl !== undefined ? baseUrl : node.baseUrl,
+      kind: node.type,
+    });
+    const finalBaseUrl = finalBaseUrls[0] || (baseUrl !== undefined ? baseUrl.trim() : node.baseUrl);
 
     if (!finalName?.trim()) {
       return NextResponse.json({ error: localizedProviderMessage(locale, "nameRequired") }, { status: 400 });
@@ -35,26 +41,14 @@ export async function PUT(request, { params }) {
       return NextResponse.json({ error: localizedProviderMessage(locale, "baseUrlRequired") }, { status: 400 });
     }
 
-    let sanitizedBaseUrl = finalBaseUrl.trim();
-    
-    if (node.type === "anthropic-compatible") {
-      sanitizedBaseUrl = sanitizedBaseUrl.replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/messages")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -9); // remove /messages
-      }
-    }
-
-    if (node.type === "custom-embedding") {
-      sanitizedBaseUrl = sanitizedBaseUrl.replace(/\/$/, "");
-      if (sanitizedBaseUrl.endsWith("/embeddings")) {
-        sanitizedBaseUrl = sanitizedBaseUrl.slice(0, -"/embeddings".length);
-      }
-    }
+    const sanitizedBaseUrl = finalBaseUrl.trim();
+    const sanitizedBaseUrls = finalBaseUrls.length ? finalBaseUrls : [sanitizedBaseUrl];
 
     const updates = {
       name: finalName.trim(),
       prefix: finalPrefix.trim(),
       baseUrl: sanitizedBaseUrl,
+      baseUrls: sanitizedBaseUrls,
       systemPrompt: systemPrompt !== undefined ? systemPrompt || null : node.systemPrompt,
     };
 
@@ -65,18 +59,27 @@ export async function PUT(request, { params }) {
     const updated = await updateProviderNode(id, updates);
 
     const connections = await getProviderConnections({ provider: id });
-    await Promise.all(connections.map((connection) => (
-      updateProviderConnection(connection.id, {
+    await Promise.all(connections.map((connection) => {
+      const currentBaseUrl = typeof connection.providerSpecificData?.baseUrl === "string"
+        ? connection.providerSpecificData.baseUrl.trim()
+        : "";
+      const resolved = resolveNodeBaseUrl(
+        { baseUrl: sanitizedBaseUrl, baseUrls: sanitizedBaseUrls },
+        currentBaseUrl,
+      );
+      const matchedBaseUrl = resolved.url || sanitizedBaseUrl;
+
+      return updateProviderConnection(connection.id, {
         providerSpecificData: {
           ...(connection.providerSpecificData || {}),
           prefix: finalPrefix.trim(),
           apiType: node.type === "openai-compatible" ? finalApiType : undefined,
-          baseUrl: sanitizedBaseUrl,
+          baseUrl: matchedBaseUrl,
           nodeName: updated.name,
           systemPrompt: systemPrompt !== undefined ? systemPrompt || null : connection.providerSpecificData?.systemPrompt,
         }
-      })
-    )));
+      });
+    }));
 
     return NextResponse.json({ node: updated });
   } catch (error) {

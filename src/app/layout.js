@@ -1,8 +1,8 @@
 import { GoogleAnalytics } from "@next/third-parties/google";
 import "./globals.css";
 import { ThemeProvider } from "@/shared/components/ThemeProvider";
-import "@/lib/network/initOutboundProxy"; // Auto-initialize outbound proxy env
-import "@/shared/services/bootstrap"; // Auto-run initializeApp (watchdog, auto-resume tunnel)
+import "@/lib/network/initOutboundProxy";
+import "@/shared/services/bootstrap";
 import { initConsoleLogCapture } from "@/lib/consoleLogBuffer";
 import { RuntimeI18nProvider } from "@/i18n/RuntimeI18nProvider";
 import { PagePreloader } from "@/shared/components/PageLoadBadge";
@@ -37,7 +37,7 @@ export default function RootLayout({ children }) {
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
         <script src="/load-fonts.js" defer />
-        {/* Preload the local icon font so ligatures never flash as raw text. */}
+        {}
         <link
           rel="preload"
           href="/fonts/material-symbols-outlined.woff2"
@@ -48,8 +48,7 @@ export default function RootLayout({ children }) {
         <noscript>
           <style>{`html .material-symbols-outlined { visibility: visible !important; }`}</style>
         </noscript>
-        {/* UI fonts are self-hosted in /fonts (see globals.css) so page render
-            never waits on an external font CDN. */}
+        {}
       </head>
       <body
         suppressHydrationWarning

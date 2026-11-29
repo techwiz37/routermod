@@ -13,19 +13,13 @@ function readCookieLocale() {
     .find((c) => c.trim().startsWith(`${LOCALE_COOKIE}=`));
   const value = raw ? decodeURIComponent(raw.split("=")[1]) : "id";
   const normalized = normalizeLocale(value);
-  // The landing only ships id + en copy: fall back to English for any other
-  // locale so a visitor who picked e.g. German never sees Indonesian text.
   return LANDING_LOCALES.includes(normalized) ? normalized : "en";
 }
 
 export function LandingLocaleProvider({ children }) {
-  // Default is Indonesian; the cookie only overrides it once the visitor picks.
   const [locale, setLocaleState] = useState("en");
 
   useEffect(() => {
-    // Deferred so the first paint keeps the server-rendered default ("id") and
-    // the cookie only overrides it after hydration — avoids a mismatch and the
-    // cascading-render warning.
     const id = setTimeout(() => setLocaleState(readCookieLocale()), 0);
     return () => clearTimeout(id);
   }, []);
@@ -40,7 +34,6 @@ export function LandingLocaleProvider({ children }) {
         body: JSON.stringify({ locale: next }),
       });
     } catch {
-      /* the UI already switched; the cookie is best-effort */
     }
   }, []);
 
@@ -61,7 +54,6 @@ export function LandingLocaleProvider({ children }) {
 export function useLandingT() {
   const ctx = useContext(LandingLocaleContext);
   if (!ctx) {
-    // Safe fallback so a component rendered outside the provider still works.
     return {
       locale: "id",
       setLocale: () => {},

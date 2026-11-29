@@ -19,8 +19,6 @@ export default {
     format: "openai",
     authType: "cookie",
   },
-  // Image ids are the `model_version` values accepted by /v2/image-gen;
-  // video ids are the `model` values accepted by /image_to_video.
   models: [
     { id: "seedream-v4.5", name: "Seedream v4.5 (UC)", params: ["n", "size"], kind: "image" },
     { id: "seedream-v5", name: "Seedream v5 (UC)", params: ["n", "size"], kind: "image" },

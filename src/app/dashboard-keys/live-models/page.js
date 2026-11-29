@@ -41,8 +41,6 @@ export default function LiveModelsPage() {
   const load = useCallback(async (signal) => {
     setLoading(true);
     setError("");
-    // Probing many models takes a while. Start at 30% and creep forward so the
-    // page never looks frozen while the requests are still in flight.
     setProgress(30);
     try {
       const response = await fetch("/api/public/live-models", { cache: "no-store", signal });
@@ -57,21 +55,17 @@ export default function LiveModelsPage() {
       if (loadError.name !== "AbortError") setError(loadError.message || translate("Could not check live models."));
     } finally {
       setProgress(100);
-      // Let the full bar register for a moment before the results replace it.
       await new Promise((resolve) => window.setTimeout(resolve, 350));
       setLoading(false);
     }
   }, [router]);
 
-  // Every visit or reload re-probes the catalogue — no cache.
   useEffect(() => {
     const controller = new AbortController();
     load(controller.signal);
     return () => controller.abort();
   }, [load]);
 
-  // Advance the progress estimate slowly while the probe is running. It never
-  // reaches 100% on its own, so the real completion still sets the final value.
   useEffect(() => {
     if (!loading) return undefined;
     const timer = window.setInterval(() => {

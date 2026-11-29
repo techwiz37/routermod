@@ -52,10 +52,6 @@ const nameOf = (entry, id) => {
   return name && name !== id ? name : "";
 };
 
-/**
- * Decide whether a catalog entry is free, paid, or unknown.
- * Returns true (free), false (paid) or null when the endpoint exposes no pricing.
- */
 const classifyFree = (entry, id) => {
   if (/:free$/i.test(id)) return true;
 
@@ -87,18 +83,6 @@ const toModelRows = (list) => (Array.isArray(list) ? list : [])
   })
   .filter(Boolean);
 
-/**
- * Auto-detect every model a provider exposes — no manual, one-by-one entry.
- *
- * Detection order:
- *   1. an existing connection (uses stored credentials, OAuth resolvers, ...)
- *   2. the provider's own /models endpoint without credentials
- *      (works for OpenAI/Anthropic-compatible nodes with a public /models route)
- *   3. the built-in static catalog shipped with RouterMod
- *
- * Every returned row carries `free` (true/false/null) so the dashboard can
- * import only free models, only paid ones, or everything.
- */
 export async function POST(request) {
   let body = {};
   try {
@@ -114,7 +98,6 @@ export async function POST(request) {
 
   const errors = [];
 
-  // 1) Live detection through an existing connection.
   try {
     const connections = (await getProviderConnections()).filter((entry) => entry.provider === provider);
     const connection = connections.find((entry) => entry.isActive !== false) || connections[0];
@@ -137,7 +120,6 @@ export async function POST(request) {
     errors.push(error?.message || "Connection detection failed");
   }
 
-  // 2) Anonymous probe of the provider endpoint (compatible nodes without a key yet).
   try {
     const node = await getProviderNodeById(provider);
     const baseUrl = node?.baseUrl;
@@ -184,7 +166,6 @@ export async function POST(request) {
     errors.push(error?.message || "Endpoint detection failed");
   }
 
-  // 3) Built-in catalog fallback.
   try {
     const catalog = getModelsByProviderId(provider) || [];
     if (catalog.length > 0) {

@@ -94,7 +94,7 @@ export async function POST(request) {
       vscode["kilocode.customProvider"] = { name: "9Router", baseURL: normalizedBaseUrl, apiKey };
       vscode["kilocode.defaultModel"] = model;
       await fs.writeFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
-    } catch { /* VS Code settings not writable */ }
+    } catch {  }
 
     return NextResponse.json({ success: true, message: "Kilo Code settings applied successfully!", authPath: getAuthPath() });
   } catch (error) {
@@ -120,7 +120,7 @@ export async function DELETE() {
         delete vscode["kilocode.defaultModel"];
         await fs.writeFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
       }
-    } catch { /* ignore */ }
+    } catch {  }
 
     return NextResponse.json({ success: true, message: "9Router settings removed from Kilo Code" });
   } catch (error) {

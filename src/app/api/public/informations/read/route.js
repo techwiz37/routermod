@@ -25,9 +25,6 @@ export async function POST(request) {
     if (!record) return json({ error: "The key session is invalid. Enter your API key again." }, 401);
 
     const body = await request.json().catch(() => ({}));
-    // No ids means "acknowledge everything currently unread", which is what the
-    // one-button popup does. Explicit ids let the information page acknowledge
-    // only the items it displayed.
     const ids = Array.isArray(body?.ids) ? body.ids : null;
     const result = await markInformationsRead(record.id, ids);
     return json({ ok: true, marked: result.marked });

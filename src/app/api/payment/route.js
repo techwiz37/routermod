@@ -28,7 +28,7 @@ export async function GET() {
     const [config, session] = await Promise.all([getPaymentConfig(), getGopaySession()]);
     let previewDataUrl = "";
     if (config.qrisTemplate) {
-      try { previewDataUrl = await renderQrDataUrl(config.qrisTemplate); } catch { /* preview is optional */ }
+      try { previewDataUrl = await renderQrDataUrl(config.qrisTemplate); } catch {  }
     }
     return NextResponse.json(configPayload(config, session, previewDataUrl), {
       headers: { "Cache-Control": "no-store, private" },

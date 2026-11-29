@@ -1,12 +1,8 @@
-// Promo codes for API-key owners.
-//
-// Admin CRUD lives here together with the claim path. A claim is recorded
-// before credits are written, inside one transaction, so a repeated click or
-// two tabs cannot award the same promo twice to one key.
 import { randomUUID } from "node:crypto";
 import { getAdapter } from "../driver.js";
 
 const MAX_TOKENS = 1_000_000_000_000;
+const MAX_CLAIMS = 1_000_000;
 const CODE_RE = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
 
 function isoNow() {
@@ -52,6 +48,13 @@ function normalizeInput(body = {}, { partial = false } = {}) {
     input.expiresAt = new Date(ms).toISOString();
   }
 
+  if (!partial || body.maxClaims !== undefined) {
+    const maxClaims = Math.floor(Number(body.maxClaims ?? 1));
+    if (!Number.isFinite(maxClaims) || maxClaims < 1) return { error: "Max claims must be at least 1" };
+    if (maxClaims > MAX_CLAIMS) return { error: "Max claims is too large" };
+    input.maxClaims = maxClaims;
+  }
+
   if (body.isActive !== undefined) input.isActive = toBool(body.isActive, true);
   return input;
 }
@@ -64,6 +67,7 @@ export function rowToPromo(row) {
     tokens: Number(row.tokens) || 0,
     expiresAt: row.expiresAt || null,
     isActive: row.isActive === 1 || row.isActive === true,
+    maxClaims: Math.max(1, Number(row.maxClaims) || 1),
     createdAt: row.createdAt || null,
     updatedAt: row.updatedAt || null,
     claimedCount: Number(row.claimedCount) || 0,
@@ -109,9 +113,9 @@ export async function createPromo(body = {}) {
   const now = isoNow();
   const id = randomUUID();
   db.run(
-    `INSERT INTO promos(id, code, tokens, expiresAt, isActive, createdAt, updatedAt)
-     VALUES(?, ?, ?, ?, ?, ?, ?)`,
-    [id, input.code, input.tokens, input.expiresAt, input.isActive === false ? 0 : 1, now, now]
+    `INSERT INTO promos(id, code, tokens, expiresAt, isActive, maxClaims, createdAt, updatedAt)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, input.code, input.tokens, input.expiresAt, input.isActive === false ? 0 : 1, input.maxClaims ?? 1, now, now]
   );
   return { promo: await getPromo(id) };
 }
@@ -128,19 +132,18 @@ export async function updatePromo(id, body = {}) {
     tokens: partial.tokens ?? existing.tokens,
     expiresAt: partial.expiresAt ?? existing.expiresAt,
     isActive: partial.isActive ?? existing.isActive,
+    maxClaims: partial.maxClaims ?? existing.maxClaims,
   };
   if (partial.code && (await codeTaken(next.code, id))) return { error: "That promo code already exists" };
 
   const db = await getAdapter();
   db.run(
-    `UPDATE promos SET code = ?, tokens = ?, expiresAt = ?, isActive = ?, updatedAt = ? WHERE id = ?`,
-    [next.code, next.tokens, next.expiresAt, next.isActive ? 1 : 0, isoNow(), id]
+    `UPDATE promos SET code = ?, tokens = ?, expiresAt = ?, isActive = ?, maxClaims = ?, updatedAt = ? WHERE id = ?`,
+    [next.code, next.tokens, next.expiresAt, next.isActive ? 1 : 0, next.maxClaims, isoNow(), id]
   );
   return { promo: await getPromo(id) };
 }
 
-// Claims are intentionally kept: a deleted promo must not erase the owner's
-// history, and the claim snapshot already stores the code.
 export async function deletePromo(id) {
   const db = await getAdapter();
   db.run(`DELETE FROM promos WHERE id = ?`, [id]);
@@ -167,12 +170,6 @@ export async function listClaimsForKey(keyId) {
   }));
 }
 
-/**
- * Claim a promo for one key. The claim row is the concurrency guard: its
- * unique (promoId, keyId) index means a second claim can never credit twice.
- * Tokens are merged into the existing topup bucket and keep the later expiry,
- * so an active paid topup is never shortened by a short-lived promo.
- */
 export async function claimPromo({ code, keyId }) {
   const normalized = normalizeCode(code);
   if (!normalized) return { error: "Enter a promo code", status: 400 };
@@ -191,6 +188,18 @@ export async function claimPromo({ code, keyId }) {
       const expiresMs = parseMs(promo.expiresAt);
       if (expiresMs == null || expiresMs <= now) {
         return { error: "This promo code has expired", status: 400 };
+      }
+
+      const claimCount = Number(
+        db.get(
+          `SELECT COUNT(*) AS count FROM promoClaims
+            WHERE promoId = ? OR UPPER(code) = ?`,
+          [promo.id, normalized]
+        )?.count
+      ) || 0;
+      const maxClaims = Math.max(1, Number(promo.maxClaims) || 1);
+      if (claimCount >= maxClaims) {
+        return { error: "This promo code has reached its claim limit", status: 409 };
       }
 
       const already = db.get(
@@ -227,8 +236,6 @@ export async function claimPromo({ code, keyId }) {
       };
     });
   } catch (error) {
-    // The UNIQUE index is the final guard when two simultaneous requests race
-    // past the SELECT above. Translate that into the same friendly message.
     if (/unique/i.test(String(error?.message || ""))) {
       return { error: "You already claimed this promo code", status: 409 };
     }

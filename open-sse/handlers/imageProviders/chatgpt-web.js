@@ -1,12 +1,9 @@
-// ChatGPT Web image adapter — delegates to the executor's picture_v2 in-page
-// generation flow (prepare → conversation SSE → poll → download).
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

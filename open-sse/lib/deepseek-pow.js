@@ -56,10 +56,6 @@ function solveSynchronously(validated) {
   return findDeepSeekPowNonce(validated.prefix, validated.challenge, validated.difficulty);
 }
 
-// Anchored on process.cwd(), never import.meta.url: the production standalone
-// bundle freezes import.meta.url to the build-machine path, leaving an
-// import.meta.url-relative fallback silently dead in production. A single
-// non-branching cwd-relative path avoids both problems.
 function resolveWorkerPath() {
   const workerPath = path.join(process.cwd(), "open-sse/lib/deepseek-pow-worker.mjs");
   if (!existsSync(workerPath)) {
@@ -81,10 +77,6 @@ function solveInWorker(validated, options = {}) {
   activeWorkerCount += 1;
 
   return new Promise((resolve, reject) => {
-    // The slot is taken before this executor runs, so anything that throws here
-    // -- a missing worker script, a spawn failure -- has to hand it back. Without
-    // this, MAX_CONCURRENT_WORKERS spawn failures wedge the solver permanently
-    // and every later call reports "capacity reached" instead of the real cause.
     let worker;
     try {
       worker = new Worker(resolveWorkerPath(), { workerData: validated });
@@ -148,9 +140,6 @@ export async function solveDeepSeekPowAsync(
 }
 
 export function solveDeepSeekPow(algorithm, challenge, salt, difficulty, expireAt) {
-  // Compatibility-only synchronous API. The validated difficulty ceiling bounds
-  // CPU use; request handling must use solveDeepSeekPowAsync() so hashing stays
-  // off the event loop and remains abortable.
   const validated = validateChallenge(algorithm, challenge, salt, difficulty, expireAt);
   return solveSynchronously(validated);
 }

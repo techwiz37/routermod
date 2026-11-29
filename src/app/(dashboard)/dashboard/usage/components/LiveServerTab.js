@@ -114,7 +114,7 @@ export default function LiveServerTab() {
 
   return (
     <div className="flex flex-col gap-5 us-live-tab">
-      {/* Top Banner - Responsive */}
+      {}
       <div className="us-live-banner">
         <div className="us-live-banner-grid" aria-hidden="true" />
         <div className="us-live-banner-content">
@@ -181,7 +181,7 @@ export default function LiveServerTab() {
         </div>
       </div>
 
-      {/* RouterMod Process - Responsive Grid */}
+      {}
       <div>
         <SectionHead icon="hub" title="RouterMod Process" subtitle="Penggunaan sumber daya proses gateway" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -211,7 +211,7 @@ export default function LiveServerTab() {
         </div>
       </div>
 
-      {/* Live btop Terminal - Responsive */}
+      {}
       <div>
         <SectionHead icon="terminal" title="Live System Monitor" subtitle="btop · aktivitas sistem langsung" />
         <section className="an-panel overflow-hidden">
@@ -234,8 +234,6 @@ export default function LiveServerTab() {
                 allow="clipboard-write"
                 loading="lazy"
                 onLoad={(event) => {
-                  // Same-origin ttyd frame: restyle its shell so the terminal
-                  // sits inside the dashboard instead of looking pasted in.
                   const doc = event.currentTarget.contentDocument;
                   if (!doc?.head) return;
                   const apply = () => {
@@ -263,7 +261,7 @@ export default function LiveServerTab() {
         </section>
       </div>
 
-      {/* Top Processes - Responsive Table */}
+      {}
       <div>
         <SectionHead icon="bolt" title="Top Processes" subtitle="10 proses dengan penggunaan CPU tertinggi" />
         <section className="an-panel">

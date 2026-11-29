@@ -137,7 +137,7 @@ async function passthrough(req, res, bodyBuffer, onResponse) {
   return passthroughHttps(req, res, bodyForForwarding, headersForForwarding, targetHost, onResponse, dumper);
 }
 
-const alpnCache = new Map(); // host → "h2" | "http/1.1"
+const alpnCache = new Map();
 async function negotiateAlpn(host) {
   if (alpnCache.has(host)) return alpnCache.get(host);
   const ip = await resolveTargetIP(host);
@@ -254,7 +254,7 @@ async function passthroughHttps(req, res, bodyBuffer, headers, targetHost, onRes
     forwardRes.on("end", () => {
       if (dumper) dumper.end();
       res.end();
-      if (onResponse) try { onResponse(Buffer.concat(chunks), forwardRes.headers); } catch { /* ignore */ }
+      if (onResponse) try { onResponse(Buffer.concat(chunks), forwardRes.headers); } catch {  }
     });
   });
 

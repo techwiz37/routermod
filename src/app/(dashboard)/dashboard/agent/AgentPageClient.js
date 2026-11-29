@@ -35,7 +35,6 @@ async function api(path, opts) {
   return data;
 }
 
-/** One-line summary of an error payload for the chat bubble. */
 function shortenError(text) {
   let s = String(text || "").trim();
   if (!s) return "Terjadi kesalahan";
@@ -44,7 +43,6 @@ function shortenError(text) {
     const msg = j?.error?.message || j?.message || j?.error;
     if (typeof msg === "string" && msg.trim()) s = msg.trim();
   } catch {
-    /* plain text */
   }
   s = s
     .replace(/<!doctype html>[\s\S]*?<\/head>/gi, "")
@@ -55,7 +53,6 @@ function shortenError(text) {
   return s || "Terjadi kesalahan";
 }
 
-/** Remember the run that is currently executing so a reload can re-attach. */
 function runKey(project) {
   return `routermod:agent-run:${project || ""}`;
 }
@@ -64,7 +61,6 @@ function sessionKey(project) {
   return `routermod:agent-session:${project || ""}`;
 }
 
-/** Remember the model the user picked, so it survives reloads. */
 function modelKey(project) {
   return `routermod:agent-model:${project || ""}`;
 }
@@ -81,7 +77,6 @@ function rememberModel(project, id) {
   try {
     if (id) localStorage.setItem(modelKey(project), id);
   } catch {
-    /* ignore */
   }
 }
 
@@ -181,9 +176,6 @@ function fmtDuration(ms) {
   return `${Math.round(ms / 60000)}m`;
 }
 
-// Keep only the newest tool action in the chat. The previous action card is
-// replaced instead of piling up, so a long run never spams the view. Non-tool
-// entries (user / assistant / notice / error) are preserved.
 function replaceToolEntry(list, entry) {
   return [...list.filter((e) => e.kind !== "tool"), entry];
 }
@@ -439,7 +431,6 @@ export default function AgentPageClient() {
   const [projects, setProjects] = useState([]);
   const [project, setProject] = useState("");
   const [tab, setTab] = useState("chat");
-  // Files the agent created / changed / deleted in this session.
   const [changedFiles, setChangedFiles] = useState([]);
   const [showChanged, setShowChanged] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -589,7 +580,7 @@ AGENT_TERMINAL_TIMEOUT_MS=120000`}
   return (
         <div className="an-scope flex flex-col h-full min-h-0">
       <section className="an-panel flex-1 min-h-0 flex flex-col overflow-hidden min-w-0">
-        {/* Header ringkas */}
+        {}
         <header className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 border-b border-[var(--t-line-soft)] min-w-0">
           <span
             className="grid place-items-center size-8 sm:size-9 rounded-[10px] bg-[var(--t-accent-soft)] text-[var(--t-star-ink)] shrink-0"
@@ -640,7 +631,7 @@ AGENT_TERMINAL_TIMEOUT_MS=120000`}
           </div>
         </header>
 
-        {/* Tab: selalu satu baris, bisa digeser */}
+        {}
         <div className="px-2 sm:px-3 py-2 border-b border-[var(--t-line-soft)] overflow-x-auto scroll-thin-x">
           <div className="an-segmented an-segmented-sm w-max min-w-full sm:min-w-0">
             {TABS.map((t) => {
@@ -705,28 +696,21 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
   const [busy, setBusy] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [notice, setNotice] = useState("");
-  // Index of the prompt that is being edited (-1 = none).
   const [editingIndex, setEditingIndex] = useState(-1);
   const [editText, setEditText] = useState("");
   const [attachments, setAttachments] = useState([]);
   const [sessions, setSessions] = useState([]);
-  // Popup with the session history (each entry can be deleted).
   const [sessionOpen, setSessionOpen] = useState(false);
   const sessionMenuRef = useRef(null);
   const [sessionId, setSessionId] = useState("");
   const fileRef = useRef(null);
   const scrollRef = useRef(null);
-  // Apakah chat sedang di posisi paling bawah?
   const [atBottom, setAtBottom] = useState(true);
   const saveTimer = useRef(null);
   const openingRef = useRef(false);
-  // Provider + model remembered for the opened session.
   const sessionModelRef = useRef(null);
-  // Run id of the turn that is currently executing (re-attach target).
   const runIdRef = useRef("");
-  // Aborts the running chat request when the user presses Stop.
   const abortRef = useRef(null);
-  // Last time the agent produced an event (used by the watchdog).
   const lastEventRef = useRef(0);
   const runStreamRef = useRef(null);
 
@@ -754,8 +738,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       ) {
         return wantedModel;
       }
-      // The model the user picked earlier - never silently fall back to the
-      // provider default while that model is still available.
       const remembered = readRememberedModel(project);
       if (remembered && (p?.models || []).some((x) => x.id === remembered)) {
         return remembered;
@@ -773,7 +755,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [log]);
 
-  // Close the session popup when clicking outside of it.
   useEffect(() => {
     if (!sessionOpen) return;
     const onDoc = (e) => {
@@ -804,7 +785,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         }
         if (s.model) setModel(s.model);
       } else {
-        // The session has no model yet: reuse the one the user picked before.
         const remembered = readRememberedModel(project);
         if (remembered) {
           sessionModelRef.current = {
@@ -860,7 +840,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         body: JSON.stringify({ action: "delete", id }),
       });
     } catch {
-      /* ignore */
     }
   };
 
@@ -912,8 +891,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 
-  // After a reload the agent may still be working: re-attach to that run so
-  // the work continues and the result shows up in the chat.
   useEffect(() => {
     if (!project || busy) return;
     let disposed = false;
@@ -924,7 +901,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       try {
         runId = localStorage.getItem(runKey(project)) || "";
       } catch {
-        /* ignore */
       }
       if (!runId) return;
 
@@ -937,7 +913,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         try {
           localStorage.removeItem(runKey(project));
         } catch {
-          /* ignore */
         }
         return;
       }
@@ -947,12 +922,10 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         try {
           localStorage.removeItem(runKey(project));
         } catch {
-          /* ignore */
         }
         return;
       }
 
-      // Still running: re-attach and keep showing the output.
       setBusy(true);
       runIdRef.current = runId;
       setNotice("Agent is still running from before — resuming…");
@@ -1003,7 +976,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           try {
             localStorage.removeItem(runKey(project));
           } catch {
-            /* ignore */
           }
           setBusy(false);
           setNotice("");
@@ -1013,7 +985,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           try {
             localStorage.removeItem(runKey(project));
           } catch {
-            /* ignore */
           }
           setBusy(false);
           setNotice("");
@@ -1023,8 +994,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         setBusy(false);
       };
 
-      // Watchdog: if the run is over (or silent for too long) the agent
-      // must not keep spinning - the user can always stop it.
       lastEventRef.current = Date.now();
       const watchdog = setInterval(async () => {
         if (disposed) {
@@ -1045,13 +1014,11 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
             try {
               localStorage.removeItem(runKey(project));
             } catch {
-              /* ignore */
             }
             setBusy(false);
             setNotice("");
           }
         } catch {
-          /* ignore */
         }
       }, 5000);
     })();
@@ -1061,7 +1028,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       try {
         source?.close();
       } catch {
-        /* ignore */
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1092,8 +1058,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     }, 900);
     return () => clearTimeout(saveTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    // model/providerId are part of the session state, so a manual model
-    // switch has to be persisted as well.
   }, [log, busy, sessionId, project, model, providerId]);
 
   const activeProvider = providers.find((p) => p.id === providerId);
@@ -1103,8 +1067,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
   const onSelectProvider = (id) => {
     const p = providers.find((x) => x.id === id);
     setProviderId(id);
-    // Re-selecting the same provider (or a provider that still has the
-    // current model) must not throw the model away.
     setModel((current) => {
       if (id === providerId && current) return current;
       if ((p?.models || []).some((x) => x.id === current)) return current;
@@ -1165,7 +1127,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
 
   const dropAttachment = (id) => setAttachments((a) => a.filter((x) => x.id !== id));
 
-  // The composer grows with the text (max 10 lines).
   const growInput = (el) => {
     if (!el) return;
     el.style.height = "auto";
@@ -1179,7 +1140,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [input]);
 
-  // Which files did the agent touch? (created / changed / deleted)
   useEffect(() => {
     const map = new Map();
     for (const e of log) {
@@ -1193,7 +1153,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [log]);
 
-  // Follow a running turn: the events are rendered into the chat.
   const attachToRun = (runId) => {
     if (!runId) return;
     setBusy(true);
@@ -1205,9 +1164,7 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     let watchdog = null;
 
     const openStream = () => {
-      try { source?.close(); } catch { /* ignore */ }
-      // Replay anything produced while the connection was down. Only events
-      // after the last seen sequence are delivered, so text is never doubled.
+      try { source?.close(); } catch {  }
       source = new EventSource(`/api/agent/runs/${runId}/stream?after=${lastSeq}`);
       attachSourceHandlers(source);
     };
@@ -1226,8 +1183,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       setNotice("");
       if (ev.type === "assistant_text") {
         if (!ev.text) return;
-        // Append to whatever is already rendered. Safe across reconnects: no
-        // local accumulator to lose, and no duplicate text on replay.
         setLog((l) => {
           const copy = [...l];
           const last = copy[copy.length - 1];
@@ -1277,12 +1232,10 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
         setBusy(false);
         setNotice("");
         if (watchdog) clearInterval(watchdog);
-        try { source.close(); } catch { /* ignore */ }
+        try { source.close(); } catch {  }
       }
     };
       source.onerror = () => {
-        // EventSource retries automatically. Keep the UI honest: the run is
-        // still going on the server, we are merely re-connecting to it.
         if (settled) return;
         setNotice("Connection lost — reconnecting to the agent process…");
       };
@@ -1290,8 +1243,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
 
     openStream();
 
-    // Detect the run ending while the connection is down (e.g. the server
-    // finished between retries). Without this the UI could spin forever.
     watchdog = setInterval(async () => {
       if (settled) { clearInterval(watchdog); return; }
       try {
@@ -1302,20 +1253,17 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           settled = true;
           clearInterval(watchdog);
           runIdRef.current = "";
-          try { localStorage.removeItem(runKey(project)); } catch { /* ignore */ }
+          try { localStorage.removeItem(runKey(project)); } catch {  }
           setBusy(false);
           setNotice("");
-          try { source?.close(); } catch { /* ignore */ }
+          try { source?.close(); } catch {  }
         }
-      } catch { /* ignore */ }
+      } catch {  }
     }, 4000);
 
     return source;
   };
 
-  // Continue the process in the background: the server sends the continue
-  // prompt to the model by itself, so the work keeps going even when the
-  // browser is closed.
   const continueProcess = async () => {
     if (busy) return;
     setBusy(true);
@@ -1331,7 +1279,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       try {
         localStorage.setItem(runKey(project), d.runId);
       } catch {
-        /* ignore */
       }
       setLog((l) => [
         ...l,
@@ -1345,7 +1292,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     }
   };
 
-  // Restart the process: run the last prompt again from the start.
   const restartProcess = async () => {
     if (busy) return;
     const index = log.map((e) => e.kind === "user").lastIndexOf(true);
@@ -1353,8 +1299,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     await retryMessage(index);
   };
 
-  // Run a prompt again from that point: the later messages are dropped and
-  // the very same prompt is sent once more.
   const retryMessage = async (index) => {
     if (busy) return;
     const entry = log[index];
@@ -1367,7 +1311,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     await send({ text, history: next });
   };
 
-  // Edit a prompt and run the new version.
   const startEdit = (index) => {
     if (busy) return;
     const entry = log[index];
@@ -1390,35 +1333,29 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     await send({ text, history: next });
   };
 
-  // Stop the running turn: abort the request and tell the server to stop
-  // the run, so the work really ends (also after a page reload).
   const stopRun = async () => {
     let runId = runIdRef.current;
     if (!runId) {
       try {
         runId = localStorage.getItem(runKey(project)) || "";
       } catch {
-        /* ignore */
       }
     }
     try {
       abortRef.current?.abort();
     } catch {
-      /* ignore */
     }
     abortRef.current = null;
     if (runId) {
       try {
         await fetch(`/api/agent/runs/${runId}/stop`, { method: "POST" });
       } catch {
-        /* ignore */
       }
     }
     runIdRef.current = "";
     try {
       localStorage.removeItem(runKey(project));
     } catch {
-      /* ignore */
     }
     setBusy(false);
     setNotice("");
@@ -1469,7 +1406,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           model,
           messages: history,
           attachments: outgoing.map((m) => ({ name: m.name, mime: m.mime, data: m.data })),
-          // Enough room for read -> edit -> verify loops.
           maxSteps: 30,
         }),
       });
@@ -1504,7 +1440,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
               try {
                 localStorage.setItem(runKey(project), ev.id);
               } catch {
-                /* ignore */
               }
             }
           } else if (ev.type === "assistant_text") {
@@ -1554,8 +1489,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
               },
             ]);
           } else if (ev.type === "model_switch") {
-            // Only a model that really is gone may replace the choice,
-            // and no alert is shown - the picker simply follows the server.
             if (ev.model && ev.reason === "gone") {
               setModel(ev.model);
               rememberModel(project, ev.model);
@@ -1589,7 +1522,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
             try {
               localStorage.removeItem(runKey(project));
             } catch {
-              /* ignore */
             }
           }
         }
@@ -1598,8 +1530,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
       const aborted = e?.name === "AbortError" || /stopped/i.test(e?.message || "");
       if (!aborted) {
         const runId = runIdRef.current;
-        // The run keeps going on the server even if this browser dropped.
-        // Re-attach instead of stopping mid-answer with a bare error card.
         if (runId) {
           setNotice("Connection lost — reconnecting to the agent process…");
           attachToRun(runId);
@@ -1613,15 +1543,12 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
     }
   };
 
-  // Only the newest action card is rendered. Persisted logs and replays may
-  // still contain many tool entries; hide all but the last so the chat shows a
-  // single, replaced action instead of a growing stack.
   const lastToolIndex = log.reduce((acc, e, i) => (e.kind === "tool" ? i : acc), -1);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden min-w-0">
       <div className="grid grid-cols-1 gap-2.5 border-b border-[var(--t-line-soft)] px-3 py-3 sm:px-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] xl:items-center">
-        {/* Model controls stay on their own row on narrow layouts. */}
+        {}
         <div className="flex items-center gap-2 min-w-0 w-full">
           <div className="flex items-center gap-1.5 rounded-xl border border-[var(--t-line)] bg-[var(--t-field)] px-2.5 h-10 min-w-0 flex-[0.85] sm:flex-none sm:w-[180px]">
             <span className="material-symbols-outlined text-[16px] text-[var(--t-muted)] shrink-0">hub</span>
@@ -1650,7 +1577,7 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           </div>
         </div>
 
-        {/* Session history and actions flow into a second row when space is limited. */}
+        {}
         <div className="flex items-center gap-1.5 min-w-0 w-full">
           <div className="relative min-w-0 flex-1 xl:max-w-[280px]" ref={sessionMenuRef}>
             <button
@@ -1796,8 +1723,6 @@ function AgentChat({ project, terminalEnabled, onChangedFiles }) {
           </div>
         )}
         {log.map((e, i) => (
-          // Only the newest action is shown (replaced as the agent moves on);
-          // failed commands are hidden entirely.
           e.kind === "tool" && (e.state === "error" || i !== lastToolIndex) ? null : (
           <div key={i} className="flex gap-3 min-w-0 max-w-full">
             {e.kind === "user" && (
@@ -2168,7 +2093,6 @@ function FileManager({ project }) {
 
   const join = (name) => (cwd === "." ? name : `${cwd}/${name}`);
 
-  // Opening a file closes the sidebar so the content takes over the screen.
   const openFile = async (name) => {
     const p = join(name);
     try {
@@ -2220,7 +2144,6 @@ function FileManager({ project }) {
 
   const rename = async () => {
     if (!renaming) return;
-    // Nama baru ada di input (newName), bukan di nama lama.
     const to = (newName || "").trim();
     const current = renaming.path.split("/").pop();
     if (!to) return;
@@ -2460,7 +2383,7 @@ function FileManager({ project }) {
       </div>
 
       <div className="flex-1 min-h-0 relative flex">
-        {/* Sidebar: slides in on a phone, always visible on a desktop */}
+        {}
         <aside
           data-testid="file-sidebar"
           className={`absolute inset-y-0 left-0 z-30 w-[88%] max-w-[340px] min-w-0 flex flex-col shadow-[8px_0_24px_rgba(0,0,0,0.28)] border-r border-[var(--t-line-soft)] bg-[var(--t-card)] transition-transform duration-300 ease-out lg:relative lg:z-auto lg:w-[300px] lg:max-w-none lg:shadow-none lg:translate-x-0 ${
@@ -2488,7 +2411,7 @@ function FileManager({ project }) {
           />
         ) : null}
 
-        {/* Content */}
+        {}
         <div className={`flex-1 min-w-0 min-h-0 flex-col bg-[var(--t-field)] ${sidebarOpen ? "hidden lg:flex" : "flex"}`}>
           {editing ? (
             <>
@@ -2645,13 +2568,12 @@ function Terminal({ project }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      /* ignore */
     }
   };
 
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden min-w-0">
-      {/* Header ringkas */}
+      {}
       <div className="flex items-center gap-2 px-3 sm:px-4 py-2 border-b border-[var(--t-line-soft)] min-w-0">
         <span className="grid place-items-center size-7 rounded-[8px] bg-[var(--t-accent-soft)] text-[var(--t-star-ink)] shrink-0" aria-hidden>
           <span className="material-symbols-outlined text-[16px]">terminal</span>
@@ -2689,7 +2611,7 @@ function Terminal({ project }) {
         </button>
       </div>
 
-      {/* Output console */}
+      {}
       <div className="flex-1 min-h-0 overflow-auto overscroll-contain scroll-thin-x bg-[#05070a] px-3 sm:px-4 py-2.5 font-mono text-[11px] sm:text-[11.5px] leading-[1.55]">
         {lines.length === 0 ? (
           <div className="h-full grid place-items-center text-center">
@@ -2755,7 +2677,7 @@ function Terminal({ project }) {
         <div ref={endRef} />
       </div>
 
-      {/* Input */}
+      {}
       <div className="px-3 sm:px-4 py-2.5 border-t border-[var(--t-line-soft)] bg-[var(--t-card)]">
         <div className="flex items-center gap-2 rounded-[10px] border border-[var(--t-line)] bg-[var(--t-field)] focus-within:border-[var(--t-accent)] transition-colors pl-2.5 pr-1.5 h-10 min-w-0">
           <span className="font-mono text-[13px] text-[var(--t-star-ink)] shrink-0 select-none">$</span>

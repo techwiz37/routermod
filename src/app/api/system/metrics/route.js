@@ -51,7 +51,6 @@ function getDiskStats() {
 
 async function getRoutermodProcessStats() {
   try {
-    // Try PM2 first (most accurate: CPU %, RSS, status, uptime)
     const { stdout } = await execAsync(`pm2 jlist 2>/dev/null`, { timeout: 2000 }).catch(() => ({ stdout: "" }));
 
     if (stdout.trim()) {
@@ -69,7 +68,7 @@ async function getRoutermodProcessStats() {
           return {
             cpu,
             memory,
-            memoryPercent: null, // Will be calculated below with totalMem
+            memoryPercent: null,
             status,
             uptime,
             pid,
@@ -78,7 +77,6 @@ async function getRoutermodProcessStats() {
       } catch {}
     }
 
-    // Fallback: ps for the Next server process
     const { stdout: psOut } = await execAsync(
       "ps -eo pid,pcpu,rss,etimes,args --sort=-pcpu | awk '/next-server|custom-server/ && !/awk/ {print $1,$2,$3,$4; exit}'",
       { timeout: 2000 }
@@ -111,12 +109,10 @@ export async function GET() {
     const disk = getDiskStats();
     const routermod = await getRoutermodProcessStats();
 
-    // Calculate routermod memory percentage
     if (routermod.memory && totalMem) {
       routermod.memoryPercent = (routermod.memory / totalMem) * 100;
     }
 
-    // Get top processes (btop-style)
     let topProcesses = [];
     try {
       const { stdout: psTop } = await execAsync(
@@ -170,7 +166,6 @@ export async function GET() {
     };
 
     return NextResponse.json({
-      // Legacy flat fields (kept for compatibility)
       uptime: globalStats.uptime,
       processUptime: Math.floor(process.uptime()),
       platform: `${os.type()} ${os.arch()} (${os.release()})`,
@@ -193,7 +188,6 @@ export async function GET() {
         processHeapTotal: procMem.heapTotal,
       },
       disk,
-      // New grouped fields for Live Server page
       timestamp: Date.now(),
       global: globalStats,
       routermod,

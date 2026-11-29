@@ -17,9 +17,6 @@ export default {
     "tts",
     "stt"
   ],
-  // Params the Scribe API accepts; mirrored per-model in `models[].params` below,
-  // which is what the dashboard example card gates its fields on. The engine reads
-  // the incoming request's own fields, so a new scribe model needs only a `models` entry.
   models: [
     {
       id: "scribe_v1",
@@ -55,8 +52,6 @@ export default {
     authType: "apikey",
     authHeader: "xi-api-key",
     format: "elevenlabs-stt",
-    // OpenAI response_format → Scribe `additional_formats[].format`. Requests the
-    // matching extra render alongside the JSON body; the engine then serves it.
     responseFormats: { segments: "seg_json", subtitles: "srt", captions: "vtt" }
   }
 }

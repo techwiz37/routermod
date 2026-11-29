@@ -77,10 +77,6 @@ async function loadTelemetry() {
       }
     }
 
-    // The logger writes a PENDING row when a chat request starts and a terminal
-    // row with token usage when it finishes. Their timestamp delta is the real
-    // request duration, which lets us report latency and throughput for models
-    // that have served traffic even though the legacy `duration` column is 0.
     const lifecycleRows = db.all(
       `SELECT id, timestamp, provider, model, status, completionTokens
        FROM usageHistory
@@ -195,6 +191,8 @@ export async function GET() {
       getModelTestResults().catch(() => ({})),
     ]);
     const providerPrefixes = settings?.providerPrefixes || {};
+    const providerVisibility = settings?.providerVisibility || {};
+    const isProviderPublic = (providerId) => !providerId || providerVisibility[providerId] !== false;
     const nodePrefixes = new Map(
       nodes.filter((node) => node?.id && node?.prefix)
         .map((node) => [node.id, String(node.prefix).trim()]),
@@ -210,6 +208,7 @@ export async function GET() {
     for (const connection of connections) {
       const providerId = connection?.provider;
       if (!providerId) continue;
+      if (!isProviderPublic(providerId)) continue;
 
       const staticAlias = PROVIDER_ID_TO_ALIAS[providerId] || providerId;
       const alias = String(connection.providerSpecificData?.customAlias
@@ -230,10 +229,9 @@ export async function GET() {
       providerByAlias.set(alias, providerId);
     }
 
-    // No-auth free providers (opencode/solana/freepi) have no DB connection row.
-    // They are always available, so expose them in the public model catalogue.
     for (const [providerId, provider] of Object.entries(AI_PROVIDERS || {})) {
-      if (!provider?.noAuth || activeProviders.has(providerId)) continue;
+      if (!provider?.noAuth || provider.hidden || activeProviders.has(providerId)) continue;
+      if (!isProviderPublic(providerId)) continue;
       const alias = String(providerPrefixes[providerId]
         || getProviderAlias(providerId)
         || PROVIDER_ID_TO_ALIAS[providerId]
@@ -343,7 +341,7 @@ export async function GET() {
         providers: [...activeProviders.values()]
           .sort((a, b) => a.name.localeCompare(b.name)),
       },
-      { headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=120" } },
+      { headers: { "Cache-Control": "no-store, must-revalidate" } },
     );
   } catch (error) {
     console.error("Could not load public model catalogue:", error);

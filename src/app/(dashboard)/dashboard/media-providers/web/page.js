@@ -114,7 +114,7 @@ export default function WebProvidersPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">{kindNum("webSearch")}–{kindNum("webFetch")}</span>
@@ -129,7 +129,7 @@ export default function WebProvidersPage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid media-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Providers")}
@@ -162,7 +162,7 @@ export default function WebProvidersPage() {
         />
       </div>
 
-      {/* ---- Sections ---- */}
+      {}
       {groups.map((group) => (
         <section key={group.kind} className="an-panel overflow-hidden">
           <header className="an-panel-head an-panel-head-stack">

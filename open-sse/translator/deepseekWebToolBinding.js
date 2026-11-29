@@ -1,6 +1,3 @@
-// Nonce binding, schema validation and malformed-envelope detection for DeepSeek Web tool
-// calls. Split from deepseekWebTools.js so the parser stays small;
-// deepseekWebTools.js re-exports the public detectors.
 
 import Ajv2020 from "ajv/dist/2020.js";
 
@@ -49,17 +46,6 @@ export function validateToolArguments(requestedTools, name, args) {
   return validate ? validate(args) === true : false;
 }
 
-/**
- * Binding-aware finaliser for the shared tag/DSML path.
- *
- * `finalizeParsedToolCalls` holds every call to the full nonce + schema contract, which is correct
- * for the shapes this fork parses but rejects upstream's nameless `<tool>`/`<parameter>` shape that
- * carries no JSON body to bind. This variant applies the full contract only to calls whose
- * ARGUMENTS carry `_nonce`, and leaves the rest to upstream's own policy. Note the canonical
- * `<tool>{"name",…,"_nonce"}</tool>` envelope puts `_nonce` at the envelope top level: the shared
- * webTools parser checks it there (only when present) and strips it, so those calls reach this
- * function without `_nonce` and are NOT schema-validated.
- */
 export function finalizeBoundCalls(rawText, parsed, requestedTools) {
   if (!parsed.toolCalls) return parsed;
   const nonce = getToolNonce(requestedTools);
@@ -108,14 +94,12 @@ export function finalizeParsedToolCalls(rawText, parsed, requestedTools) {
 
 export function hasMalformedDeepSeekToolMarkup(text) {
   if (typeof text !== "string" || !text.trim()) return false;
-  // `\s*`: DeepSeek emits both `<|DSML| invoke` and the no-space `<|DSML|invoke`.
   if (/<\/?(?:｜｜|\|\|?)DSML(?:｜｜|\|\|?)\s*(?:calls|invoke|parameter)\b/i.test(text)) {
     return true;
   }
   return /<\/?(?:tool|tool_call)(?::|\s|>)/i.test(text);
 }
 
-/** True only for output shapes that express tool intent but failed safe parsing. */
 export function hasMalformedDeepSeekToolIntent(text, requestedTools) {
   if (hasMalformedDeepSeekToolMarkup(text)) return true;
   if (typeof text !== "string" || !text.trim()) return false;

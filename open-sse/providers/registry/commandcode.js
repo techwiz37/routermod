@@ -22,8 +22,6 @@ export default {
     baseUrl: "https://api.commandcode.ai/alpha/generate",
     format: "commandcode",
     forceStream: true,
-    // Static identity headers of command-code@1.88.5 buildCommandAuthHeaders().
-    // x-project-slug and x-session-id are dynamic — see shared/commandCodeHeaders.js.
     headers: {
       "User-Agent": "cli",
       "x-command-code-version": "1.88.5",

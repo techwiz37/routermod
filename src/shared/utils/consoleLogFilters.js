@@ -7,9 +7,6 @@ export function consoleProviderId(parsed, providers = []) {
 export function activeConsoleProviders(providers, connections = []) {
   const activeIds = new Set(connections.filter((c) => c.isActive !== false)
     .map((c) => String(c.provider || "").toLowerCase()));
-  // No-auth lanes (FreePi, OpenCode Free, Solana, …) have no DB connection
-  // row, so an active-connection check alone would hide them even though
-  // they are the busiest providers in the log.
   return providers.filter((p) => p.noAuth || p.keys.some((key) => activeIds.has(key)))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

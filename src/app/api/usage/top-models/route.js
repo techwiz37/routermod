@@ -11,8 +11,6 @@ export async function GET(request) {
 
     const db = await getAdapter();
     
-    // Daily aggregates include pending/failed attempts. Count completed successes
-    // from history so each successful request contributes once, with its usage.
     const end = new Date();
     const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
     const sorted = db.all(`

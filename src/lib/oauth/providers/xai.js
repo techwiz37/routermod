@@ -16,7 +16,7 @@ async function discoverXaiEndpoints() {
       };
       return cachedXaiDiscovery;
     }
-  } catch { /* fall through to static fallback */ }
+  } catch {  }
   cachedXaiDiscovery = { authorizeUrl: XAI_CONFIG.authorizeUrl, tokenUrl: XAI_CONFIG.tokenUrl };
   return cachedXaiDiscovery;
 }

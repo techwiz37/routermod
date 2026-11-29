@@ -16,9 +16,6 @@ import { activeConsoleProviders, consoleLogMatches } from "@/shared/utils/consol
 import ConsoleFilter from "./ConsoleFilter";
 import styles from "./console-log.module.css";
 
-// MatLog-style rows: every line renders as time + level badge + short tag +
-// one plain message, so the panel scans like a logcat viewer. Badges are a
-// solid square with a bold dark letter (I green, W yellow, E red, D blue).
 const LEVEL_BADGES = {
   E: "bg-[#f44336] text-black",
   W: "bg-[#ffeb3b] text-black",
@@ -97,14 +94,11 @@ export default function ConsoleLogClient() {
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener("routermod:providers-changed", refresh); };
   }, [connectKey]);
 
-  // Remember the provider-only choice across visits. Read once after mount
-  // (deferred) so the server render stays identical and hydration matches.
   useEffect(() => {
     const id = setTimeout(() => {
       try {
         if (window.localStorage.getItem(PROVIDER_ONLY_KEY) === "1") setProviderOnly(true);
       } catch {
-        /* storage unavailable */
       }
     }, 0);
     return () => clearTimeout(id);
@@ -115,7 +109,6 @@ export default function ConsoleLogClient() {
     try {
       window.localStorage.setItem(PROVIDER_ONLY_KEY, value ? "1" : "0");
     } catch {
-      /* storage unavailable */
     }
   };
 
@@ -134,8 +127,6 @@ export default function ConsoleLogClient() {
     });
   }, []);
 
-  // Entries are merged by id so the live stream and the polling fallback can
-  // run side by side without duplicating rows.
   const merge = useCallback(
     (incoming) => {
       if (!Array.isArray(incoming) || incoming.length === 0) return;
@@ -174,12 +165,9 @@ export default function ConsoleLogClient() {
     try {
       await fetch("/api/translator/console-logs", { method: "DELETE" });
     } catch {
-      /* ignore */
     }
   };
 
-  // Live stream. EventSource retries on its own; failures are counted for the
-  // status chip and Reconnect tears the stream down and opens a fresh one.
   useEffect(() => {
     let closed = false;
     const es = new EventSource("/api/translator/console-logs/stream");
@@ -214,7 +202,6 @@ export default function ConsoleLogClient() {
     };
   }, [merge, resetAll, connectKey]);
 
-  // Polling fallback: some proxies (tunnels) buffer SSE frames.
   useEffect(() => {
     let stopped = false;
     const pull = async () => {
@@ -224,7 +211,6 @@ export default function ConsoleLogClient() {
         const data = await res.json();
         if (!stopped && Array.isArray(data?.logs)) merge(data.logs);
       } catch {
-        /* ignore */
       } finally {
         if (!stopped) setInitialLoaded(true);
       }
@@ -252,10 +238,6 @@ export default function ConsoleLogClient() {
     ...providerNodes.map((p) => ({ id: p.id.toLowerCase(), name: p.name || p.prefix || p.id, keys: [p.id, p.prefix].filter(Boolean).map((key) => key.toLowerCase()) })),
   ], [providerNodes]);
 
-  // Providers that actually appear in the current buffer. Log lines carry the
-  // routed target's id/alias (e.g. "freepi", a node UUID), which is not always
-  // tied to an active connection row yet, so the filter must list whatever the
-  // log is currently producing or the dropdown can never select it.
   const observedProviders = useMemo(() => {
     const seen = new Set();
     for (const entry of parsed) if (entry.provider) seen.add(entry.provider);
@@ -328,7 +310,6 @@ export default function ConsoleLogClient() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      /* clipboard unavailable */
     }
   };
 
@@ -350,7 +331,6 @@ export default function ConsoleLogClient() {
       setDetailCopied(true);
       setTimeout(() => setDetailCopied(false), 1500);
     } catch {
-      /* clipboard unavailable */
     }
   };
 
@@ -366,7 +346,7 @@ export default function ConsoleLogClient() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="console-hero">
         <div className="min-w-0 flex-1">
           <p className="an-eyebrow">
@@ -390,7 +370,7 @@ export default function ConsoleLogClient() {
         </Link>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid console-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Shown")}
@@ -627,7 +607,7 @@ export default function ConsoleLogClient() {
         )}
       </section>
 
-      {/* Log Detail Modal */}
+      {}
       <AntaresModal
         isOpen={!!selectedLog}
         onClose={() => {

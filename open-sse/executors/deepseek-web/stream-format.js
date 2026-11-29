@@ -1,4 +1,3 @@
-// Pure DeepSeek stream content/citation formatting.
 
 export function isThinkingModel(model) {
   const m = model.toLowerCase();

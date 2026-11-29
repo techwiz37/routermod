@@ -19,7 +19,6 @@ export default function DomainRow({
   const [timedOut, setTimedOut] = useState(false);
   const startRef = useRef(Date.now());
 
-  // Stop "Checking domain…" spinner after 30s if still not reachable
   useEffect(() => {
     if ((isWaiting || tunnelChecking) && !timedOut) {
       startRef.current = Date.now();
@@ -28,9 +27,6 @@ export default function DomainRow({
     }
   }, [isWaiting, tunnelChecking, timedOut]);
 
-  // A domain that answered before and stopped answering is almost always a
-  // stale mapping (app restarted, quick-tunnel URL rotated, network changed).
-  // Re-register once per outage without user action.
   const repairedRef = useRef(false);
   useEffect(() => {
     if (isActive) { repairedRef.current = false; return; }

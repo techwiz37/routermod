@@ -6,12 +6,9 @@ import { testProxyUrl, probeUpstreamThroughProxy } from "@/lib/network/proxyTest
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Proxies are checked in parallel, the same way the health check does it.
 const CONCURRENCY = 10;
 const JOB_TTL_MS = 10 * 60 * 1000;
 
-// The import runs in the background so the dashboard can show a real
-// percentage instead of a spinner that looks stuck.
 if (!global._proxyImportJobs) global._proxyImportJobs = new Map();
 const jobs = global._proxyImportJobs;
 
@@ -44,8 +41,6 @@ function normalizeEntries(body = {}) {
   return { entries, invalid };
 }
 
-// "http://host:999" and "http://host:999/" are the same proxy - compare them
-// with one key so a duplicate is not created by accident.
 function dedupeKey(proxyUrl, noProxy) {
   let url = String(proxyUrl || "").trim();
   try {
@@ -60,7 +55,6 @@ function dedupeKey(proxyUrl, noProxy) {
 
 async function runImport(job, entries) {
   try {
-    // Skip proxies that are already in the pool.
     const existing = await getProxyPools();
     const known = new Set(existing.map((p) => dedupeKey(p.proxyUrl, p.noProxy)));
     const seen = new Set();
@@ -92,8 +86,6 @@ async function runImport(job, entries) {
         if (!entry) return;
         let result;
         try {
-          // A shorter timeout than the manual health check: an import can
-          // hold a lot of proxies, and dead ones should fail fast.
           result = await testProxyUrl({ proxyUrl: entry.proxyUrl, timeoutMs: 7000 });
         } catch (error) {
           result = { ok: false, status: 500, error: error?.message || String(error) };
@@ -110,10 +102,6 @@ async function runImport(job, entries) {
           continue;
         }
 
-        // Second gate: the exit IP must be accepted by the upstream too.
-        // Cloudflare blocks the datacenter ranges free proxies leave from —
-        // storing those only fills the pool with proxies that look healthy
-        // and then fail every request with a 403.
         const upstream = await probeUpstreamThroughProxy({
           proxyUrl: entry.proxyUrl,
           timeoutMs: 7000,
@@ -174,16 +162,6 @@ async function runImport(job, entries) {
   }
 }
 
-/**
- * Add proxies with an automatic test.
- *
- * Every proxy is checked first; only the ones that answer are written to the
- * database. That way the pool never fills up with dead entries and nobody has
- * to press "Cek Semua" afterwards.
- *
- * POST starts the job and returns its id, GET (with ?jobId=) reports the
- * progress so the UI can show a real percentage.
- */
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -216,7 +194,6 @@ export async function POST(request) {
     };
     jobs.set(job.id, job);
 
-    // Fire and forget - the client polls GET for the progress.
     runImport(job, entries);
 
     return NextResponse.json({ jobId: job.id, total: job.total });

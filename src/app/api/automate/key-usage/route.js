@@ -2,7 +2,6 @@ import { getAdapter } from "@/lib/db/driver.js";
 
 export const dynamic = "force-dynamic";
 
-/** Lifetime usage totals per API key, used by the WhatsApp .keys command. */
 export async function GET() {
   try {
     const db = await getAdapter();

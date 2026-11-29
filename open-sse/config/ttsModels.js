@@ -1,6 +1,5 @@
 import { GOOGLE_TTS_LANGUAGES } from "./googleTtsLanguages.js";
 
-// ── Voice definitions (DRY — reused across providers) ──────────────────────
 const VOICES = {
   alloy:   { id: "alloy",   name: "Alloy" },
   ash:     { id: "ash",     name: "Ash" },
@@ -19,12 +18,9 @@ const VOICES = {
 
 const v = (...keys) => keys.map((k) => ({ ...VOICES[k], type: "tts" }));
 
-// 9 voices for tts-1 / tts-1-hd
 const VOICES_STANDARD = v("alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer");
-// 13 voices for gpt-4o-mini-tts
 const VOICES_FULL = v("alloy", "ash", "ballad", "cedar", "coral", "echo", "fable", "marin", "nova", "onyx", "sage", "shimmer", "verse");
 
-// Gemini prebuilt voices (30 voices, multi-language auto-detect)
 const GEMINI_VOICES = [
   "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
   "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba",
@@ -33,9 +29,6 @@ const GEMINI_VOICES = [
   "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
 ].map((id) => ({ id, name: id, type: "tts" }));
 
-// Xiaomi MiMo preset voices (from https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5).
-// Voice id is passed via `audio.voice`; `mimo_default` = default (冰糖 on CN cluster, Mia elsewhere).
-// Voices are language-independent — the spoken language is a separate hint, not bound to the voice.
 const MIMO_VOICES = [
   { id: "mimo_default", name: "mimo_default" },
   { id: "冰糖",           name: "冰糖" },
@@ -48,24 +41,20 @@ const MIMO_VOICES = [
   { id: "Dean",          name: "Dean" },
 ].map((v) => ({ type: "tts", ...v }));
 
-// Gradium Phonon voices supported natively by Ollama (phonon / phonon:latest)
 const PHONON_VOICES_FULL = [
   { id: "default",                    name: "Default (Neutral)" },
-  // US English Female
   { id: "Zoey",                       name: "Zoey (US Female)" },
   { id: "Juniper",                    name: "Juniper (US Female)" },
   { id: "Everly",                     name: "Everly (US Female)" },
   { id: "Harper",                     name: "Harper (US Female)" },
   { id: "Hadley",                     name: "Hadley (US Female)" },
   { id: "Delia",                      name: "Delia (US Female)" },
-  // US English Male
   { id: "Easton",                     name: "Easton (US Male)" },
   { id: "Micah",                      name: "Micah (US Male)" },
   { id: "Trevor",                     name: "Trevor (US Male)" },
   { id: "Russell",                    name: "Russell (US Male)" },
   { id: "Preston",                    name: "Preston (US Male)" },
   { id: "Miles",                      name: "Miles (US Male)" },
-  // UK English Female
   { id: "Maeve",                      name: "Maeve (UK Female)" },
   { id: "Freya",                      name: "Freya (UK Female)" },
   { id: "Pippa",                      name: "Pippa (UK Female)" },
@@ -73,14 +62,12 @@ const PHONON_VOICES_FULL = [
   { id: "Imogen",                     name: "Imogen (UK Female)" },
   { id: "Lottie",                     name: "Lottie (UK Female)" },
   { id: "Bryony",                     name: "Bryony (UK Female)" },
-  // UK English Male
   { id: "Alfie",                      name: "Alfie (UK Male)" },
   { id: "Hugh",                       name: "Hugh (UK Male)" },
   { id: "Edwin",                      name: "Edwin (UK Male)" },
   { id: "Spencer",                    name: "Spencer (UK Male)" },
   { id: "Toby",                       name: "Toby (UK Male)" },
   { id: "Teddy",                      name: "Teddy (UK Male)" },
-  // Character Voices
   { id: "Azgorath",                   name: "Azgorath (Character)" },
   { id: "Captain Silas Blackwater",   name: "Captain Silas (Character)" },
   { id: "Fairy Godmother",            name: "Fairy Godmother (Character)" },
@@ -99,7 +86,6 @@ const PHONON_DEFAULT_VOICE = [
   { id: "default", name: "Default", type: "tts" },
 ];
 
-// ── TTS Config (config-driven, single source of truth) ─────────────────────
 export const TTS_MODELS_CONFIG = {
   openai: {
     models: [
@@ -112,7 +98,6 @@ export const TTS_MODELS_CONFIG = {
       "tts-1":           VOICES_STANDARD,
       "tts-1-hd":        VOICES_STANDARD,
     },
-    // Flat voice list (all unique voices) for backward compat
     allVoices: VOICES_FULL,
   },
   openrouter: {
@@ -135,7 +120,6 @@ export const TTS_MODELS_CONFIG = {
       { id: "eleven_multilingual_v2", name: "Multilingual v2 (Quality)",  type: "tts" },
       { id: "eleven_monolingual_v1",  name: "Monolingual v1 (English)",  type: "tts" },
     ],
-    // voices come from API, not hardcoded
   },
   "edge-tts": {
     defaults: [
@@ -220,14 +204,12 @@ export const TTS_MODELS_CONFIG = {
   },
 };
 
-// ── Helper: get voices for a specific model ────────────────────────────────
 export function getTtsVoicesForModel(provider, modelId) {
   const cfg = TTS_MODELS_CONFIG[provider];
   if (!cfg?.voices) return null;
   return cfg.voices[modelId] || cfg.allVoices || null;
 }
 
-// ── Build flat entries for PROVIDER_MODELS backward compat ─────────────────
 export function buildTtsProviderModels() {
   const entries = {};
   for (const [provider, cfg] of Object.entries(TTS_MODELS_CONFIG)) {
@@ -235,7 +217,6 @@ export function buildTtsProviderModels() {
     if (cfg.allVoices) entries[`${provider}-tts-voices`] = cfg.allVoices;
     if (cfg.defaults) entries[provider] = cfg.defaults;
   }
-  // Keep openai-tts-voices key pointing to full voice list for backward compat
   entries["openai-tts-voices"] = TTS_MODELS_CONFIG.openai.allVoices;
   entries["openrouter-tts-voices"] = TTS_MODELS_CONFIG.openrouter.allVoices;
   return entries;

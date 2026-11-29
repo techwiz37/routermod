@@ -27,9 +27,9 @@ const WINDOWS_TAILSCALE_BIN = "C:\\Program Files\\Tailscale\\tailscale.exe";
 const UNIX_TAILSCALE_CANDIDATES = [
   "/usr/local/bin/tailscale",
   "/opt/homebrew/bin/tailscale",
-  "/usr/sbin/tailscale",   // apt package on Debian/Ubuntu
+  "/usr/sbin/tailscale",
   "/usr/bin/tailscale",
-  "/snap/bin/tailscale",   // Snap package
+  "/snap/bin/tailscale",
 ];
 
 const PROBE_TTL_MS = 10000;
@@ -130,7 +130,7 @@ async function probeStatusAsync(bin) {
         windowsHide: true, env: { ...process.env, PATH: EXTENDED_PATH }, timeout: PROBE_TIMEOUT_MS,
       });
       return JSON.parse(stdout);
-    } catch { /* try next socket */ }
+    } catch {  }
   }
   return null;
 }
@@ -211,9 +211,9 @@ function bgRefreshFunnelUrl(port) {
         const json = JSON.parse(stdout);
         const dnsName = json.Self?.DNSName?.replace(/\.$/, "");
         funnelUrlCache.value = dnsName ? `https://${dnsName}` : null;
-      } catch { /* keep prev */ }
+      } catch {  }
     })
-    .catch(() => { /* keep prev */ })
+    .catch(() => {  })
     .finally(() => {
       funnelUrlCache.port = port;
       funnelUrlCache.fetchedAt = Date.now();
@@ -324,7 +324,7 @@ async function installTailscaleMac(sudoPassword, log) {
       if (line) log(line);
     });
     child.on("close", (c) => {
-      try { execSync(`rm -f ${pkgPath}`, { stdio: "ignore", windowsHide: true }); } catch { /* ignore */ }
+      try { execSync(`rm -f ${pkgPath}`, { stdio: "ignore", windowsHide: true }); } catch {  }
       if (c === 0) resolve();
       else {
         const msg = (stderr.includes("incorrect password") || stderr.includes("Sorry"))
@@ -420,7 +420,7 @@ async function installTailscaleWindows(log) {
     ], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     child.stderr.on("data", (d) => { const l = d.toString().trim(); if (l) log(l); });
     child.on("close", (c) => {
-      try { fs.unlinkSync(msiPath); } catch { /* ignore */ }
+      try { fs.unlinkSync(msiPath); } catch {  }
       c === 0 ? resolve() : reject(new Error(`msiexec failed (code ${c})`));
     });
     child.on("error", reject);
@@ -458,7 +458,7 @@ async function ensureUserOwnedDir(dir) {
           if (st.isDirectory()) {
             for (const name of fs.readdirSync(cur)) stack.push(path.join(cur, name));
           }
-        } catch { /* ignore */ }
+        } catch {  }
       }
       return false;
     })();
@@ -468,9 +468,9 @@ async function ensureUserOwnedDir(dir) {
     try {
       execSync(`chown -R ${uid}:${gid} "${dir}"`, { stdio: "ignore", timeout: 3000 });
     } catch {
-      try { execSync(`sudo -n chown -R ${uid}:${gid} "${dir}"`, { stdio: "ignore", timeout: 3000 }); } catch { /* ignore */ }
+      try { execSync(`sudo -n chown -R ${uid}:${gid} "${dir}"`, { stdio: "ignore", timeout: 3000 }); } catch {  }
     }
-  } catch { /* ignore */ }
+  } catch {  }
 }
 
 function isDaemonTunMode() {
@@ -490,7 +490,7 @@ export async function startDaemonWithPassword(sudoPassword) {
     const bin = getTailscaleBin();
     console.log("[Tailscale] win: net start Tailscale");
     try { execSync("net start Tailscale", { stdio: "ignore", windowsHide: true, timeout: 10000 }); }
-    catch { /* may need admin, or already running */ }
+    catch {  }
     if (!bin) return;
     for (let i = 0; i < 20; i++) {
       try {
@@ -500,14 +500,14 @@ export async function startDaemonWithPassword(sudoPassword) {
           console.log(`[Tailscale] win: BackendState=${j.BackendState} after ${i*500}ms`);
           return;
         }
-      } catch { /* daemon not ready */ }
+      } catch {  }
       await new Promise((r) => setTimeout(r, 500));
     }
     console.log("[Tailscale] win: BackendState still NoState after poll");
     return;
   }
 
-  const currentMode = isDaemonTunMode(); // true=TUN, false=userspace, null=not running
+  const currentMode = isDaemonTunMode();
   const wantTun = sudoPassword ? true : currentMode === true;
 
   if (currentMode !== null && currentMode === wantTun) {
@@ -518,14 +518,14 @@ export async function startDaemonWithPassword(sudoPassword) {
         env: { ...process.env, PATH: EXTENDED_PATH }, timeout: 3000
       });
       return;
-    } catch { /* unresponsive, restart below */ }
+    } catch {  }
   }
 
-  try { execSync(`pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, { stdio: "ignore", timeout: 3000 }); } catch { /* ignore */ }
+  try { execSync(`pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, { stdio: "ignore", timeout: 3000 }); } catch {  }
   if (sudoPassword) {
-    try { await execWithPassword(`pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, sudoPassword); } catch { /* ignore */ }
+    try { await execWithPassword(`pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, sudoPassword); } catch {  }
   } else {
-    try { execSync(`sudo -n pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, { stdio: "ignore", timeout: 3000 }); } catch { /* ignore */ }
+    try { execSync(`sudo -n pkill -9 -f "tailscaled.*${TAILSCALE_SOCKET}"`, { stdio: "ignore", timeout: 3000 }); } catch {  }
   }
   await new Promise((r) => setTimeout(r, 1500));
 
@@ -673,7 +673,7 @@ export async function startFunnel(port) {
   const bin = getTailscaleBin();
   if (!bin) throw new Error("Tailscale not installed");
 
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) { /* ignore */ }
+  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) {  }
 
   return new Promise((resolve, reject) => {
     const child = spawn(bin, tsArgs("funnel", "--bg", `${port}`), {
@@ -763,17 +763,17 @@ export async function provisionCert(hostname) {
 export function stopFunnel() {
   const bin = getTailscaleBin();
   if (!bin) return;
-  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) { /* ignore */ }
+  try { execSync(`"${bin}" ${SOCKET_FLAG.join(" ")} funnel --bg reset`, { stdio: "ignore", windowsHide: true }); } catch (e) {  }
 }
 
 export async function stopDaemon(sudoPassword) {
-  try { execSync("pkill -x tailscaled", { stdio: "ignore", windowsHide: true, timeout: 3000 }); } catch { /* ignore */ }
+  try { execSync("pkill -x tailscaled", { stdio: "ignore", windowsHide: true, timeout: 3000 }); } catch {  }
 
-  try { execSync("pgrep -x tailscaled", { stdio: "ignore", windowsHide: true, timeout: 2000 }); } catch { return; } // Dead, done
+  try { execSync("pgrep -x tailscaled", { stdio: "ignore", windowsHide: true, timeout: 2000 }); } catch { return; }
 
   if (!IS_WINDOWS) {
-    try { await execWithPassword("pkill -x tailscaled", sudoPassword || ""); } catch { /* ignore */ }
+    try { await execWithPassword("pkill -x tailscaled", sudoPassword || ""); } catch {  }
   }
 
-  try { if (fs.existsSync(TAILSCALE_SOCKET)) fs.unlinkSync(TAILSCALE_SOCKET); } catch { /* ignore */ }
+  try { if (fs.existsSync(TAILSCALE_SOCKET)) fs.unlinkSync(TAILSCALE_SOCKET); } catch {  }
 }

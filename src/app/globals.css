@@ -1,8 +1,6 @@
-/* source() sets scan base to src/ for both webpack + Turbopack; auto-detection still skips binaries + gitignore */
+
 @import "tailwindcss" source("../../");
 
-/* Self-hosted UI fonts. Keeping these local removes the render-blocking
-   fonts.googleapis.com request that stalled every page on slow networks. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
@@ -48,12 +46,8 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ============================================================
-   9Router palette  - adopted from 9remote_private/web
-   Brand orange (dark) / soft coral (light), neutral warm bases
-   ============================================================ */
 :root {
-  /* Brand scale (light) - centered on #ff1a53 (RouterMod Crimson) */
+  
   --color-brand-50: #fff0f3;
   --color-brand-100: #ffe2e7;
   --color-brand-200: #ffc9d4;
@@ -65,11 +59,9 @@
   --color-brand-800: #9c062f;
   --color-brand-900: #830a2c;
 
-  /* Primary */
   --color-primary: var(--color-brand-500);
   --color-primary-hover: var(--color-brand-600);
 
-  /* Surfaces & backgrounds (light: clean soft cream-white, pleasant & modern) */
   --color-bg: #f4f5f8;
   --color-bg-alt: #eaeef4;
   --color-surface: #ffffff;
@@ -77,27 +69,22 @@
   --color-surface-3: #e2e7ef;
   --color-sidebar: #ffffff;
 
-  /* Borders: rich deep slate-black, not harsh ink */
   --color-border: #181c24;
   --color-border-subtle: #2d3340;
 
-  /* Text */
   --color-text: #11141a;
   --color-text-main: #11141a;
   --color-text-muted: #525a6b;
   --color-text-subtle: #6c7689;
 
-  /* Status (vibrant but calibrated, eye-comfort) */
   --color-danger: #ea1b45;
   --color-success: #059669;
   --color-warning: #d97706;
   --color-info: #2563eb;
 
-  /* Radius */
   --radius-brand: 6px;
   --radius-brand-lg: 8px;
 
-  /* Shadows - 3D Neobrutalism calibrated (comfortable contrast) */
   --shadow-soft: 2px 2px 0px #181c24;
   --shadow-warm: 4px 4px 0px #181c24;
   --shadow-elevated: 5px 5px 0px #181c24;
@@ -108,7 +95,7 @@
 }
 
 .dark {
-  /* Brand scale (dark) - Antares palette to match login */
+  
   --color-brand-50: #fff0f3;
   --color-brand-100: #ffe2e7;
   --color-brand-200: #ffc9d4;
@@ -123,7 +110,6 @@
   --color-primary: #e8001f;
   --color-primary-hover: #ff3355;
 
-  /* Surfaces (dark: Antares) */
   --color-bg: #08090a;
   --color-bg-alt: #0e1013;
   --color-surface: #0e1013;
@@ -153,18 +139,12 @@
   color-scheme: dark;
 }
 
-/* ---- Dashboard (dark) align to Antares login theme ----
-   Soften neobrutalism 3D borders/shadows so dashboard matches the
-   Antares dark aesthetic instead of the old blocky look. */
 .dark .border-2 { border-width: 1px !important; }
 .dark [class*="shadow-["] { box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.55) !important; }
 .dark .shadow-soft, .dark .shadow-warm, .dark .shadow-elevated, .dark .shadow-elev {
   box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.55) !important;
 }
 
-/* ============================================================
-   Fix native select dropdowns in dark mode
-   ============================================================ */
 select {
   color-scheme: light;
 }
@@ -179,7 +159,7 @@ select {
 }
 
 @theme inline {
-  /* Brand scale */
+  
   --color-brand-50: var(--color-brand-50);
   --color-brand-100: var(--color-brand-100);
   --color-brand-200: var(--color-brand-200);
@@ -191,11 +171,9 @@ select {
   --color-brand-800: var(--color-brand-800);
   --color-brand-900: var(--color-brand-900);
 
-  /* Primary aliases */
   --color-primary: var(--color-primary);
   --color-primary-hover: var(--color-primary-hover);
 
-  /* Semantic */
   --color-bg: var(--color-bg);
   --color-bg-alt: var(--color-bg-alt);
   --color-surface: var(--color-surface);
@@ -214,7 +192,6 @@ select {
   --color-warning: var(--color-warning);
   --color-info: var(--color-info);
 
-  /* Static fallbacks (explicit per-mode usage if needed) */
   --color-bg-light: #FCFBF9;
   --color-bg-dark: #1a1a1a;
   --color-surface-light: #ffffff;
@@ -228,24 +205,20 @@ select {
   --color-text-muted-light: #6B7280;
   --color-text-muted-dark: #9ca3af;
 
-  /* Radius */
   --radius-brand: var(--radius-brand);
   --radius-brand-lg: var(--radius-brand-lg);
 
-  /* Shadows */
   --shadow-soft: var(--shadow-soft);
   --shadow-warm: var(--shadow-warm);
   --shadow-elevated: var(--shadow-elevated);
   --shadow-elev: var(--shadow-elev);
   --shadow-focus: var(--shadow-focus);
 
-  /* Font - Inter primary, Apple system fallback */
   --font-sans: var(--font-ui), var(--font-inter), -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --font-terminator: var(--font-terminator), 'Orbitron', 'Chakra Petch', sans-serif;
   --font-mono: var(--font-mono), 'JetBrains Mono', monospace;
 }
 
-/* Base */
 body {
   background-color: var(--color-bg);
   background-image: radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px);
@@ -260,7 +233,6 @@ body {
   background-image: radial-gradient(rgba(71, 85, 105, 0.45) 1px, transparent 1px);
 }
 
-/* TOP NEON RED / BLACK RETICLE LINE */
 body::before {
   content: "";
   position: fixed;
@@ -273,7 +245,6 @@ body::before {
   pointer-events: none;
 }
 
-/* Selection - brand-tinted */
 ::selection {
   background-color: rgba(229, 106, 74, 0.25);
   color: var(--color-primary);
@@ -283,12 +254,10 @@ body::before {
   color: var(--color-brand-300);
 }
 
-/* iOS keyboard accent */
 input, textarea {
   accent-color: var(--color-primary);
 }
 
-/* Scrollbar (custom-scrollbar utility kept for compat) */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
 }
@@ -303,7 +272,6 @@ input, textarea {
   background-color: var(--color-primary);
 }
 
-/* Thin horizontal scrollbar - brand colored */
 .scroll-thin-x {
   scrollbar-width: thin;
   scrollbar-color: rgba(229, 106, 74, 0.55) transparent;
@@ -321,7 +289,6 @@ input, textarea {
   background: rgba(229, 106, 74, 0.55);
 }
 
-/* Global thin mac-like scrollbars (overrides clunky Windows/Linux default) */
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(120, 120, 120, 0.35) transparent;
@@ -352,7 +319,6 @@ input, textarea {
   background-color: rgba(180, 180, 180, 0.5);
 }
 
-/* Reusable elevated card */
 .card-soft {
   background-color: var(--color-surface);
   border: 2px solid #000000;
@@ -366,12 +332,10 @@ input, textarea {
   border-radius: var(--radius-brand-lg);
 }
 
-/* Hero gradient (compat) */
 .bg-hero-gradient {
   background: linear-gradient(180deg, var(--color-bg-alt) 0%, var(--color-bg) 100%);
 }
 
-/* macOS Vibrancy */
 .bg-vibrancy {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -381,7 +345,6 @@ input, textarea {
   background: rgba(38, 38, 38, 0.72);
 }
 
-/* macOS Traffic Lights */
 .traffic-lights {
   display: flex;
   gap: 8px;
@@ -395,18 +358,15 @@ input, textarea {
 .traffic-light.yellow { background: #FFBD2E; }
 .traffic-light.green { background: #27C93F; }
 
-/* Material Symbols */
 @font-face {
   font-family: "Material Symbols Outlined";
   font-style: normal;
   font-weight: 100 700;
-  /* Icons must never render as raw ligature text while the font loads. */
+  
   font-display: block;
   src: url("/fonts/material-symbols-outlined.woff2") format("woff2");
 }
 
-/* Hide icon glyphs until the font is ready. Space stays reserved, so there is
-   no layout shift and no flash of words like "home" or "arrow_back". */
 html:not(.fonts-loaded) .material-symbols-outlined {
   visibility: hidden;
 }
@@ -437,13 +397,11 @@ html.fonts-loaded .material-symbols-outlined {
   }
 }
 
-/* Disable text selection on buttons */
 button {
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* Tailwind v4 dropped default button cursor  - restore globally */
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]),
 label[for],
@@ -457,14 +415,8 @@ button:disabled,
   cursor: not-allowed;
 }
 
-/* ============================================================
-   Login skin - Antares (sync dengan tema utama)
-   Dark: bg #08090a / card #0e1013 / raised #191b1f / accent #e8001f
-   Light: bg #f4f5f8 / card #ffffff / raised #f1f4f9 / accent #ff1a53
-   ============================================================ */
-
 .login-skin {
-  /* Default ke tema dark untuk kompatibilitas */
+  
   --t-bg: #08090a;
   --t-card: #0e1013;
   --t-raised: #191b1f;
@@ -498,7 +450,6 @@ button:disabled,
   font-family: var(--t-font);
 }
 
-/* ---- Background + star field ---- */
 .login-bg {
   position: fixed;
   inset: 0;
@@ -519,10 +470,6 @@ button:disabled,
   background: linear-gradient(to bottom, transparent, var(--t-bg));
 }
 
-/* ================================================================
-   LOGIN PAGE — lf-* component system
-   ================================================================ */
-
 .lf-root {
   position: relative;
   min-height: 100svh;
@@ -536,8 +483,7 @@ button:disabled,
   width: 100%;
   max-width: none;
   margin: 0 auto;
-  /* Single source of truth for the page gutter. Header and footer cancel it
-     out so they can run edge-to-edge while the content keeps a small inset. */
+  
   --lf-gutter: clamp(16px, 2vw, 32px);
   padding: 0 var(--lf-gutter);
   display: flex;
@@ -545,13 +491,10 @@ button:disabled,
   min-height: 100svh;
 }
 
-/* On wide desktop, lock the page to the viewport so the request feed and
-   Top Models scroll internally instead of growing the page. */
 @media (min-width: 981px) {
   .lf-shell { min-height: 100svh; }
 }
 
-/* -- Header -- */
 .lf-header {
   display: flex;
   align-items: center;
@@ -560,7 +503,7 @@ button:disabled,
   gap: 12px;
   border-bottom: 1px solid var(--t-line-soft);
   margin-bottom: 8px;
-  /* Full-bleed: cancel the shell gutter so the bar touches both edges. */
+  
   margin-left: calc(var(--lf-gutter) * -1);
   margin-right: calc(var(--lf-gutter) * -1);
   padding-left: var(--lf-gutter);
@@ -618,7 +561,6 @@ button:disabled,
   .lf-version-badge { font-size: 9px; padding: 3px 8px; }
 }
 
-/* -- Main layout: row (login + requests) + full-width Top Models -- */
 .lf-main {
   display: flex;
   flex-direction: column;
@@ -637,13 +579,11 @@ button:disabled,
   min-height: 0;
 }
 
-/* -- Left: hero + form -- */
 .lf-top { display: flex; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; }
 .lf-bottom { display: flex; flex-direction: column; gap: 20px; width: 100%; min-width: 0; max-width: none; min-height: 0; }
 .lf-bottom .lrm-card { flex: 1; display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .lf-bottom .lrm-feed { flex: 1; min-height: 0; overflow-y: auto; }
 
-/* -- Top Models: full width, fills remaining vertical space -- */
 .lf-top-models {
   display: flex;
   flex-direction: column;
@@ -668,14 +608,11 @@ button:disabled,
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: clamp(24px, 3vw, 56px);
   }
-  /* height:0 keeps this column out of the grid row's auto sizing, so the row
-     is driven by the left column; min-height:100% then stretches it to match. */
+  
   .lf-bottom { height: 0; min-height: 100%; }
   .lf-card { flex-shrink: 0; }
 }
 
-/* Single column: page scrolls normally; cap the request feed and Top Models
-   so a long feed cannot stretch the page by tens of thousands of pixels. */
 @media (max-width: 980px) {
   .lf-row {
     grid-template-columns: minmax(0, 1fr);
@@ -687,7 +624,6 @@ button:disabled,
   .lf-top-models .lf-table-body { flex: none; overflow: visible; }
 }
 
-/* -- Hero -- */
 .lf-hero { display: flex; flex-direction: column; gap: 14px; }
 .lf-hero-eyebrow {
   display: flex;
@@ -740,26 +676,21 @@ button:disabled,
   color: var(--t-star-ink);
 }
 
-/* -- Card -- */
 .lf-card { overflow: hidden; }
 .lf-card-body { padding: 22px; display: flex; flex-direction: column; gap: 16px; }
 .lf-card-desc { font-size: 13px; color: var(--t-muted); line-height: 1.6; }
 
-/* -- Form -- */
 .lf-form { display: flex; flex-direction: column; gap: 14px; }
 
-/* -- Submit button -- */
 .lf-submit-btn { height: 46px; border-radius: var(--t-radius); font-size: 13.5px; }
 .lf-arrow { font-size: 16px !important; margin-left: 4px; opacity: 0.7; transition: transform 0.18s ease; }
 .lf-submit-btn:hover:not(:disabled) .lf-arrow { transform: translateX(3px); }
 .lf-spin { animation: lfSpin 0.8s linear infinite; }
 @keyframes lfSpin { to { transform: rotate(360deg); } }
 
-/* -- SSO button -- */
 .lf-sso-btn { height: 46px; border-radius: var(--t-radius); gap: 8px; }
 .lf-buy-key-btn { height: 44px; border-radius: var(--t-radius); gap: 8px; font-size: 13px; }
 
-/* -- Password strength row -- */
 .lf-str-row {
   display: flex;
   align-items: center;
@@ -790,7 +721,6 @@ button:disabled,
   text-align: right;
 }
 
-/* -- Top Models Card -- */
 .lf-top-models-card {
   overflow: hidden;
 }
@@ -956,7 +886,6 @@ button:disabled,
   }
 }
 
-/* -- Default password hint -- */
 .lf-default-pwd {
   display: flex;
   align-items: center;
@@ -976,7 +905,6 @@ button:disabled,
   font-weight: 600;
 }
 
-/* -- Error / success messages -- */
 .lf-error-msg {
   display: flex;
   align-items: center;
@@ -993,7 +921,6 @@ button:disabled,
   margin-top: 4px;
 }
 
-/* -- Meta row -- */
 .lf-meta-row {
   display: flex;
   align-items: center;
@@ -1018,21 +945,15 @@ button:disabled,
 }
 .lf-meta-text { color: var(--t-dim); }
 
-/* -- Right panel -- */
-
-
-/* -- Footer -- */
 .lf-footer {
   border-top: 1px solid var(--t-line);
   padding: 0;
   margin-top: auto;
-  /* Full-bleed, same as the header. */
+  
   margin-left: calc(var(--lf-gutter) * -1);
   margin-right: calc(var(--lf-gutter) * -1);
 }
 
-/* Header and footer deliberately inherit /login unchanged. Only the key form
-   and its content are scoped here. ENERGY 1 / RHYTHM 1 / MOTION 1. */
 .login-key-page :is(a, button, select):focus-visible {
   outline: 2px solid var(--t-accent);
   outline-offset: 3px;
@@ -1063,7 +984,7 @@ button:disabled,
 .login-key-card .lf-card-body { padding: 22px 20px; }
 .login-key-card .lf-form { gap: 18px; }
 .login-key-card .an-label { margin-bottom: 9px; font-size: 13px; }
-/* 16px prevents automatic input zoom on mobile browsers. */
+
 .login-key-card .an-input.mono { min-height: 50px; font-size: 16px; padding-right: 56px; }
 .login-key-card .an-eye { width: 44px; height: 44px; }
 .login-key-help { margin-top: 9px; color: var(--t-muted); font-size: 13px; line-height: 1.6; }
@@ -1092,19 +1013,17 @@ button:disabled,
   }
 }
 
-/* Key analytics content remains scoped; chrome uses shared admin components.
-   Match admin's shell geometry and keep the drawer keyboard-accessible. */
 .key-dashboard-shell { height: 100dvh; }
 .key-dashboard-shell :is(a, button, select):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .key-dashboard-shell :is(a, button, select) { cursor: pointer; }
 .key-dashboard-shell :disabled { cursor: not-allowed; }
 .key-dashboard-drawer aside { width: 100%; }
-/* Navigation item classes are owned by the shared admin Sidebar component. */
+
 .key-dashboard-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; margin-top: 8px; border-top: 1px solid var(--t-line); }
 .key-dashboard-pagination p { color: var(--t-muted); font-size: 12px; }
 .key-dashboard-pagination > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .key-dashboard-pagination button { min-height: 44px; }
-/* ---- Key dashboard: live models ---- */
+
 .live-models-progress {
   max-width: 760px; margin-bottom: 16px; padding: 12px 14px;
   border: 1px solid var(--t-line); border-radius: var(--t-radius-lg); background: var(--t-card);
@@ -1212,9 +1131,6 @@ button:disabled,
   .live-models-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ---- Key dashboard: billing ---- */
-/* Localized titles/subtitles can be much longer than English. Let them wrap
-   instead of being squeezed into a 2-character column by the header action. */
 .billing-page .an-panel-head { flex-wrap: wrap; }
 .billing-page .an-panel-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .billing-page .an-panel-sub { overflow-wrap: anywhere; }
@@ -1222,7 +1138,7 @@ button:disabled,
   .billing-page .an-panel-head > .min-w-0.flex-1 { min-width: 55%; }
   .billing-page .an-panel-actions { width: 100%; margin-left: 0; justify-content: flex-start; min-width: 0; }
 }
-/* Lists longer than five rows scroll in place instead of being truncated. */
+
 .billing-scroll-list { max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
 .billing-table-scroll { max-height: 264px; overflow-y: auto; overscroll-behavior: contain; }
 .billing-table-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--t-card); }
@@ -1277,8 +1193,7 @@ button:disabled,
   overflow-wrap: anywhere;
 }
 @media (max-width: 639px) {
-  /* A model ID must never wrap character-by-character into a tall column.
-     On phones the table becomes stacked rows with the ID on its own line. */
+  
   .billing-page .billing-table { min-width: 0; }
   .billing-table thead { display: none; }
   .billing-table, .billing-table tbody, .billing-table tr { display: block; width: 100%; min-width: 0; }
@@ -1316,15 +1231,13 @@ button:disabled,
   .billing-budget-amount strong { font-size: 20px; }
 }
 
-/* ---- Key dashboard: topup token ---- */
 .topup-notice { max-width: 980px; margin-bottom: 16px; }
 .topup-content { transition: opacity 0.15s ease; }
 .topup-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 768px) {
   .topup-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 }
-/* Stat labels on this page are longer in Indonesian; let them wrap instead of
-   being clipped by the shared truncate utility. */
+
 .topup-stats .an-stat-label { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; }
 .topup-quota { margin-top: 16px; }
 .topup-quota-note { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--t-muted); }
@@ -1352,12 +1265,10 @@ button:disabled,
 .topup-steps p { margin: 2px 0 0; font-size: 12px; line-height: 1.6; color: var(--t-ink); }
 @media (min-width: 640px) {
   .topup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  /* Contact buttons stack full width so their labels never wrap mid-phrase
-     in the narrow half-width panel. */
+  
   .topup-contact-actions { max-width: 320px; }
 }
 
-/* ---- Key dashboard: topup packages + invoices ---- */
 .topup-packs-panel, .topup-invoice-panel, .topup-history-panel { margin-top: 16px; }
 .topup-packs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .topup-pack {
@@ -1441,39 +1352,52 @@ button:disabled,
 .topup-invoice-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; margin: 14px 0 0; }
 .topup-invoice-meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: var(--t-muted); }
 .topup-invoice-meta dd { margin: 2px 0 0; font-family: var(--t-mono); font-size: 12px; color: var(--t-ink); overflow-wrap: anywhere; }
-.topup-invoice-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.topup-invoice-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.topup-invoice-actions > * { min-width: 0; }
 
 .topup-history {
   margin: 0;
   padding: 0;
   list-style: none;
-  /* Room for five invoices; anything older scrolls inside the panel so a
-     long history can never push the quota card off screen. */
+  
   max-height: 300px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--t-line) transparent;
 }
-.promo-list-scroll {
+.promo-list-scroll,
+.plan-list-scroll {
   margin: 0;
   padding: 0;
   list-style: none;
-  /* About five promos stay visible; older rows scroll inside the panel. */
+  
   max-height: min(60vh, 500px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--t-line) transparent;
 }
-.promo-list-scroll > li { min-width: 0; }
-.promo-list-scroll::-webkit-scrollbar { width: 6px; }
-.promo-list-scroll::-webkit-scrollbar-thumb { background: var(--t-line); border-radius: 999px; }
-.promo-list-scroll::-webkit-scrollbar-thumb:hover { background: var(--t-hover-line); }
-.promo-list-scroll:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; border-radius: 6px; }
+.promo-list-scroll > li,
+.plan-list-scroll > li { min-width: 0; }
+.promo-list-scroll::-webkit-scrollbar,
+.plan-list-scroll::-webkit-scrollbar { width: 6px; }
+.promo-list-scroll::-webkit-scrollbar-thumb,
+.plan-list-scroll::-webkit-scrollbar-thumb { background: var(--t-line); border-radius: 999px; }
+.promo-list-scroll::-webkit-scrollbar-thumb:hover,
+.plan-list-scroll::-webkit-scrollbar-thumb:hover { background: var(--t-hover-line); }
+.promo-list-scroll:focus-visible,
+.plan-list-scroll:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; border-radius: 6px; }
 @media (min-width: 640px) {
-  .promo-list-scroll { max-height: 396px; }
+  .promo-list-scroll,
+  .plan-list-scroll { max-height: 396px; }
 }
+.promo-page .an-panel + .an-panel { margin-top: 16px; }
 .topup-history:focus-visible { outline: 2px solid var(--t-accent); outline-offset: 2px; border-radius: 6px; }
 .topup-history::-webkit-scrollbar { width: 6px; }
 .topup-history::-webkit-scrollbar-thumb { background: var(--t-line); border-radius: 999px; }
@@ -1505,7 +1429,6 @@ button:disabled,
   .topup-history > li { align-items: flex-start; }
 }
 
-/* ---- Public Buy Key page ---- */
 .buy-key-main { width: 100%; max-width: 1240px; margin: 0 auto; padding: clamp(16px, 2vw, 28px) 0 36px; display: flex; flex-direction: column; gap: 18px; }
 .buy-key-hero { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .buy-key-title { margin: 0; color: var(--t-ink); font-size: clamp(30px, 5vw, 46px); font-weight: 400; letter-spacing: -.03em; line-height: 1.1; }
@@ -1567,8 +1490,7 @@ button:disabled,
 .key-dashboard-period > .material-symbols-outlined { color: #ff6a75; font-size: 18px; }
 .key-dashboard-period [aria-haspopup="listbox"] { width: auto; min-width: 116px; min-height: 44px; justify-content: space-between; }
 .key-dashboard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-/* Visual properties come from the same an-stat/an-panel/an-select classes
-   used by the admin dashboard, not a separate hard-shadow card theme. */
+
 .key-dashboard-panel { padding: 19px 20px; }
 .key-dashboard-chart { margin-top: 20px; }
 .key-dashboard-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
@@ -1606,8 +1528,7 @@ button:disabled,
 .key-dashboard-error-message { margin: 4px 0 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .key-dashboard-retry { min-height: 44px; }
 .key-dashboard-content { min-width: 0; }
-/* Reuse the admin hero and divided panel headers, not a parallel card theme.
-   Scope overview changes so Manage Keys keeps its existing form geometry. */
+
 .key-dashboard-page .key-dashboard-title-row { border-bottom: 0; padding-bottom: 0; align-items: flex-start; }
 @media (min-width: 601px) { .key-dashboard-page .key-dashboard-title-row { align-items: center; } }
 .key-dashboard-page .key-dashboard-title-copy .an-h1 { margin-top: 8px; }
@@ -1645,7 +1566,32 @@ button:disabled,
   .key-dashboard-page *, .key-dashboard-page *::before, .key-dashboard-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
-/* -- Key dashboard: Permissions & List IP -- */
+.referral-page .key-dashboard-main { display: flex; flex-direction: column; gap: 16px; }
+.referral-page .an-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .referral-page .an-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .referral-page .an-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .referral-page .an-stats-grid > :last-child { grid-column: 1 / -1; } }
+.referral-page .an-stat-value { font-size: clamp(1.2rem, 3.4vw, 1.55rem); }
+.referral-link-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 16px 20px; }
+.referral-link-main { min-width: 0; }
+.referral-link-label { margin: 0; color: var(--color-text-muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.referral-link-value { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 0; color: var(--color-text-main); font: 600 16px/1.4 var(--t-mono); overflow-wrap: anywhere; }
+.referral-link-meta { margin: 6px 0 0; color: var(--color-text-muted); font-size: 12.5px; line-height: 1.5; }
+.referral-link-copy { white-space: nowrap; }
+.referral-link-stats { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 6px 18px; padding-top: 12px; border-top: 1px dashed var(--color-border); color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.referral-claims-scroll { overflow-x: auto; scrollbar-width: thin; }
+.referral-cta .an-btn { flex: 1 1 200px; justify-content: center; }
+.referral-empty { margin-top: 0; padding: 24px 18px; }
+@media (max-width: 639px) {
+  .referral-page .key-dashboard-main { gap: 14px; }
+  .referral-page .an-stats-grid { gap: 12px; }
+  .referral-link-card { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .referral-link-value { font-size: 15px; }
+  .referral-link-copy { width: 100%; justify-content: center; min-height: 44px; }
+  .referral-link-stats { grid-column: auto; gap: 6px 16px; padding-top: 13px; }
+  .referral-empty { padding: 26px 16px; }
+}
+
 .key-ip-content { display: flex; flex-direction: column; gap: 18px; margin-top: 20px; }
 .key-ip-page .an-panel-head { flex-wrap: wrap; }
 .key-ip-page .key-ip-panel .an-panel-title { white-space: normal; overflow: visible; }
@@ -1724,7 +1670,6 @@ button:disabled,
 .an-footer a { color: var(--t-muted); transition: color 0.15s ease; }
 .an-footer a:hover { color: var(--t-ink); }
 
-/* -- Loading state -- */
 .lf-loading-wrap {
   position: relative;
   z-index: 1;
@@ -1750,10 +1695,6 @@ button:disabled,
 .lf-loading-dots span:nth-child(3) { animation-delay: 0.3s; }
 @keyframes lfDot { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.3; } 40% { transform: scale(1); opacity: 1; } }
 .lf-loading-text { font-family: var(--t-mono); font-size: 12px; color: var(--t-dim); letter-spacing: 0.1em; }
-
-/* ================================================================
-   RECENT REQUESTS MONITOR — lrm-* component system
-   ================================================================ */
 
 .lrm-card { overflow: hidden; }
 .lrm-head { padding: 14px 18px; }
@@ -2346,7 +2287,6 @@ button:disabled,
   }
 }
 
-/* ---- Header ---- */
 .an-header {
   position: sticky;
   top: 0;
@@ -2391,7 +2331,6 @@ button:disabled,
 }
 .an-iconbtn:hover { background: var(--t-raised); color: var(--t-ink); }
 
-/* ---- Eyebrow / dot ---- */
 .an-eyebrow {
   display: flex;
   align-items: center;
@@ -2425,7 +2364,6 @@ button:disabled,
 @keyframes lrmDotPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @keyframes lrmFresh { 0% { opacity: 0.55; } 100% { opacity: 1; } }
 
-/* ---- Type ---- */
 .an-h1 { font-weight: 350; letter-spacing: -0.035em; line-height: 1.03; font-size: clamp(2.1rem, 6vw, 3.6rem); }
 .an-h2 { font-weight: 350; letter-spacing: -0.03em; line-height: 1.12; font-size: clamp(1.4rem, 3vw, 2rem); }
 .an-dim { color: var(--t-dim); }
@@ -2433,7 +2371,6 @@ button:disabled,
 .an-hint { font-family: var(--t-mono); font-size: 13px; line-height: 1.6; color: var(--t-muted); }
 .an-hint code { color: var(--t-ink); }
 
-/* ---- Card ---- */
 .an-card {
   border: 1px solid var(--t-line);
   border-radius: var(--t-radius-lg);
@@ -2462,7 +2399,6 @@ button:disabled,
 }
 .an-ic .material-symbols-outlined { font-size: 20px; }
 
-/* ---- Command box (host / endpoint) ---- */
 .an-cmd {
   display: flex;
   align-items: center;
@@ -2502,7 +2438,6 @@ button:disabled,
 .an-copy:hover { background: var(--t-raised); color: var(--t-ink); }
 .an-copy .material-symbols-outlined { font-size: 18px; }
 
-/* ---- Field ---- */
 .an-label {
   display: block;
   margin-bottom: 8px;
@@ -2533,12 +2468,26 @@ button:disabled,
   outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
+
+.tx-status-select { width: 128px; flex: 0 0 128px; padding-block: 0; font-size: 12px; }
+.tx-status-select.is-wide { width: auto; flex: 1 1 auto; min-width: 0; }
+
+.tx-status-control { flex-wrap: wrap; }
+@media (max-width: 1279px) {
+  .tx-status-select:not(.is-wide) {
+    width: 100%;
+    max-width: 128px;
+    flex: 1 1 96px;
+  }
+}
+
+.tx-page-size { width: 88px; flex: 0 0 88px; padding-block: 0; font-size: 12px; }
 .an-field .an-input {
   padding-left: 40px;
 }
 .automate-page { width: 100%; }
 .automate-page .an-input { min-height: 44px; }
-/* Time-window input with a compact unit select (minutes / hours / days). */
+
 .automate-page .an-window-value { padding-right: 124px; }
 .automate-page .an-window-unit {
   position: absolute;
@@ -2552,13 +2501,11 @@ button:disabled,
   border-radius: 8px;
   font-size: 11.5px;
 }
-/* Higher specificity than the generic `.an-grid` rules below: four tiles
-   must fill the row instead of leaving an empty fifth column. */
+
 .an-grid.automate-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .an-grid.automate-stats { gap: 12px; } }
 @media (min-width: 900px) { .an-grid.automate-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-/* Two-line labels and three-line feet: the tiles are narrower than the
-   generic .an-stat column, so ellipsis would eat the meaning. */
+
 .automate-stats .an-stat-label {
   white-space: normal;
   overflow: visible;
@@ -2571,12 +2518,12 @@ button:disabled,
 }
 .automate-tabs { width: auto; max-width: 100%; }
 .automate-tabs .an-segmented-btn { min-height: 44px; }
-/* Media provider pages: four summary tiles fill the row on desktop. */
+
 .media-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 900px) {
   .media-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-/* Failure list keeps five rows in view; the rest scrolls inside the card. */
+
 .automate-failures-scroll {
   max-height: 370px;
   overflow-y: auto;
@@ -2590,7 +2537,7 @@ button:disabled,
   outline-offset: 2px;
 }
 @media (max-width: 639px) {
-  /* Three equal tabs: no clipped "Statistics" and no side-scroll. */
+  
   .automate-tabs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2631,7 +2578,6 @@ button:disabled,
 .an-eye:hover { background: var(--t-raised); color: var(--t-ink); }
 .an-eye .material-symbols-outlined { font-size: 18px; }
 
-/* ---- Buttons ---- */
 .an-btn {
   display: inline-flex;
   align-items: center;
@@ -2653,7 +2599,6 @@ button:disabled,
 .an-ghost:hover { border-color: var(--t-dim); background: var(--t-raised); }
 .an-full { width: 100%; height: 44px; padding: 0 1.1rem; }
 
-/* ---- Pills ---- */
 .an-pill {
   display: inline-flex;
   align-items: center;
@@ -2667,7 +2612,6 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* ---- Strength ---- */
 .an-str { display: flex; align-items: center; gap: 10px; }
 .an-str .bars { display: flex; gap: 4px; flex: 1; }
 .an-str .bars > span {
@@ -2680,7 +2624,6 @@ button:disabled,
 .an-str .lbl { font-family: var(--t-mono); font-size: 12px; color: var(--t-muted); white-space: nowrap; }
 .an-str .lbl strong { color: var(--t-ink); font-weight: 600; }
 
-/* ---- Messages ---- */
 .an-msg {
   display: flex;
   gap: 8px;
@@ -2701,7 +2644,6 @@ button:disabled,
   background: var(--t-ok-soft);
 }
 
-/* ---- Card title (icon + label) ---- */
 .an-card-title {
   display: inline-flex;
   align-items: center;
@@ -2719,7 +2661,6 @@ button:disabled,
 }
 .an-ic-sm .material-symbols-outlined { font-size: 17px; }
 
-/* ---- Compare dropdown ---- */
 .an-dd-head {
   display: flex;
   align-items: center;
@@ -2789,11 +2730,9 @@ button:disabled,
 .an-dd-src:hover { color: var(--t-star-ink); }
 .an-dd-src .material-symbols-outlined { font-size: 14px; }
 
-/* ---- Live stat placeholder ---- */
 .an-meta-load { animation: anPulse 1.4s ease-in-out infinite; }
 @keyframes anPulse { 50% { opacity: 0.45; } }
 
-/* ---- Loading overlay ---- */
 .an-overlay {
   position: absolute;
   inset: 0;
@@ -2818,7 +2757,6 @@ button:disabled,
 }
 .an-overlay .size-\[15px\] { width: 22px; height: 22px; }
 
-/* ---- Fail flash (crying emoji) ---- */
 .an-failflash {
   position: absolute;
   inset: 0;
@@ -2841,7 +2779,6 @@ button:disabled,
 @keyframes anFailIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes anFailPop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: scale(1); } }
 
-/* ---- Success flash (celebration emoji) ---- */
 .an-successflash {
   position: absolute;
   inset: 0;
@@ -2882,14 +2819,10 @@ button:disabled,
   100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 
-/* ---- Footer ---- */
-/* ---- Responsive helpers ---- */
-/* Custom display above overrides Tailwind's .hidden, so hide on small screens explicitly. */
 @media (max-width: 639px) {
   .an-hide-sm { display: none !important; }
 }
 
-/* ---- Entrance ---- */
 .sk-anim { animation: skIn 0.5s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
 @keyframes skIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
@@ -2897,13 +2830,6 @@ button:disabled,
   .sk-anim, .an-dot::before { animation: none; }
 }
 
-/* ============================================================
-   Antares surface — dashboard skin (same tokens as login)
-   Thin lines · soft radius · no hard shadow · accent red
-   ============================================================ */
-
-/* Reusable token scope so any subtree can use the --t-* variables
-   without being inside .login-skin. */
 .an-scope {
   --t-bg: #08090a;
   --t-card: #0e1013;
@@ -2937,7 +2863,6 @@ button:disabled,
   font-family: var(--t-font);
 }
 
-/* Page shell: star field + top glow, matching the login background. */
 .an-shell {
   position: relative;
   isolation: isolate;
@@ -2952,7 +2877,6 @@ button:disabled,
   pointer-events: none;
 }
 
-/* ---- Panel (Antares card) ---- */
 .an-panel {
   background: var(--t-card);
   border: 1px solid var(--t-line);
@@ -2963,7 +2887,6 @@ button:disabled,
 .an-panel-pad { padding: 20px; }
 @media (max-width: 639px) { .an-panel-pad { padding: 16px; } }
 
-/* ---- Select ---- */
 .an-select {
   width: 100%;
   height: 34px;
@@ -3070,8 +2993,6 @@ button:disabled,
 }
 .an-provider-connections-head { min-width: 0; }
 
-/* Header actions drop to their own line on narrow screens so the title
-   never gets squeezed into a 2-character column. */
 .an-panel-head-stack { flex-wrap: wrap; }
 @media (max-width: 639px) {
   .an-panel-head-stack > .min-w-0.flex-1 { min-width: 55%; }
@@ -3093,8 +3014,6 @@ button:disabled,
   .an-routerproxy-head .an-panel-actions .an-switch { flex: 0 0 auto; }
 }
 
-/* Connection toolbar actions stack full-width on a phone: one action per
-   row, left-aligned icon + single-line label (English labels are long). */
 @media (max-width: 639px) {
   .an-provider-conn-toolbar > button {
     flex: 1 1 100%;
@@ -3108,7 +3027,6 @@ button:disabled,
   .an-provider-conn-toolbar > button .material-symbols-outlined { flex: none; }
 }
 
-/* ---- Stat tile ---- */
 .an-stat {
   background: var(--t-card);
   border: 1px solid var(--t-line);
@@ -3156,11 +3074,9 @@ button:disabled,
   line-height: 1.4;
 }
 
-/* Odd trailing card spans the full row on the 2-column layout. */
 .an-stat-wide { grid-column: 1 / -1; }
 @media (min-width: 640px) { .an-stat-wide { grid-column: auto; } }
 
-/* ---- Chip / pill ---- */
 .an-chip {
   display: inline-flex;
   align-items: center;
@@ -3181,7 +3097,6 @@ button:disabled,
 .an-chip.danger { background: var(--t-danger-soft); color: var(--t-danger); border-color: rgba(232, 0, 31, 0.3); }
 .an-chip .material-symbols-outlined { font-size: 13px; }
 
-/* ---- Row (label + value) ---- */
 .an-row {
   display: flex;
   align-items: center;
@@ -3205,7 +3120,6 @@ button:disabled,
   .an-row-label { min-width: 0; }
 }
 
-/* ---- Section heading ---- */
 .an-sec {
   display: flex;
   align-items: baseline;
@@ -3227,12 +3141,10 @@ button:disabled,
   min-width: 0;
 }
 
-/* ---- Responsive grid ---- */
 .an-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 640px) { .an-grid { gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .an-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
-/* ---- Table ---- */
 .an-table-wrap { 
   width: 100%; 
   overflow-x: auto; 
@@ -3266,11 +3178,6 @@ button:disabled,
 .an-table tbody tr:last-child td { border-bottom: none; }
 .an-table .num { font-variant-numeric: tabular-nums; text-align: right; }
 
-/* ============================================================
-   Antares — providers page
-   ============================================================ */
-
-/* ---- Hero ---- */
 .an-hero {
   display: block;
   padding: 22px 24px;
@@ -3321,7 +3228,6 @@ button:disabled,
 .an-hero-stats .an-stat-label { white-space: nowrap; }
 .an-hero-stats .an-stat-value { font-size: clamp(22px, 3.2vw, 30px); }
 
-/* On a phone the stat tiles become compact rows: label left, value right. */
 @media (max-width: 639px) {
   .an-hero-stats { gap: 8px; margin-top: 16px; }
   .an-hero-stats .an-stat {
@@ -3345,10 +3251,9 @@ button:disabled,
     line-clamp: 1;
     font-size: 10.5px;
   }
-  /* An odd trailing tile spans the whole row instead of sitting alone. */
+  
 .an-hero-stats > .an-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
-/* Token Saver: keep the control center calm and readable on narrow screens. */
 .token-saver-page .an-hero {
   position: relative;
   overflow: hidden;
@@ -3401,7 +3306,6 @@ button:disabled,
 }
 }
 
-/* Toolbar buttons share the row evenly on a phone. */
 @media (max-width: 639px) {
   .an-toolbar-wrap > button {
     flex: 1 1 calc(50% - 5px);
@@ -3412,7 +3316,6 @@ button:disabled,
   }
 }
 
-/* ---- Toolbar ---- */
 .an-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .an-search { position: relative; flex: 1 1 240px; min-width: 0; max-width: 440px; }
 .an-search .material-symbols-outlined {
@@ -3426,7 +3329,7 @@ button:disabled,
 }
 .an-search input { width: 100%; height: 38px; padding: 0 12px 0 36px; font-size: 13px; }
 .an-toolbar .an-select { width: auto; min-width: 150px; height: 38px; }
-/* Compact inline selects (e.g. provider header level picker) */
+
 .an-select--compact { width: auto; min-width: 96px; max-width: 170px; }
 .an-toolbar-count {
   font-family: var(--t-mono);
@@ -3436,12 +3339,10 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* ---- Provider grid ---- */
 .an-grid-providers { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 520px) { .an-grid-providers { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 900px) { .an-grid-providers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-/* ---- Provider card ---- */
 .an-pcard {
   display: flex;
   flex-direction: column;
@@ -3503,7 +3404,6 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* ---- Switch ---- */
 .an-switch {
   display: inline-flex;
   align-items: center;
@@ -3537,7 +3437,6 @@ button:disabled,
 .an-switch.off { color: var(--t-dim); }
 .an-switch .material-symbols-outlined { font-size: 14px; }
 
-/* ---- Section counter ---- */
 .an-sec-count {
   font-family: var(--t-mono);
   font-size: 10.5px;
@@ -3548,7 +3447,6 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* ---- Empty state ---- */
 .an-empty {
   display: flex;
   flex-direction: column;
@@ -3570,11 +3468,9 @@ button:disabled,
 }
 .an-empty-row .material-symbols-outlined { font-size: 18px; }
 
-/* Compact variant used inside the "Provider Aktif" panel. */
 .an-pcard-compact { padding: 12px; gap: 9px; }
 .an-pcard-ico-sm { width: 32px; height: 32px; border-radius: 9px; }
 
-/* ---- Pagination ---- */
 .an-pagination {
   display: flex;
   align-items: center;
@@ -3629,11 +3525,6 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* ============================================================
-   Antares — provider detail page
-   ============================================================ */
-
-/* ---- Back link ---- */
 .an-back {
   display: inline-flex;
   align-items: center;
@@ -3647,7 +3538,6 @@ button:disabled,
 .an-back:hover { color: var(--t-ink); }
 .an-back .material-symbols-outlined { font-size: 15px; }
 
-/* ---- Provider identity header ---- */
 .an-pdetail-head {
   display: flex;
   flex-wrap: wrap;
@@ -3687,7 +3577,6 @@ button:disabled,
 }
 .an-pdetail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 
-/* ---- Notice banner ---- */
 .an-notice {
   display: flex;
   align-items: flex-start;
@@ -3722,7 +3611,6 @@ button:disabled,
 }
 .an-notice a { color: var(--t-star-ink); text-decoration: underline; text-underline-offset: 2px; }
 
-/* ---- Connection row ---- */
 .an-conn {
   display: flex;
   flex-wrap: wrap;
@@ -3815,6 +3703,48 @@ button:disabled,
   .an-conn-main { flex: 1 1 0%; }
   .an-conn-actions { width: auto; margin-left: auto; flex-wrap: nowrap; }
 }
+
+@media (max-width: 639px) {
+  .an-conn-session {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 11px 12px;
+  }
+  .an-conn-session .an-conn-main {
+    flex: 0 0 auto;
+    width: 100%;
+    align-items: flex-start;
+    gap: 9px;
+  }
+  .an-conn-session .an-conn-id {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: visible;
+  }
+  .an-conn-session .an-conn-chips { margin-top: 6px; }
+  .an-conn-session .an-conn-actions {
+    width: 100%;
+    margin-left: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+    padding-top: 9px;
+    border-top: 1px solid var(--t-line-soft);
+  }
+  .an-conn-session .an-conn-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: var(--t-raised);
+  }
+  .an-conn-session .an-conn-btn .material-symbols-outlined { font-size: 19px; }
+  .an-conn-session .an-conn-actions .an-switch {
+    height: 38px;
+    margin-left: auto;
+    padding: 0 13px 0 8px;
+  }
+}
 .an-conn-list { display: flex; flex-direction: column; gap: 8px; }
 .an-conn-row { border-bottom: 1px solid var(--t-line-soft); }
 .an-conn-row:last-child { border-bottom: none; }
@@ -3829,7 +3759,6 @@ button:disabled,
 }
 .an-conn-body { padding: 10px 11px; min-width: 0; }
 
-/* ---- Toolbar row (select all / bulk actions) ---- */
 .an-bulkbar {
   display: flex;
   flex-wrap: wrap;
@@ -3849,7 +3778,6 @@ button:disabled,
 .an-check input { width: 14px; height: 14px; accent-color: var(--t-accent); cursor: pointer; }
 .an-check:hover { color: var(--t-ink); }
 
-/* Antares checkbox: 44px tap target, themed box + check icon. */
 .an-checkbox {
   display: inline-flex; align-items: center; gap: 10px;
   min-height: 44px; padding: 0 10px; border-radius: 9px;
@@ -3871,10 +3799,6 @@ button:disabled,
 .peer:focus-visible + .an-checkbox-box { outline: 2px solid var(--t-accent); outline-offset: 2px; }
 .an-checkbox-label { min-width: 0; }
 
-/* ============================================================
-   Antares — media provider detail.
-   Hero icon, model chips, and code blocks used by the embedding flow.
-   ============================================================ */
 .an-provider-hero-ico {
   display: grid;
   place-items: center;
@@ -3891,9 +3815,6 @@ button:disabled,
 }
 .an-provider-hero-ico img { max-width: 100%; max-height: 100%; }
 
-/* Connections panel: the subtitle is useful context on desktop; on phones the
-   title + count chip already say enough and the wrapped copy made the header
-   unnecessarily tall. */
 @media (max-width: 639px) {
   .an-connections-head { gap: 10px; padding: 12px 14px; }
   .an-connections-head .an-panel-ico { width: 30px; height: 30px; }
@@ -3945,11 +3866,6 @@ button:disabled,
   overflow-wrap: anywhere;
 }
 
-/* ============================================================
-   Antares — provider detail scope.
-   The page uses the surface skin for shared Card/Button/Input, while these
-   rules bring the remaining inline legacy blocks onto the same theme.
-   ============================================================ */
 .an-providerscope [class*="border-2"] { border-width: 1px !important; }
 .an-providerscope [class*="shadow-[2px"],
 .an-providerscope [class*="shadow-[2.5px"],
@@ -3986,9 +3902,6 @@ button:disabled,
   color: var(--t-ink) !important;
 }
 
-/* ============================================================
-   Antares — settings page (legacy blocks, themed via scope)
-   ============================================================ */
 .an-settingsscope [class*="border-2"] { border-width: 1px !important; }
 .an-settingsscope [class*="shadow-[2px"],
 .an-settingsscope [class*="shadow-[2.5px"],
@@ -4007,9 +3920,6 @@ button:disabled,
   color: var(--t-ink) !important;
 }
 
-/* ============================================================
-   Antares — CLI tool detail (legacy tool cards, themed via scope)
-   ============================================================ */
 .an-toolscope [class*="border-2"] { border-width: 1px !important; }
 .an-toolscope [class*="shadow-[2px"],
 .an-toolscope [class*="shadow-[2.5px"],
@@ -4044,7 +3954,6 @@ button:disabled,
   color: var(--t-ink) !important;
 }
 
-/* ---- Provider settings grid ---- */
 .an-kv {  display: flex;
   align-items: center;
   gap: 10px;
@@ -4066,7 +3975,7 @@ button:disabled,
   white-space: nowrap;
   max-width: 100%;
 }
-/* Long reference strings stack instead of truncating on small screens. */
+
 @media (max-width: 639px) {
   .contact-page .an-kv {
     flex-direction: column;
@@ -4079,11 +3988,6 @@ button:disabled,
   }
 }
 
-/* ============================================================
-   Antares — usage page
-   ============================================================ */
-
-/* ---- Segmented (chip) control ---- */
 .an-segmented {
   display: inline-flex;
   align-items: center;
@@ -4123,9 +4027,8 @@ button:disabled,
 .an-segmented-btn .material-symbols-outlined { font-size: 15px; }
 .an-segmented-sm .an-segmented-btn { height: 26px; padding: 0 10px; font-size: 10.5px; }
 
-/* On a phone the segmented control wraps so every option stays reachable. */
 @media (max-width: 639px) {
-  /* One line that can be scrolled left/right - never wrapped. */
+  
   .an-segmented {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -4141,7 +4044,6 @@ button:disabled,
   }
 }
 
-/* ---- Stat grid (usage overview) ---- */
 .an-stats-grid {
   display: grid;
   gap: 10px;
@@ -4160,7 +4062,6 @@ button:disabled,
 .an-usage-stat .an-stat-value { font-size: clamp(20px, 4.6vw, 27px); }
 .an-usage-stat .an-stat-foot { font-size: 10.5px; }
 
-/* ---- Chart shell ---- */
 .an-chart {
   display: flex;
   flex-direction: column;
@@ -4195,7 +4096,6 @@ button:disabled,
   color: var(--t-dim);
 }
 
-/* ---- Recharts tooltip (Antares) ---- */
 .an-tip {
   background: var(--t-card);
   border: 1px solid var(--t-line);
@@ -4207,7 +4107,6 @@ button:disabled,
 }
 .an-tip-label { color: var(--t-muted); font-size: 10.5px; margin-bottom: 3px; }
 
-/* ---- Live request feed ---- */
 .an-feed { display: flex; flex-direction: column; min-height: 0; }
 .an-feed-row {
   display: flex;
@@ -4245,7 +4144,6 @@ button:disabled,
   white-space: nowrap;
 }
 
-/* Chat log: internal scroll, slim scrollbar that matches the Antares skin. */
 .an-chat-log {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -4266,7 +4164,6 @@ button:disabled,
   background: color-mix(in srgb, var(--t-accent) 60%, transparent);
 }
 
-/* Progress bar that keeps moving while the first proxies are tested. */
 .an-progress-strip {
   animation: anProgressSlide 1.1s ease-in-out infinite;
 }
@@ -4462,7 +4359,6 @@ body::-webkit-scrollbar {
           .landing-dash { animation: none; }
         }
 
-        /* Public shell navigation: top bar on phones/tablets, sidebar on desktop. */
         .landing-root { --l-sidebar-w: 248px; }
         .landing-root .landing-topbar { display: block; }
         .landing-root .landing-sidebar { display: none; }
@@ -4479,7 +4375,6 @@ body::-webkit-scrollbar {
           .landing-root .landing-main { padding-left: var(--l-sidebar-w); }
         }
 
-        /* Breathing room: the login-style cards read better with real spacing. */
         .landing-root .landing-section { padding-left: 20px; padding-right: 20px; }
         .landing-root .landing-container { max-width: 72rem; }
         @media (min-width: 640px) {
@@ -4490,7 +4385,6 @@ body::-webkit-scrollbar {
           .landing-root .landing-container { max-width: 68rem; }
         }
 
-/* Hide scrollbar while keeping scroll behaviour (modal bodies/lists) */
 .scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -4501,14 +4395,9 @@ body::-webkit-scrollbar {
   height: 0;
 }
 
-/* ============================================================
-   Providers overview — compact, responsive Antares layout.
-   Everything here is scoped so other pages keep their own look.
-   ============================================================ */
 .an-providers-page { gap: 14px; }
 .an-providers-page.an-scope { --t-radius-lg: 14px; }
 
-/* Hero: copy on the left, a tight 2x2 stat cluster on the right. */
 .an-providers-hero { padding: 18px 22px; }
 .an-providers-hero .an-hero-title { margin-top: 7px; font-size: clamp(20px, 2.4vw, 26px); }
 .an-providers-hero .an-hero-sub { margin-top: 6px; font-size: 12.5px; line-height: 1.5; }
@@ -4534,7 +4423,6 @@ body::-webkit-scrollbar {
   .an-providers-hero .an-hero-stats .an-stat { padding: 9px 11px; }
 }
 
-/* Active providers panel. */
 .an-providers-active .an-panel-head { padding: 13px 16px; }
 .an-providers-active .an-panel-pad { padding: 12px 16px 14px; }
 .an-providers-active .an-pcard-compact { padding: 10px 11px; gap: 8px; }
@@ -4550,7 +4438,6 @@ body::-webkit-scrollbar {
   .an-providers-active .an-panel-pad { padding: 10px 12px 12px; }
 }
 
-/* Toolbar: one control per row on phones. */
 .an-providers-toolbar .an-search { max-width: none; }
 .an-providers-toolbar .an-providers-filter { width: 150px; flex: 0 0 150px; }
 @media (max-width: 639px) {
@@ -4562,17 +4449,14 @@ body::-webkit-scrollbar {
   .an-providers-toolbar .an-toolbar-count { margin-left: 0; text-align: left; }
 }
 
-/* Section heading: never squeeze the title; stack actions one per row. */
 .an-providers-section-head .an-sec-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 @media (max-width: 639px) {
   .an-providers-actions,
   .an-providers-actions > div,
   .an-providers-actions .an-model-status { width: 100%; min-width: 0; }
-  /* The header wraps its actions in a nowrap flex row; let it wrap so the
-     full-width children actually stack instead of shrinking side by side. */
+  
   .an-providers-actions > div { flex-wrap: wrap; }
-  /* Some section headers wrap their actions in an extra div, so target both
-     that wrapper's buttons and the availability chip itself. */
+  
   .an-providers-actions > button,
   .an-providers-actions > div > button,
   .an-model-status > button,
@@ -4588,7 +4472,6 @@ body::-webkit-scrollbar {
   .an-providers-actions-bottom { margin-top: 2px; }
 }
 
-/* Provider cards: denser, still readable when a provider is off. */
 .an-providers-page .an-grid-providers { grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 520px) { .an-providers-page .an-grid-providers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 900px) { .an-providers-page .an-grid-providers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -4605,7 +4488,6 @@ body::-webkit-scrollbar {
   .an-providers-page .an-pcard { padding: 11px; gap: 8px; }
 }
 
-/* Test-results modal. */
 .an-test-summary { padding-bottom: 10px; border-bottom: 1px solid var(--t-line-soft); }
 .an-test-mode { color: var(--t-ink); font-weight: 600; }
 .an-test-total { color: var(--t-dim); margin-left: auto; font-family: var(--t-mono); }
@@ -4615,12 +4497,9 @@ body::-webkit-scrollbar {
 .an-test-list .text-text-muted { color: var(--t-muted); }
 .an-test-list .text-text-main { color: var(--t-ink); }
 
-/* Model-availability popover. */
 .an-model-status-pop { box-shadow: 0 18px 48px -20px rgba(0,0,0,.6); }
 .an-model-status .an-chip { cursor: pointer; }
 
-/* The dashboard shell keeps its scrollbar utility; on this page hide it so
-   no thin line sits against the right edge of the screen. */
 body:has(.an-providers-page) .custom-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
@@ -4633,9 +4512,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 .an-test-list { scrollbar-width: none; -ms-overflow-style: none; }
 .an-test-list::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* ============================================================
-   Provider detail — model toolbar & global prefix card.
-   ============================================================ */
 .an-models-head .an-panel-head { padding: 13px 16px; }
 .an-models-head .an-panel-sub { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .an-models-toolbar { border-top: 1px solid var(--t-line-soft); }
@@ -4673,9 +4549,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   .an-prefix-controls .an-btn { min-width: 108px; }
 }
 
-/* ============================================================
-   Provider detail — session rate limit card (mobile alignment).
-   ============================================================ */
 .an-rate-head .an-panel-sub {
   white-space: normal;
   overflow: visible;
@@ -4699,11 +4572,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   .an-rate-actions > span { width: 100%; overflow-wrap: anywhere; }
 }
 
-
-/* ============================================================
-   Usage — premium analytics skin
-   Scoped to the usage page so other dashboards keep their look.
-   ============================================================ */
 .us-page {
   position: relative;
   display: flex;
@@ -4732,7 +4600,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   gap: 22px;
 }
 
-/* ---- Hero ---- */
 .us-hero {
   position: relative;
   isolation: isolate;
@@ -4847,7 +4714,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   background: rgba(255, 255, 255, 0.02);
 }
 
-/* ---- Navigation toolbar ---- */
 .us-toolbar {
   display: flex;
   align-items: center;
@@ -4897,7 +4763,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 }
 .us-toolbar-hint .material-symbols-outlined { font-size: 15px; }
 
-/* ---- Section headings ---- */
 .us-section { display: flex; min-width: 0; flex-direction: column; gap: 13px; }
 .us-section-head,
 .us-live-section-head,
@@ -4947,7 +4812,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 }
 .us-live-section-head { margin-top: 10px; margin-bottom: 12px; gap: 14px; }
 
-/* ---- Panels inside the usage page ---- */
 .us-page .an-panel {
   box-shadow: 0 14px 35px -30px #000;
 }
@@ -4970,7 +4834,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   white-space: nowrap;
 }
 
-/* ---- Overview stat cards ---- */
 .us-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5075,7 +4938,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 @media (min-width: 640px) { .us-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .us-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 
-/* ---- Usage table ---- */
 .us-table-toolbar {
   display: flex;
   flex-direction: column;
@@ -5121,7 +4983,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 }
 .us-table-foot button:disabled { opacity: 0.35; }
 
-/* ---- Detail tab ---- */
 .us-field {
   border-color: var(--t-line) !important;
   background: var(--t-field) !important;
@@ -5151,7 +5012,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 .us-empty strong { font-size: 12.5px; color: var(--t-ink); }
 .us-empty span { font-size: 11px; }
 
-/* ---- Live Server tab ---- */
 .us-live-banner {
   position: relative;
   isolation: isolate;
@@ -5286,7 +5146,7 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   font-size: 10px;
   color: var(--t-dim);
 }
-/* btop terminal embedded as a native-looking Antares panel */
+
 .us-btop-shell {
   padding: 10px;
   border-top: 1px solid var(--t-line);
@@ -5329,7 +5189,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
 .us-process-table tbody tr { border-top: 1px solid var(--t-line-soft); }
 .us-process-table tbody tr:hover { background: var(--t-raised) !important; }
 
-/* ---- Responsive ---- */
 @media (max-width: 767px) {
   .us-hero-content { padding: 22px 18px; }
   .us-hero-side { align-items: flex-start; }
@@ -5356,13 +5215,10 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   .us-stat { transition: none; }
 }
 
-/* ---- Usage page — phone layout fixes ---- */
 @media (max-width: 639px) {
-  /* The 5th stat card is the odd one out in the 2-column phone grid:
-     let it span both columns instead of leaving a dead gap. */
+  
   .us-stat-wide { grid-column: 1 / -1; }
 
-  /* Chart panel heads: title/subtitle on one row, chip control on the next. */
   .us-page-content .us-chart-head { flex-wrap: wrap; align-items: flex-start; }
   .us-page-content .us-chart-head > .min-w-0.flex-1 { min-width: calc(100% - 48px); }
   .us-page-content .us-chart-head .an-panel-sub {
@@ -5378,11 +5234,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* ============================================================
-   Quota Page - Antares Theme Styles
-   ============================================================ */
-
-/* Quota page container padding */
 .quota-page {
   padding: 1rem;
 }
@@ -5393,7 +5244,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* Quota hero section */
 .quota-hero {
   position: relative;
   display: flex;
@@ -5492,7 +5342,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   50% { opacity: 0.5; }
 }
 
-/* Quota toolbar */
 .quota-toolbar {
   display: flex;
   flex-direction: column;
@@ -5515,7 +5364,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* Mobile table responsiveness */
 .quota-table-wrapper {
   width: 100%;
   overflow-x: auto;
@@ -5559,7 +5407,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   background: var(--color-surface-2);
 }
 
-/* Provider card for grid view */
 .quota-provider-card {
   display: flex;
   flex-direction: column;
@@ -5576,7 +5423,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   background: var(--color-surface-2);
 }
 
-/* Stats grid */
 .quota-stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -5627,7 +5473,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* Progress bar */
 .quota-progress-bar {
   height: 0.5rem;
   border-radius: 999px;
@@ -5650,7 +5495,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   background: var(--color-danger);
 }
 
-/* Empty state */
 .quota-empty {
   display: flex;
   flex-direction: column;
@@ -5670,7 +5514,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* Mobile responsiveness */
 @media (max-width: 639px) {
   .quota-page {
     padding: 0.5rem;
@@ -5691,7 +5534,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
     font-size: 1.5rem;
   }
 
-  /* Hide non-essential columns on mobile */
   .quota-table-wrapper th.hide-mobile,
   .quota-table-wrapper td.hide-mobile {
     display: none;
@@ -5702,7 +5544,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* Dark mode adjustments */
 .dark .quota-hero {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%);
 }
@@ -5711,7 +5552,6 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   border-color: var(--color-primary);
 }
 
-/* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .quota-live-dot {
     animation: none;
@@ -5723,26 +5563,15 @@ body:has(.an-providers-page) .custom-scrollbar::-webkit-scrollbar {
   }
 }
 
-/* ============================================================
-   Quota v2 — compact, modern layout (mobile-first)
-   Appended after the legacy quota rules so it wins the cascade.
-   ============================================================ */
-
-/* Unlayered fix: component rules such as .an-chip set font-family in
-   unlayered CSS, which outranks the layered Material Symbols base rule.
-   Restore the icon font everywhere so glyphs never render as raw words. */
 body .material-symbols-outlined {
   font-family: 'Material Symbols Outlined', sans-serif;
 }
 
-/* Match other dashboard pages exactly: the shell already provides the
-   responsive padding, so this page must not add another inset. */
 .quota-page { padding: 0; gap: 1rem; }
 @media (min-width: 640px) {
   .quota-page { padding: 0; gap: 1.25rem; }
 }
 
-/* ---- Hero ---- */
 .quota-hero {
   margin: 0;
   gap: 0.75rem;
@@ -5792,13 +5621,11 @@ body .material-symbols-outlined {
   .quota-hero-meta { margin-top: 0; padding-top: 0.35rem; }
 }
 
-/* ---- Summary ---- */
 .quota-summary { gap: 0.625rem; }
 @media (min-width: 640px) { .quota-summary { gap: 0.75rem; } }
 .quota-summary .an-stat { border-radius: 12px; padding: 0.85rem 0.9rem; }
 .quota-summary .an-stat-value { font-size: 1.25rem; }
 
-/* ---- Toolbar ---- */
 .quota-toolbar {
   display: flex;
   flex-direction: column;
@@ -5819,7 +5646,6 @@ body .material-symbols-outlined {
   .quota-toolbar-side .an-btn { flex: 0 0 auto; }
 }
 
-/* ---- Provider grid ---- */
 .quota-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
 @media (min-width: 640px) { .quota-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1280px) { .quota-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -5963,8 +5789,7 @@ body .material-symbols-outlined {
 }
 .quota-extra-row { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; font-family: var(--t-mono); font-size: 10.5px; }
 .quota-extra-row > span:first-child { min-width: 0; flex: 1 1 auto; }
-/* Collapsed by default: expanding a 40-model account would otherwise turn the
-   card into an endless column. The toggle opts into the full list. */
+
 .quota-extra-toggle {
   display: flex;
   align-items: center;
@@ -6008,7 +5833,6 @@ body .material-symbols-outlined {
   .quota-provider-card, .quota-track-fill { transition: none; }
 }
 
-/* Keep the provider name readable: compact status chip + icon-only refresh. */
 .quota-card-tools .an-chip {
   height: 20px;
   padding: 0 7px;
@@ -6021,7 +5845,6 @@ body .material-symbols-outlined {
 .quota-refresh .an-btn { width: 30px; height: 30px; min-height: 30px; padding: 0; }
 .quota-refresh .an-btn .material-symbols-outlined { font-size: 15px; }
 
-/* ---- Gauge row (modern quota card) ---- */
 .quota-gauge-row { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
 .quota-ring {
   position: relative;
@@ -6053,7 +5876,6 @@ body .material-symbols-outlined {
   .quota-ring { width: 72px; height: 72px; }
 }
 
-/* ---- Quota card header: same visual language as dashboard provider cards ---- */
 .quota-provider-card { position: relative; }
 .quota-provider-card::before {
   content: "";
@@ -6095,7 +5917,6 @@ body .material-symbols-outlined {
   .quota-card-head { padding: 1rem 1.1rem 0.85rem; }
 }
 
-/* ---- API key cards: same visual language as quota cards ---- */
 .key-card {
   position: relative;
   min-width: 0;
@@ -6154,9 +5975,6 @@ body .material-symbols-outlined {
   .key-card-body { padding: 0.9rem 1.1rem 1.1rem; }
 }
 
-/* ============================================================
-   FreePi connection card — responsive mobile + desktop
-   ============================================================ */
 .freepi-card { padding: 1rem; }
 .freepi-head { display: flex; align-items: flex-start; gap: 0.75rem; min-width: 0; }
 .freepi-ico {
@@ -6220,12 +6038,10 @@ body .material-symbols-outlined {
   .freepi-step { padding: 1rem; }
 }
 
-/* Key dashboard analytics cards: scrollable list, no pagination, no visible scrollbar. */
 .key-dashboard-scroll { overflow-y: auto; overscroll-behavior: contain; }
 .key-dashboard-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .key-dashboard-scroll .key-dashboard-list > li:first-child { border-top: 0; padding-top: 0; }
 
-/* Exactly 5 rows visible in each analytics card; internal scroll, no scrollbar. */
 .key-dashboard-scroll .key-dashboard-list > li {
   min-height: 68px;
   display: flex;
@@ -6242,12 +6058,6 @@ body .material-symbols-outlined {
 }
 .key-dashboard-scroll .key-dashboard-list > li:first-child { padding-top: 0; min-height: 58px; }
 
-/* ---------------- Key dashboard: optional expiry badge + left-aligned rows ----------------
-   The scroll-card row rule (`.key-dashboard-scroll .key-dashboard-list > li`,
-   specificity 0,2,1) used to beat `.key-dashboard-request-row` (0,2,0) on
-   `align-items`, shrinking every child to its content width and centering the
-   request rows. Re-assert stretch with higher specificity so the list reads
-   left-aligned on both mobile and desktop. */
 .key-dashboard-scroll .key-dashboard-list > li.key-dashboard-request-row {
   flex-direction: column;
   align-items: stretch;
@@ -6266,7 +6076,6 @@ body .material-symbols-outlined {
 .key-dashboard-request-meta,
 .key-dashboard-request-time { margin-left: 0; text-align: left; }
 
-/* Expiry badge under the key name: lifetime, or date + live countdown. */
 .key-dashboard-key-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .key-dashboard-expiry {
   display: inline-flex;
@@ -6300,7 +6109,6 @@ body .material-symbols-outlined {
   .key-dashboard-request-time { font-size: 10.5px; }
 }
 
-/* ---- Payment & Mutasi ---- */
 .payment-grid {
   display: grid;
   gap: 20px;
@@ -6414,7 +6222,6 @@ body .material-symbols-outlined {
   .payment-page .an-panel-head > .min-w-0.flex-1 { min-width: 0; flex-basis: calc(100% - 46px); }
 }
 
-/* ---- Topup QRIS ---- */
 .topup-pay-row { display: flex; gap: 8px; margin-top: 6px; }
 .topup-pay-row .an-input { flex: 1 1 auto; min-width: 0; }
 .topup-pay-row .an-btn { flex: none; }
@@ -6459,13 +6266,12 @@ body .material-symbols-outlined {
   .topup-pay-qr { max-width: 220px; margin: 0 auto; }
 }
 
-/* ---- Proxy pools ---- */
 .proxy-pool-row { align-items: flex-start; }
 .proxy-pool-row .an-conn-chips { margin-top: 0; }
 .proxy-pool-row .an-conn-chips .an-conn-name { flex: 1 1 auto; }
 
 @media (max-width: 639px) {
-  /* The fifth tile spans the full row so it never sits alone and cramped. */
+  
   .proxy-stats > .an-stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
   .proxy-toolbar .an-search { flex: 1 1 100%; max-width: none; }
@@ -6478,8 +6284,6 @@ body .material-symbols-outlined {
   .proxy-toolbar > .proxy-relay { flex: 1 1 calc(50% - 5px); min-width: 0; }
   .proxy-toolbar > .proxy-relay > .an-btn { width: 100%; justify-content: center; }
 
-  /* Give the row content the full width and put the actions on their own
-     line instead of squeezing the name and URL. */
   .proxy-pool-row { align-items: stretch; }
   .proxy-pool-row .an-conn-main { flex: 1 1 100%; }
   .proxy-pool-row .an-conn-actions {
@@ -6507,7 +6311,6 @@ body .material-symbols-outlined {
   color: var(--t-dim);
 }
 
-/* ---- Proxy pools: keep rows readable on narrow screens ---- */
 .proxy-err { color: var(--t-danger); }
 .proxy-bulkbar-info {
   display: inline-flex;
@@ -6555,7 +6358,6 @@ body .material-symbols-outlined {
   .proxy-list-range { font-size: 10px; }
 }
 
-/* ---- Jailbreaks ---- */
 .jailbreak-hero {
   display: flex;
   align-items: flex-end;
@@ -6711,7 +6513,6 @@ body .material-symbols-outlined {
   .jailbreak-list-range { font-size: 10px; }
 }
 
-/* ---- Skills ---- */
 .skills-hero {
   display: flex;
   align-items: flex-end;
@@ -6908,7 +6709,6 @@ body .material-symbols-outlined {
   .skills-collections-head .an-segmented { width: 100%; }
 }
 
-/* ---- Console log ---- */
 .console-hero {
   display: flex;
   align-items: flex-end;
@@ -7142,3 +6942,303 @@ body .material-symbols-outlined {
   .console-empty { padding: 28px 16px; }
 }
 
+.ipmgmt-page { max-width: 1100px; margin: 0 auto; }
+
+.ipmgmt-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+.ipmgmt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ipmgmt-field > label {
+  color: var(--t-dim);
+  font: 600 10px/1.4 var(--t-mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.ipmgmt-optional { color: var(--t-dim); font-weight: 500; text-transform: none; letter-spacing: 0; }
+.ipmgmt-field .an-input { width: 100%; height: 40px; }
+.ipmgmt-submit { height: 40px; white-space: nowrap; }
+
+.ipmgmt-search {
+  width: 190px;
+  height: 32px !important;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.ipmgmt-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 460px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.ipmgmt-list::-webkit-scrollbar { width: 6px; }
+.ipmgmt-list::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--t-line); }
+
+.ipmgmt-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--t-line-soft);
+}
+.ipmgmt-list > .ipmgmt-row:first-child { border-top: 0; padding-top: 4px; }
+.ipmgmt-main { min-width: 0; flex: 1 1 auto; }
+.ipmgmt-headline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ipmgmt-ip {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--t-ink);
+  font: 600 13px/1.5 var(--t-mono);
+  overflow-wrap: anywhere;
+}
+.ipmgmt-chip {
+  padding: 1px 7px;
+  border: 1px solid rgba(255, 106, 117, .32);
+  border-radius: 5px;
+  background: var(--t-danger-soft);
+  color: var(--t-danger);
+  font: 600 9.5px/1.7 var(--t-mono);
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.ipmgmt-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--t-muted);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ipmgmt-msg .material-symbols-outlined { font-size: 14px; line-height: 1.5; flex: none; opacity: .7; }
+.ipmgmt-msg.is-default { color: var(--t-dim); font-style: italic; }
+.ipmgmt-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ipmgmt-edit .an-input { flex: 1 1 220px; min-width: 0; height: 36px; }
+.ipmgmt-actions { display: flex; flex: none; align-items: center; gap: 6px; padding-top: 1px; }
+.ipmgmt-unblock {
+  border: 1px solid rgba(45, 178, 124, .32);
+  background: var(--t-ok-soft);
+  color: var(--t-ok);
+}
+.ipmgmt-unblock:hover { background: rgba(45, 178, 124, .18); }
+
+.ipmgmt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 30px 16px;
+  text-align: center;
+}
+.ipmgmt-empty > .material-symbols-outlined { font-size: 30px; color: var(--t-dim); opacity: .6; }
+.ipmgmt-empty > p { color: var(--t-ink); font-size: 13px; font-weight: 500; margin: 0; }
+
+@media (max-width: 860px) {
+  .ipmgmt-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ipmgmt-submit { grid-column: 1 / -1; width: 100%; }
+}
+@media (max-width: 560px) {
+  .ipmgmt-form { grid-template-columns: minmax(0, 1fr); }
+  .ipmgmt-search { width: 100%; }
+  .ipmgmt-row { flex-direction: column; gap: 10px; }
+  .ipmgmt-actions { width: 100%; justify-content: flex-end; }
+  .ipmgmt-actions .an-btn { flex: 1 1 0; justify-content: center; }
+}
+
+.ipmgmt-page .an-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 640px) { .ipmgmt-page .an-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .ipmgmt-page .an-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ipmgmt-page .an-stat-value { font-size: clamp(1.2rem, 3.4vw, 1.55rem); }
+@media (max-width: 639px) {
+  .ipmgmt-page .an-stats-grid > :last-child { grid-column: 1 / -1; }
+}
+
+.md-preview {
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--t-ink, #e6e6e6);
+  overflow-wrap: anywhere;
+}
+.md-preview > *:first-child { margin-top: 0; }
+.md-preview > *:last-child { margin-bottom: 0; }
+
+.md-preview h1,
+.md-preview h2,
+.md-preview h3,
+.md-preview h4,
+.md-preview h5,
+.md-preview h6 {
+  margin: 1.1em 0 0.5em;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--t-ink, #fff);
+}
+.md-preview h1 { font-size: 1.5em; border-bottom: 1px solid var(--border, #2a2a2a); padding-bottom: 0.3em; }
+.md-preview h2 { font-size: 1.28em; border-bottom: 1px solid var(--border, #2a2a2a); padding-bottom: 0.25em; }
+.md-preview h3 { font-size: 1.12em; }
+.md-preview h4 { font-size: 1em; }
+.md-preview h5,
+.md-preview h6 { font-size: 0.94em; color: var(--t-muted, #9a9a9a); }
+
+.md-preview p { margin: 0.65em 0; }
+
+.md-preview strong { font-weight: 700; color: var(--t-ink, #fff); }
+.md-preview em { font-style: italic; }
+.md-preview del { opacity: 0.6; }
+
+.md-preview a {
+  color: var(--color-primary, #ff1a53);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md-preview a:hover { opacity: 0.8; }
+
+.md-preview ul,
+.md-preview ol { margin: 0.6em 0; padding-left: 1.5em; }
+.md-preview ul { list-style: disc; }
+.md-preview ol { list-style: decimal; }
+.md-preview li { margin: 0.25em 0; }
+.md-preview li > ul,
+.md-preview li > ol { margin: 0.25em 0; }
+.md-preview li::marker { color: var(--color-primary, #ff1a53); }
+
+.md-preview .md-task { list-style: none; margin-left: -1.2em; }
+.md-preview .md-check { margin-right: 0.4em; opacity: 0.75; }
+.md-preview .md-check-on { color: var(--color-primary, #ff1a53); opacity: 1; }
+
+.md-preview blockquote {
+  margin: 0.8em 0;
+  padding: 0.1em 0 0.1em 0.9em;
+  border-left: 3px solid var(--color-primary, #ff1a53);
+  color: var(--t-muted, #9a9a9a);
+  font-style: italic;
+}
+.md-preview blockquote p { margin: 0.35em 0; }
+
+.md-preview .md-callout {
+  display: flex;
+  gap: 0.6em;
+  margin: 0.8em 0;
+  padding: 0.7em 0.85em;
+  border: 1px solid;
+  border-radius: 0.6em;
+  font-style: normal;
+}
+.md-preview .md-callout-icon { font-size: 18px; line-height: 1.4; flex: 0 0 auto; }
+.md-preview .md-callout-body { min-width: 0; }
+.md-preview .md-callout-body p { margin: 0.2em 0; }
+
+.md-preview code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 0.12em 0.35em;
+  border-radius: 0.3em;
+  background: var(--surface-2, #1c1c1c);
+  border: 1px solid var(--border, #2a2a2a);
+  overflow-wrap: anywhere;
+}
+
+.md-preview pre {
+  position: relative;
+  margin: 0.8em 0;
+  padding: 0.85em 0.95em;
+  border-radius: 0.6em;
+  background: var(--surface-2, #1c1c1c);
+  border: 1px solid var(--border, #2a2a2a);
+  overflow-x: auto;
+}
+.md-preview pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.82em;
+  line-height: 1.6;
+  white-space: pre;
+}
+.md-preview pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 0.35em;
+  right: 0.55em;
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--t-muted, #9a9a9a);
+  opacity: 0.7;
+}
+
+.md-preview table {
+  width: 100%;
+  margin: 0.8em 0;
+  border-collapse: collapse;
+  font-size: 0.85em;
+  display: block;
+  overflow-x: auto;
+}
+.md-preview th,
+.md-preview td {
+  border: 1px solid var(--border, #2a2a2a);
+  padding: 0.4em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+.md-preview th {
+  background: var(--surface-2, #1c1c1c);
+  font-weight: 700;
+  color: var(--t-ink, #fff);
+}
+.md-preview tbody tr:nth-child(even) { background: rgba(255, 255, 255, 0.02); }
+
+.md-preview hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px solid var(--border, #2a2a2a);
+}
+
+.md-preview img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5em;
+  margin: 0.5em 0;
+}
+
+.md-preview kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border, #2a2a2a);
+  border-bottom-width: 2px;
+  border-radius: 0.3em;
+  background: var(--surface-2, #1c1c1c);
+}
+.md-preview mark {
+  background: rgba(255, 214, 0, 0.28);
+  color: inherit;
+  padding: 0 0.15em;
+  border-radius: 0.2em;
+}
+.md-preview sub,
+.md-preview sup { font-size: 0.75em; }
+
+.md-preview details {
+  margin: 0.7em 0;
+  padding: 0.5em 0.7em;
+  border: 1px solid var(--border, #2a2a2a);
+  border-radius: 0.5em;
+  background: var(--surface-2, #1c1c1c);
+}
+.md-preview summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--t-ink, #fff);
+}
+.md-preview details[open] summary { margin-bottom: 0.5em; }

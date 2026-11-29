@@ -1,5 +1,3 @@
-// Dashboard and bot alerts use a compact local timestamp instead of an ISO
-// string with milliseconds + Z, which is hard to read in a chat bubble.
 export function formatNotificationTime(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Jakarta",

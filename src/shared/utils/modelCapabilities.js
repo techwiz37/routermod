@@ -1,5 +1,3 @@
-// Preserve explicit upstream booleans, including false. Absence means that
-// catalog inference (or a manual override) should decide the capability.
 export function importedModelCaps(model) {
   if (!model || typeof model !== "object") return undefined;
   const caps = {};

@@ -1,25 +1,3 @@
-// browserPool.js — Shared stealth browser pool for web-cookie providers.
-//
-// Some web flows (ChatGPT web's Cloudflare, Claude web's Turnstile, Meta AI's
-// JS-challenged token page) validate values that only a real browser can
-// produce (DOM layout measurements like offsetWidth/Height, getBoundingClientRect,
-// getComputedStyle, iframe contentWindow probes). Plain Node fetch + a
-// VM-stubs solver structurally runs the JS but cannot match those values,
-// so the server rejects the request.
-//
-// This pool keeps one Chromium instance warm and serves "browser contexts"
-// (one per caller-defined isolation key) on demand. Each context owns one or
-// more pages; the caller is expected to be polite (one page per request,
-// close on done).
-//
-// Engine priority (headless): Obscura (Rust CDP browser, ./obscura.js) →
-// cloakbrowser (npm, binary-level fingerprint patches) → plain playwright
-// Chromium. The plain fallback works for cookie-only flows but strong
-// anti-bot challenges detect that Chromium build.
-//
-// Opt-in: pool only launches Chromium when an executor explicitly asks for a
-// context, so users who never use the browser-backed path pay zero startup
-// cost. Set NINEROUTER_BROWSER_POOL=off to fully disable.
 
 import { Buffer } from "node:buffer";
 import { loadRuntimeDep } from "./lazyRuntime.js";
@@ -37,7 +15,6 @@ export function isPoolEnabled() {
   return flag !== "off" && flag !== "0" && flag !== "false";
 }
 
-// Lightweight, cumulative browser-pool telemetry.
 function createBrowserPoolMetrics() {
   return {
     browserLaunches: 0,
@@ -54,7 +31,7 @@ function createBrowserPoolMetrics() {
 
 const state = {
   browser: null,
-  engine: null, // "obscura" | "cloakbrowser" | "chromium"
+  engine: null,
   headedBrowser: null,
   contexts: new Map(),
   pendingContexts: new Map(),
@@ -70,13 +47,11 @@ const state = {
 };
 
 const POOL_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
-const CONTEXT_TTL_MS = 10 * 60 * 1000; // 10 min — evict stale contexts
-const EVICT_INTERVAL_MS = 60 * 1000; // check every 60s
-const DISK_CACHE_BYTES = 50 * 1024 * 1024; // 50 MB per browser process
+const CONTEXT_TTL_MS = 10 * 60 * 1000;
+const EVICT_INTERVAL_MS = 60 * 1000;
+const DISK_CACHE_BYTES = 50 * 1024 * 1024;
 
 function getCloakbrowserModuleId() {
-  // Keep this computed: cloakbrowser is an optional runtime enhancer, and a literal
-  // dynamic import with the package name makes bundlers resolve it during compilation.
   return ["cloak", "browser"].join("");
 }
 
@@ -117,8 +92,6 @@ function evictStaleContexts() {
       pooled.context.close().catch(() => {});
     }
   }
-  // Also evict pendingContexts entries that never resolved, so a hung
-  // launch cannot pin the map (and the pool) open forever.
   const PENDING_TTL_MS = 5 * 60 * 1000;
   for (const [key, pending] of state.pendingContexts) {
     if (now - pending.createdAt > PENDING_TTL_MS) {
@@ -176,7 +149,6 @@ export function resolvePlainBrowserLaunchOptions(options) {
       "--no-sandbox",
       "--disable-dev-shm-usage",
       "--disable-blink-features=AutomationControlled",
-      // Persistent profiles otherwise keep every asset they ever fetched.
       `--disk-cache-size=${DISK_CACHE_BYTES}`,
       ...(!headless ? ["--window-position=-32000,-32000"] : []),
     ],
@@ -184,19 +156,14 @@ export function resolvePlainBrowserLaunchOptions(options) {
 }
 
 async function launchBrowserInstance(options, headless) {
-  // A headed browser must be a real windowed Chromium, so the engine
-  // preference below applies to the headless path only.
   if (!headless) {
     const { chromium } = await loadRuntimeDep("playwright-core");
-    // No X server (Docker image / bare VPS) → start a private Xvfb.
     const display = await ensureVirtualDisplay();
     const launchOpts = resolvePlainBrowserLaunchOptions(options);
     if (display) launchOpts.env = { ...process.env, DISPLAY: display };
     return launchChromiumWithFallback(chromium, launchOpts);
   }
 
-  // Prefer Obscura (lightweight, browser-grade CDP) over a full Chromium;
-  // fall back to cloakbrowser, then plain Chromium.
   const obscura = await connectObscuraBrowser();
   if (obscura) {
     state.engine = "obscura";
@@ -212,8 +179,6 @@ async function launchBrowserInstance(options, headless) {
     });
   }
 
-  // Fallback: plain Playwright Chromium. Works for cookie-only auth flows,
-  // but strong anti-bot challenges detect this Chromium build.
   state.engine = "chromium";
   const { chromium } = await loadRuntimeDep("playwright-core");
   return launchChromiumWithFallback(chromium, resolvePlainBrowserLaunchOptions(options));
@@ -274,15 +239,11 @@ function parseCookieString(raw, domain) {
     .filter(Boolean);
 }
 
-// Clear a key from the pending-creation map once its promise settles, counting failures.
 function settlePendingContext(key, failed) {
   if (failed) state.metrics.contextCreateFailures++;
   state.pendingContexts.delete(key);
 }
 
-// Seed a freshly created context with whatever session material the caller
-// supplied — cookies for cookie-auth providers, localStorage for the ones whose
-// session is a Bearer JWT the page reads at boot.
 async function seedContextSession(context, options) {
   if (options.cookieString) {
     const cookies = parseCookieString(options.cookieString, options.cookieDomain);
@@ -314,8 +275,6 @@ async function createWarmupPage(context, warmupUrl) {
   try {
     page = await context.newPage();
     await page.goto(warmupUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
-    // Give the warmup a moment for upstream status/auth/country requests. The
-    // first chat request otherwise pays this cost on the hot path.
     await new Promise((resolve) => setTimeout(resolve, 1500));
     return page;
   } catch {
@@ -324,18 +283,6 @@ async function createWarmupPage(context, warmupUrl) {
   }
 }
 
-/**
- * Acquire (or reuse) a browser context for `key`. Options:
- *   cookieDomain      — domain to seed cookieString on (required with cookieString)
- *   cookieString      — raw Cookie header value to seed
- *   storageState      — Playwright storageState (from an authenticated session)
- *   localStorage      — entries seeded via addInitScript (origin-scoped)
- *   localStorageOrigin — origin for localStorage seeding (default: warmupUrl origin)
- *   warmupUrl         — page opened once at context creation (auth/status warmup)
- *   userAgent / locale / timezone
- *   headless          — false for flows that reject headless Chromium
- *   executablePath    — system Chrome path, headed contexts only
- */
 export async function acquireBrowserContext(key, options) {
   if (!isPoolEnabled()) {
     throw new Error(
@@ -353,7 +300,6 @@ export async function acquireBrowserContext(key, options) {
     return existing;
   }
 
-  // Dedup concurrent creations for the same key
   const pending = state.pendingContexts.get(poolKey);
   if (pending) return pending.promise;
 
@@ -371,9 +317,6 @@ export async function acquireBrowserContext(key, options) {
     await seedContextSession(context, options);
     const warmupPage = await createWarmupPage(context, options.warmupUrl);
 
-    // Guard: if shutdownPool() ran while we were creating this context,
-    // the browser we obtained is now closed. Close our temp context and
-    // throw so the caller knows to retry.
     if (currentBrowser(headless) !== browser) {
       await context.close().catch(() => {});
       if (warmupPage) {
@@ -421,7 +364,6 @@ export async function releaseBrowserContext(key) {
   try {
     await pooled.context.close();
   } catch {
-    /* ignore */
   }
   if (state.contexts.size === 0) {
     await shutdownPool("last-context-closed");
@@ -445,7 +387,6 @@ export async function shutdownPool(reason) {
     try {
       await pooled.context.close();
     } catch {
-      /* ignore */
     }
     state.contexts.delete(key);
   }
@@ -453,7 +394,6 @@ export async function shutdownPool(reason) {
     try {
       await state.browser.close();
     } catch {
-      /* ignore */
     }
     state.browser = null;
   }
@@ -461,16 +401,12 @@ export async function shutdownPool(reason) {
     try {
       await state.headedBrowser.close();
     } catch {
-      /* ignore */
     }
     state.headedBrowser = null;
   }
   state.launching = null;
   state.headedLaunching = null;
   stopVirtualDisplay();
-  // The shared Obscura server is owned by ./obscura.js and reused across
-  // acquires, so closing the pool's CDP connection is enough — never kill the
-  // server here.
   state.engine = null;
   state.lastActivity = Date.now();
 }
@@ -486,12 +422,10 @@ export function getBrowserPoolStatus() {
   };
 }
 
-/** Browser-pool observability: live status plus cumulative lifecycle telemetry. */
 export function getBrowserPoolMetrics() {
   return { status: getBrowserPoolStatus(), metrics: { ...state.metrics } };
 }
 
-/** Test-only: reset cumulative metrics so assertions start from a clean slate. */
 export function __resetBrowserPoolMetricsForTest() {
   state.metrics = createBrowserPoolMetrics();
 }

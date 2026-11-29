@@ -3,9 +3,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKUPS_DIR, DATA_FILE, ensureDirs } from "./paths.js";
 import { getAdapter } from "./driver.js";
+import { notifyBackup } from "../telegramBackupNotify.js";
 
 const BACKUP_INTERVAL_MS = 10 * 60 * 1000;
-const MAX_BACKUPS = 2; // keep latest + previous; older ones are auto-replaced
+const MAX_BACKUPS = 1;
 const MIN_VALID_SIZE = 1024;
 const BACKUP_PREFIX = "auto-backup";
 
@@ -37,6 +38,26 @@ function getAutoBackups() {
     .sort((a, b) => b.time - a.time);
 }
 
+function getAutoExports() {
+  const autoDir = getAutoBackupDir();
+  if (!fs.existsSync(autoDir)) return [];
+
+  return fs
+    .readdirSync(autoDir)
+    .filter((f) => f.startsWith(BACKUP_PREFIX) && f.endsWith(".json"))
+    .map((f) => {
+      const full = path.join(autoDir, f);
+      let size = 0;
+      let time = 0;
+      try {
+        size = fs.statSync(full).size;
+        time = parseInt(f.match(/(\d+)\.json$/)?.[1] || "0");
+      } catch {}
+      return { name: f, path: full, size, time };
+    })
+    .sort((a, b) => b.time - a.time);
+}
+
 function deleteBackup(backup) {
   try {
     fs.unlinkSync(backup.path);
@@ -45,7 +66,6 @@ function deleteBackup(backup) {
   }
 }
 
-// A backup is only usable if it is a complete file AND passes SQLite integrity check.
 function isIntegrityOk(filePath) {
   try {
     const db = new DatabaseSync(filePath, { readOnly: true });
@@ -60,7 +80,6 @@ function isIntegrityOk(filePath) {
   }
 }
 
-// Remove corrupt (malformed) and excess backups so the folder never grows.
 function pruneAutoBackups() {
   const all = getAutoBackups();
   const good = [];
@@ -71,6 +90,8 @@ function pruneAutoBackups() {
   }
 
   for (const old of good.slice(MAX_BACKUPS)) deleteBackup(old);
+
+  for (const old of getAutoExports().slice(MAX_BACKUPS)) deleteBackup(old);
 }
 
 async function performBackup() {
@@ -82,7 +103,6 @@ async function performBackup() {
     const autoDir = getAutoBackupDir();
     fs.mkdirSync(autoDir, { recursive: true });
 
-    // Never propagate corruption: check the live DB before snapshotting it.
     const adapter = await getAdapter();
     const live = adapter.get("PRAGMA integrity_check");
     if (live?.integrity_check !== "ok") {
@@ -97,7 +117,6 @@ async function performBackup() {
     const backupName = `${BACKUP_PREFIX}-${timestamp}.sqlite`;
     const backupPath = path.join(autoDir, backupName);
 
-    // VACUUM INTO writes a consistent snapshot even while the DB is being written.
     const escaped = backupPath.replace(/'/g, "''");
     adapter.exec(`VACUUM INTO '${escaped}'`);
 
@@ -112,6 +131,17 @@ async function performBackup() {
 
     const count = getAutoBackups().length;
     console.log(`[BackupScheduler] Backup verified: ${backupName} (${(size / 1024 / 1024).toFixed(1)}MB, ${count}/${MAX_BACKUPS} backups)`);
+
+    const { exportDb } = await import("./index.js");
+    const exportName = `${BACKUP_PREFIX}-${timestamp}.json`;
+    const exportPath = path.join(autoDir, exportName);
+    fs.writeFileSync(exportPath, JSON.stringify(await exportDb()), { mode: 0o600 });
+    const exportSize = fs.statSync(exportPath).size;
+    pruneAutoBackups();
+    const exportCount = getAutoExports().length;
+    console.log(`[BackupScheduler] Importable export ready: ${exportName} (${(exportSize / 1024 / 1024).toFixed(2)}MB, ${exportCount}/${MAX_BACKUPS} files)`);
+
+    await notifyBackup({ name: exportName, size: exportSize, count: exportCount, filePath: exportPath });
   } catch (err) {
     console.error("[BackupScheduler] Backup failed:", err.message);
   } finally {
@@ -168,7 +198,6 @@ export async function restoreBackup(backupName) {
     fs.copyFileSync(DATA_FILE, restoredPath);
     fs.copyFileSync(backupPath, DATA_FILE);
 
-    // Stale WAL/SHM from the previous DB would corrupt the restored file.
     for (const suffix of ["-wal", "-shm"]) {
       try { fs.unlinkSync(`${DATA_FILE}${suffix}`); } catch {}
     }

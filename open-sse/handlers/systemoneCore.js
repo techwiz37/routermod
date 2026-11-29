@@ -6,11 +6,6 @@ import { generateSessionId } from "../executors/opencode-zen.js";
 
 const OPENCODE_PROVIDERS = new Set(["opencode", "opencode-zen"]);
 
-/**
- * Resolve the System One URL. A saved host override is joined with the registry
- * `path` (e.g. "/v1/systemone") without doubling a "/v1" or "/v1/systemone" the
- * user already included. Without `path`, the override is used as a full URL.
- */
 export function buildSystemoneUrl(override, cfg) {
   const base = override?.trim();
   if (!base) return cfg?.baseUrl;
@@ -23,13 +18,6 @@ export function buildSystemoneUrl(override, cfg) {
   return host + path;
 }
 
-/**
- * Core System One (Jev) handler — native decision payload pass-through.
- * URL/headers come from the registry's systemoneConfig; body and JSON response
- * are forwarded untouched (decision models have no chat translation layer).
- *
- * @returns {Promise<{ success: boolean, response: Response, usage?: object, status?: number, error?: string }>}
- */
 export async function handleSystemoneCore({
   body,
   modelInfo,
@@ -46,7 +34,6 @@ export async function handleSystemoneCore({
       `Provider '${provider}' does not support System One.`
     );
   }
-  // Cloudflare-style endpoints embed the account and model in the path.
   if (targetUrl.includes("{accountId}")) {
     const accountId = credentials?.providerSpecificData?.accountId;
     if (!accountId) {
@@ -61,7 +48,6 @@ export async function handleSystemoneCore({
     targetUrl = targetUrl.replace(/\{model\}/g, model);
   }
 
-  // Validate input at the trust boundary; question-level shape is upstream's job.
   if (body.state === undefined || body.state === null) {
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: state");
   }
@@ -69,16 +55,13 @@ export async function handleSystemoneCore({
     return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: questions");
   }
 
-  // noAuth free lanes carry accessToken "public" from the credential stub.
   const token = credentials?.apiKey || credentials?.accessToken;
   const headers = {
     "Content-Type": "application/json",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(cfg.headers || {}),
-    // Zen lanes expect the official client session header; other providers don't need it.
     ...(OPENCODE_PROVIDERS.has(provider) ? { "x-opencode-session": generateSessionId() } : {}),
   };
-  // Cloudflare validates the body model as a short selector (e.g. "clef-flash"), not the full id.
   const requestBody = { ...body, model: getModelUpstreamId(provider, model) || model };
 
   log?.debug?.("SYSTEMONE", `${provider.toUpperCase()} | ${model}`);

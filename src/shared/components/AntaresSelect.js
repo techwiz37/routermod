@@ -5,20 +5,8 @@ import { createPortal } from "react-dom";
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-const ROW = 32; // option height: py-2 (16px) + text-xs line-height (16px)
+const ROW = 32;
 
-/**
- * Theme-matched dropdown. Unlike the native <select>, its option list is
- * rendered inside the app so Android/iOS show the Antares surface instead of
- * the OS picker. `onChange` receives an event-compatible { target: { value } }
- * so it can drop into existing select handlers unchanged.
- *
- * `portal` renders the list at document.body with fixed positioning so an
- * ancestor with overflow (e.g. a scrollable modal body) cannot clip it. It
- * repositions on outside scroll instead of closing.
- * `maxVisible` caps the visible rows and virtualizes the list, so very large
- * option sets (thousands of proxy pools) open instantly and scroll smoothly.
- */
 export default function AntaresSelect({
   value,
   onChange,
@@ -44,9 +32,6 @@ export default function AntaresSelect({
   const virtualized = maxVisible > 0;
   const viewHeight = maxVisible * ROW + 8;
 
-  // Fixed-position placement relative to the trigger, flipping upward when
-  // requested or when there is not enough room below (same approach as
-  // ConnectionRow). Recomputed on outside scroll/resize so the list stays put.
   const computeStyle = () => {
     if (!portal || typeof document === "undefined") return;
     const rect = buttonRef.current?.getBoundingClientRect();
@@ -85,7 +70,6 @@ export default function AntaresSelect({
     };
     const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
     const onLayout = (e) => {
-      // Scrolling the list itself must NOT close it.
       if (dropdownRef.current?.contains(e.target)) return;
       computeRef.current?.();
     };
@@ -107,7 +91,6 @@ export default function AntaresSelect({
     };
   }, [open, portal]);
 
-  // Start near the selected option for long virtualized lists.
   useEffect(() => {
     if (!open || !virtualized || !dropdownRef.current) return;
     const idx = options.findIndex((o) => String(o.value) === String(value));
@@ -119,7 +102,6 @@ export default function AntaresSelect({
 
   const selected = options.find((o) => String(o.value) === String(value));
 
-  // Only mount the rows currently in view (+overscan) instead of thousands.
   const visibleRows = useMemo(() => {
     if (!virtualized) return options.map((o, i) => ({ option: o, index: i }));
     const start = Math.max(0, Math.floor(scrollTop / ROW) - 2);

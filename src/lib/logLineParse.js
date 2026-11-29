@@ -1,15 +1,3 @@
-// Parse one captured console entry into the parts the Console Log panel
-// renders MatLog-style: time, level badge, short tag, session dot, message.
-// The logger's line shapes:
-//
-//   [23:13:18] ℹ️  [COMBO] trying model 1 of 2: ...
-//   [23:13:18] 🟢 ▶ POST dpsk_un → dahl/... · stream · key Key 45
-//   [23:13:18] 🔴 ✗ ERROR 402 · dahl/... · quota exhausted · 2.6s
-//   [23:13:18] ⚪ 📊 done · 1.3s · in 45,231 · out 87
-//   ❌ dahl [402]: quota exhausted
-//
-// Anything unrecognized degrades to a neutral row carrying the raw text,
-// so no console output is ever lost or hidden by the parser.
 
 const ANSI_RE = /\x1b\[[0-9;]*m/g;
 
@@ -35,8 +23,6 @@ const SYMBOL_TAGS = {
   "🌊": "STREAM",
 };
 
-// Leftover pictographs (e.g. "✅", "🚀") are noise once the level badge
-// and tag carry the meaning.
 const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu;
 
 export function parseConsoleLine(raw, fallback = {}) {
@@ -51,7 +37,6 @@ export function parseConsoleLine(raw, fallback = {}) {
     rest = rest.slice(timeMatch[0].length);
   }
 
-  // Session dot (logger line()/errorLine()): same request → same color.
   let dot = "";
   for (const [emoji, hex] of Object.entries(DOT_COLORS)) {
     if (rest.startsWith(emoji)) {
@@ -61,14 +46,12 @@ export function parseConsoleLine(raw, fallback = {}) {
     }
   }
 
-  // Level icons from the tag logger (info/warn/error/debug).
   let level = "";
   if (/^ℹ️?/.test(rest)) { level = "I"; rest = rest.replace(/^ℹ️?\s*/, ""); }
   else if (/^⚠️?/.test(rest)) { level = "W"; rest = rest.replace(/^⚠️?\s*/, ""); }
   else if (rest.startsWith("❌")) { level = "E"; rest = rest.replace(/^❌\s*/, ""); }
   else if (rest.startsWith("🔍")) { level = "D"; rest = rest.replace(/^🔍\s*/, ""); }
 
-  // Symbol from line()/errorLine() and the request/response loggers.
   let symbol = "";
   const symMatch = rest.match(/^(▶|✗|📊|⚙|✔|📥|📤|💥|🌊)\s*/u);
   if (symMatch) {
@@ -76,7 +59,6 @@ export function parseConsoleLine(raw, fallback = {}) {
     rest = rest.slice(symMatch[0].length);
   }
 
-  // [TAG] from the tag logger, when present.
   let tag = "";
   const tagMatch = rest.match(/^\[([A-Za-z0-9_. -]{1,24})\]\s*/);
   if (tagMatch) {
@@ -84,8 +66,6 @@ export function parseConsoleLine(raw, fallback = {}) {
     rest = rest.slice(tagMatch[0].length);
   }
 
-  // Plain console.error shape: "dahl [402]: quota exhausted" — the
-  // provider becomes the tag so the row stays scannable.
   if (!tag) {
     const provMatch = rest.match(/^([A-Za-z0-9_-]+) \[(\d{3})\]:\s*(.*)$/);
     if (provMatch) {
@@ -108,17 +88,11 @@ export function parseConsoleLine(raw, fallback = {}) {
 
   const message = rest.replace(EMOJI_RE, "").replace(/[ \t]{2,}/g, " ").trim();
   const details = restLines.join("\n").replace(/[ \t]+$/gm, "").trim();
-  // Use the routed target, never the client alias or session-dot color:
-  // session colors are reused and concurrent requests can share them.
   const provider = rest.match(/→\s*([A-Za-z0-9_-]+)\//)?.[1]
-    // [CHAT]/[ERR] rows keep the target in brackets: "[provider/model] [429]:".
     || rest.match(/^\[([A-Za-z0-9_-]+)\//)?.[1]
     || rest.match(/(?:^|·\s*)([A-Za-z0-9_-]+)\/[^\s]+/)?.[1]
     || firstLine.match(/(?:^|\s)([A-Za-z0-9_-]+) \[\d{3}\]:/)?.[1]
-    // [AUTH]/[TOKEN]/[PROXY] rows lead with the provider: "provider | ...".
     || rest.match(/^([A-Za-z0-9_-]+)\s*\|/)?.[1]
-    // Structured logger metadata (e.g. TOKEN_REFRESH/BG_TOKEN_REFRESH):
-    // {"provider":"antigravity", ...}.
     || rest.match(/[,{]\s*"provider"\s*:\s*"([A-Za-z0-9_-]+)"/)?.[1]
     || "";
 
@@ -133,11 +107,6 @@ export function parseConsoleLine(raw, fallback = {}) {
   };
 }
 
-// Tags that are NOT provider calls: credential maintenance (the background
-// refresh that spams the panel when a credential is dead), auth/system/quota
-// bookkeeping. Everything else with a tag — COMBO, CHAT, REQ, DONE, ERR,
-// routing/fetch/fallback, modality calls, provider names from the
-// "NAME [402]:" shape — is call traffic.
 const NON_CALL_TAGS = new Set([
   "TOKEN_REFRESH",
   "TOKEN",
@@ -151,9 +120,6 @@ const NON_CALL_TAGS = new Set([
   "BG_HEALTH",
 ]);
 
-// Provider-call view: keep per-request rows (session dot) and call tags;
-// server HTTP rows count only when they are the router's own chat API;
-// untagged system noise is dropped.
 export function isProviderCallParsed(p) {
   if (p.dot) return true;
   if (p.tag === "HTTP") return /\/v1\/(chat\/completions|messages|responses)/.test(p.message);

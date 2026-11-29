@@ -1,9 +1,3 @@
-/**
- * Kiro CreateResponse Protocol Adapter (/v1/responses)
- * Converts Kiro conversation state payloads into CreateResponse request bodies,
- * formats authentication headers, and translates CreateResponse SSE streams
- * into standard OpenAI-compatible Server-Sent Events.
- */
 
 import { AWS_REGION_PATTERN } from "../config/awsConstants.js";
 import { KIRO_RUNTIME_REGIONS } from "../config/kiroConstants.js";
@@ -14,31 +8,14 @@ const decoder = new TextDecoder();
 export const KIRO_RESPONSES_DEFAULT_HOST = "https://runtime.us-east-1.kiro.dev/v1/responses";
 export const KIRO_IDE_ACP_USER_AGENT = "KiroIDE-1.5.11-KiroIDE/acp-client";
 
-/**
- * Build CreateResponse API URL for the configured AWS region.
- *
- * @param {string} [region="us-east-1"]
- * @returns {string}
- */
 export function buildKiroCreateResponseUrl(region = "us-east-1") {
   const requested = typeof region === "string" ? region.trim() : "";
-  // The region is spliced into the hostname that receives the bearer token, so
-  // only a validated runtime region may reach it; anything else keeps us-east-1.
   const reg = AWS_REGION_PATTERN.test(requested) && KIRO_RUNTIME_REGIONS.has(requested)
     ? requested
     : "us-east-1";
   return `https://runtime.${reg}.kiro.dev/v1/responses`;
 }
 
-/**
- * Convert Kiro conversation state request body to CreateResponse API format.
- *
- * @param {Object} params
- * @param {Object} params.body - Kiro translated body with conversationState
- * @param {Object} [params.credentials]
- * @param {string} params.model
- * @returns {Object}
- */
 export function buildKiroCreateResponseBody({ body, credentials, model }) {
   const cs = body?.conversationState;
   const current = cs?.currentMessage;
@@ -49,7 +26,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
   for (const turn of turns) {
     const u = turn.userInputMessage;
     if (u) {
-      // 1. Tool result outputs
       const toolResults = u.userInputMessageContext?.toolResults || [];
       for (const r of toolResults) {
         input.push({
@@ -59,7 +35,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
         });
       }
 
-      // 2. Input images
       const images = (u.images || [])
         .filter((img) => img.source?.bytes)
         .map((img) => ({
@@ -67,7 +42,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
           image_url: `data:image/${String(img.format || "png").toLowerCase()};base64,${img.source.bytes}`
         }));
 
-      // 3. User content
       const text = typeof u.content === "string" ? u.content : "";
       if (images.length > 0) {
         input.push({
@@ -96,7 +70,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
     }
   }
 
-  // Extract tool specifications from current message context
   const tools = [];
   const rawTools = current?.userInputMessage?.userInputMessageContext?.tools || [];
   for (const t of rawTools) {
@@ -111,7 +84,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
     }
   }
 
-  // Extract thinking / reasoning configuration
   let reasoning;
   const f = body?.additionalModelRequestFields;
   if (f && typeof f === "object") {
@@ -149,14 +121,6 @@ export function buildKiroCreateResponseBody({ body, credentials, model }) {
   };
 }
 
-/**
- * Build request headers for CreateResponse API.
- *
- * @param {Object} params
- * @param {Object} [params.credentials]
- * @param {Object} [params.body]
- * @returns {Record<string, string>}
- */
 export function buildKiroCreateResponseHeaders({ credentials, body }) {
   const token = credentials?.accessToken || credentials?.apiKey || "";
   const authMethod = credentials?.providerSpecificData?.authMethod;
@@ -188,13 +152,6 @@ export function buildKiroCreateResponseHeaders({ credentials, body }) {
   return headers;
 }
 
-/**
- * Transform CreateResponse SSE stream to standard OpenAI chat completion chunk stream.
- *
- * @param {ReadableStream} responseStream - Upstream SSE response stream
- * @param {string} model - Requested model name
- * @returns {ReadableStream}
- */
 export function transformCreateResponseStreamToSSE(responseStream, model) {
   const id = `chatcmpl-cr-${Date.now()}`;
   const created = Math.floor(Date.now() / 1000);
@@ -226,7 +183,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
       const processEvent = (event) => {
         const type = event?.type ?? "";
 
-        // 1. Text output delta
         if (type === "response.output_text.delta" && typeof event.delta === "string") {
           controller.enqueue(
             sseChunk(emittedRole ? { content: event.delta } : { role: "assistant", content: event.delta })
@@ -234,7 +190,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           emittedRole = true;
         }
 
-        // 2. Reasoning / thinking delta
         else if (
           (type === "response.reasoning_text.delta" || type === "response.reasoning.delta") &&
           typeof event.delta === "string"
@@ -249,7 +204,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           emittedRole = true;
         }
 
-        // 3. Refusal deltas
         else if (type === "response.refusal.delta" && typeof event.delta === "string") {
           controller.enqueue(sseChunk(emittedRole ? { content: event.delta } : { role: "assistant", content: event.delta }));
           emittedRole = true;
@@ -257,7 +211,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           controller.enqueue(sseChunk({ content: event.refusal }));
         }
 
-        // 4. Function call initiation
         else if (type === "response.output_item.added" && event.item?.type === "function_call") {
           curCallId = event.item.call_id ?? event.item.id ?? "";
           openCalls.add(curCallId);
@@ -278,7 +231,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           emittedRole = true;
         }
 
-        // 5. Function call argument streaming
         else if (type === "response.function_call_arguments.delta" && typeof event.delta === "string") {
           if (curCallId) arguedCalls.add(curCallId);
           controller.enqueue(
@@ -288,7 +240,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           );
         }
 
-        // 6. Function call completion
         else if (type === "response.output_item.done" && event.item?.type === "function_call") {
           const callId = event.item.call_id ?? event.item.id ?? "";
           if (openCalls.has(callId)) {
@@ -303,7 +254,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           }
         }
 
-        // 7. Stream completion / incomplete
         else if (type === "response.completed" || type === "response.incomplete") {
           const res = event.response || {};
           const incomplete = type === "response.incomplete" || res.status === "incomplete";
@@ -330,7 +280,6 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
           controller.enqueue(sseChunk({}, finishReason, usage));
         }
 
-        // 8. Stream errors
         else if (type === "error" || type === "response.failed") {
           const err = type === "error" ? event.error : event.response?.error;
           throw new Error(`CreateResponse stream failed: ${JSON.stringify(err ?? {})}`);
@@ -367,13 +316,13 @@ export function transformCreateResponseStreamToSSE(responseStream, model) {
       } catch (err) {
         try {
           controller.error(err);
-        } catch { /* already closed */ }
+        } catch {  }
       }
     },
     cancel() {
       try {
         responseStream.cancel();
-      } catch { /* already closed */ }
+      } catch {  }
     }
   });
 }

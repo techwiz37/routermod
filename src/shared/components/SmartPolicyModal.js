@@ -140,7 +140,7 @@ export default function SmartPolicyModal({
                   {p.desc}
                 </p>
 
-                {/* Custom Threshold Slider & Chips */}
+                {}
                 {p.id === "custom" && isSelected && (
                   <div
                     className="mt-3 pl-6 pt-3 border-t border-border/40 flex flex-col gap-2.5"
@@ -185,7 +185,7 @@ export default function SmartPolicyModal({
           })}
         </div>
 
-        {/* Prompt Cache Benefit Callout */}
+        {}
         <div className="rounded-xl border border-primary/20 bg-primary/[0.03] p-3 text-xs flex items-start gap-2.5">
           <span className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">
             bolt

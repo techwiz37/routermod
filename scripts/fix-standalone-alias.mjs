@@ -1,28 +1,9 @@
-// Post-build fixups for the Next.js standalone output.
-//
-// The standalone server is executed directly by Node (not through the Next
-// bundler), so two things that Next normally rewrites at build time must be
-// patched here:
-//
-//   1. The "@/*" path alias — Node has no idea what "@" means, so we expose it
-//      as a scoped-package directory (`node_modules/@/<dir>` → `src/<dir>`) and
-//      append the missing ".js" extension to every bare "@/..." import.
-//   2. The "open-sse" bare specifier — expose the project's `open-sse/` folder
-//      under `node_modules/open-sse` so `import "open-sse/..."` resolves.
-//
-// This mirrors the manual fixes that used to be re-applied by hand on every
-// deployment, on both Windows and Linux (junctions on Windows, symlinks on
-// Unix; both created via fs.symlinkSync with a graceful fallback to copy).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ALIAS_DIRS = ["lib", "shared", "models", "sse", "mitm", "bot", "i18n", "store"];
 
-// ESM marker: Node treats a ".js" file as CommonJS unless the nearest
-// package.json says "type":"module". The traced source trees are ESM-only, so
-// without this Node re-parses every file (MODULE_TYPELESS_PACKAGE_JSON warning)
-// and — worse — a stray CJS require() throws "require is not defined".
 const ESM_PACKAGE_JSON = JSON.stringify({ type: "module" }, null, 2) + "\n";
 
 function markAsEsm(dir) {
@@ -50,7 +31,6 @@ function linkDir(target, linkPath) {
     }
   } catch {}
   try {
-    // "junction" is Windows-only; on Unix this falls back to a normal symlink.
     const type = process.platform === "win32" ? "junction" : "dir";
     fs.symlinkSync(target, linkPath, type);
     return "link";
@@ -81,7 +61,7 @@ function walk(dir, out = []) {
 }
 
 function resolveAlias(standaloneDir, spec) {
-  const rel = spec.slice(2); // strip "@/"
+  const rel = spec.slice(2);
   const base = path.join(standaloneDir, "src", rel);
   for (const cand of [base, base + ".js", path.join(base, "index.js")]) {
     try {
@@ -106,7 +86,6 @@ export function fixStandaloneAlias({ projectRoot = process.cwd(), distDir = proc
   const srcDir = path.join(standaloneDir, "src");
   const nmDir = path.join(standaloneDir, "node_modules");
 
-  // 1a. Scoped "@" package dirs.
   if (fs.existsSync(srcDir)) {
     const atDir = path.join(nmDir, "@");
     fs.mkdirSync(atDir, { recursive: true });
@@ -118,13 +97,6 @@ export function fixStandaloneAlias({ projectRoot = process.cwd(), distDir = proc
     }
   }
 
-  // 1b. "open-sse" bare specifier.
-  // Prefer the standalone's own traced copy: it ships the post-build alias
-  // rewrites and stays inside the standalone tree, so its "@/..." imports
-  // resolve through standalone/node_modules/@. Pointing at the project folder
-  // instead makes Node load the raw sources, whose "@/..." specifiers then
-  // resolve against the project root (no node_modules/@ there) and fail with
-  // "Cannot find package '@/lib'".
   const tracedOpenSse = path.join(standaloneDir, "open-sse");
   const openSseSrc = fs.existsSync(tracedOpenSse) ? tracedOpenSse : path.join(projectRoot, "open-sse");
   if (fs.existsSync(openSseSrc)) {
@@ -133,16 +105,11 @@ export function fixStandaloneAlias({ projectRoot = process.cwd(), distDir = proc
     if (res) console.log(`[standalone-alias] open-sse → ${openSseSrc} (${res})`);
   }
 
-  // 1c. The traced source tree is ESM-only — mark it so Node stops
-  // re-parsing every module as CommonJS.
-  // Only the ESM-safe subtrees: src/mitm, src/bot and the two CJS files in
-  // src/lib are CommonJS and must keep the default (CJS) interpretation.
   for (const esmDir of ["sse", "shared", "models", "store", "i18n", "lib", "app"]) {
     const dir = path.join(srcDir, esmDir);
     if (fs.existsSync(dir)) markAsEsm(dir);
   }
 
-  // 2. Rewrite bare/relative ESM imports missing a file extension.
   let changed = 0;
   for (const file of walk(standaloneDir)) {
     let src = fs.readFileSync(file, "utf8");

@@ -1,8 +1,6 @@
 export default {
   id: "muse-web",
   priority: 220,
-  // Distinct alias: "muse" belongs to the Muse API provider; this cookie/web
-  // variant for muse.ai Hatch is addressed by its own id.
   alias: "muse-web",
   aliases: [
     "mu",
@@ -17,8 +15,6 @@ export default {
   },
   category: "webCookie",
   authType: "cookie",
-  // No "llm": muse-chat stays API-reachable but is hidden from LLM lists —
-  // this provider is surfaced through the image/video media pages only.
   serviceKinds: ["image", "video"],
   videoConfig: { executorDriven: true },
   authHint: "Paste your muse.ai cookies (hatch_sess=...; hatch_gw=...; hatch_vml=...; hatch_native_auth_device=...) from a logged-in muse.ai session",

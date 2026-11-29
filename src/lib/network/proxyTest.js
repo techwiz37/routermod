@@ -1,12 +1,5 @@
 import { ProxyAgent, fetch as undiciFetch } from "undici";
 
-// Test targets are tried in order until one answers. They are plain IP/trace
-// endpoints instead of a big site like google.com:
-//   - google.com actively blocks datacenter ranges, so a healthy premium proxy
-//     can still return 403/429 and look "broken";
-//   - HEAD is rejected by a lot of residential proxies, so we always use GET;
-//   - every target below also reveals the exit IP, so the operator can see
-//     which country the proxy actually leaves from.
 const DEFAULT_TEST_URLS = [
   "https://api.ipify.org?format=json",
   "https://ipinfo.io/json",
@@ -18,14 +11,8 @@ const DEFAULT_TEST_URLS = [
 
 const DEFAULT_TIMEOUT_MS = 10000;
 
-// The upstream the proxy pool is actually used for. A proxy can be perfectly
-// alive and still useless: Cloudflare (opencode.ai sits behind it) blocks the
-// datacenter ranges these proxies exit from with a plain 403, so the request
-// never reaches the API.
 const DEFAULT_UPSTREAM_URL = "https://opencode.ai/";
 
-// Status codes that mean "the exit IP is blocked" rather than "the request
-// was wrong" — 403 from Cloudflare, 451 from a legal block.
 const BLOCKED_STATUS_CODES = new Set([403, 451]);
 
 function getErrorMessage(err) {
@@ -50,8 +37,6 @@ function normalizeString(value) {
   return String(value).trim();
 }
 
-// Extract the exit IP from the different probe payloads so the pool card can
-// show where the traffic actually leaves the machine.
 export function extractExitIp(bodyText) {
   if (!bodyText) return null;
   const text = String(bodyText).trim();
@@ -61,7 +46,6 @@ export function extractExitIp(bodyText) {
     if (typeof json?.ip === "string") return json.ip;
     if (typeof json?.origin === "string") return json.origin;
   } catch {
-    // not JSON — fall through to the plain-text formats
   }
   const trace = /^ip=(.+)$/m.exec(text);
   if (trace) return trace[1].trim();
@@ -77,15 +61,12 @@ export function extractCountry(bodyText) {
     if (typeof json?.country === "string") return json.country.toUpperCase();
     if (typeof json?.country_code === "string") return json.country_code.toUpperCase();
   } catch {
-    // not JSON
   }
   const trace = /^loc=(.+)$/m.exec(text);
   if (trace) return trace[1].trim().toUpperCase();
   return null;
 }
 
-// Exit IP -> country code. Many pool entries share one exit IP, so the
-// result is cached for a while to keep bulk health checks cheap.
 const countryCache = new Map();
 const COUNTRY_CACHE_TTL_MS = 30 * 60 * 1000;
 
@@ -129,7 +110,6 @@ async function lookupCountry(ip) {
         return normalized;
       }
     } catch {
-      /* try the next provider */
     }
   }
 
@@ -189,8 +169,6 @@ export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
         if (res.ok) {
           const exitIp = extractExitIp(bodyText);
           let exitCountry = extractCountry(bodyText);
-          // Most probes (ipify) only return the IP -> look the country up
-          // separately so the pool card can show the real region.
           if (!exitCountry && exitIp) {
             exitCountry = await lookupCountry(exitIp);
           }
@@ -205,8 +183,6 @@ export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
           };
         }
 
-        // The proxy answered, the target did not like the request. Keep going:
-        // a different target usually works.
         errors.push(`${target} → HTTP ${res.status}`);
       } catch (err) {
         const timedOut = err?.name === "AbortError";
@@ -220,7 +196,6 @@ export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
       }
     }
 
-    // Nothing answered. Distinguish "proxy did not respond" from "proxy refused".
     const allTimedOut = errors.every((e) => e.includes("timeout"));
     const allRefused = errors.every((e) =>
       /ECONNREFUSED|ECONNRESET|EPROTO|socket hang up|UND_ERR_SOCKET|fetch failed/i.test(e)
@@ -247,21 +222,6 @@ export async function testProxyUrl({ proxyUrl, testUrl, timeoutMs } = {}) {
   }
 }
 
-/**
- * Check that the proxy can actually reach the upstream it is used for.
- *
- * The connectivity check above only proves the proxy answers — it says nothing
- * about the exit IP. Cloudflare blocks the datacenter ranges free proxies exit
- * from, and a pool that is only tested for connectivity fills up with entries
- * that look healthy and then fail every single request with a 403.
- *
- * A plain GET on the upstream root is enough: an IP block hits every path,
- * while the free-tier quota error only shows up on the inference endpoint.
- *
- * The probe runs a few times on purpose: a pool proxy rotates its exit IP per
- * connection, so one attempt can land on a blocked IP while the next one
- * works. Only a proxy that fails every attempt is really useless.
- */
 export async function probeUpstreamThroughProxy({
   proxyUrl,
   targetUrl,
@@ -292,7 +252,6 @@ export async function probeUpstreamThroughProxy({
       timeoutMs: normalizedTimeoutMs,
     });
     results.push(result);
-    // One working connection is enough - the proxy is usable.
     if (result.ok) break;
   }
 
@@ -302,7 +261,6 @@ export async function probeUpstreamThroughProxy({
 
   return {
     ok: okCount > 0,
-    // Blocked on every attempt: the exit IPs of this proxy are all refused.
     blocked: okCount === 0 && blockedCount === results.length && results.length > 0,
     status: last.status ?? null,
     server: last.server ?? null,
@@ -314,7 +272,6 @@ export async function probeUpstreamThroughProxy({
   };
 }
 
-/** One connection through the proxy to the upstream. */
 async function probeUpstreamOnce({ proxyUrl, target, timeoutMs }) {
   let dispatcher;
   try {
@@ -349,7 +306,6 @@ async function probeUpstreamOnce({ proxyUrl, target, timeoutMs }) {
       try {
         await res.text();
       } catch {
-        /* drain only */
       }
 
       if (BLOCKED_STATUS_CODES.has(res.status)) {

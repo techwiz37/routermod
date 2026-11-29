@@ -87,7 +87,7 @@ export class GitHubService extends OAuthService {
   async getCopilotToken(accessToken) {
     const response = await fetch(`${GITHUB_CONFIG.copilotTokenUrl}`, {
       headers: {
-        Authorization: `Bearer ${accessToken}`, // GitHub API typically uses Bearer
+        Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
         "X-GitHub-Api-Version": GITHUB_CONFIG.apiVersion,
         "User-Agent": GITHUB_CONFIG.userAgent,
@@ -105,7 +105,7 @@ export class GitHubService extends OAuthService {
   async getUserInfo(accessToken) {
     const response = await fetch(`${GITHUB_CONFIG.userInfoUrl}`, {
       headers: {
-        Authorization: `Bearer ${accessToken}`, // GitHub API typically uses Bearer
+        Authorization: `Bearer ${accessToken}`,
         Accept: "application/json",
         "X-GitHub-Api-Version": GITHUB_CONFIG.apiVersion,
         "User-Agent": GITHUB_CONFIG.userAgent,
@@ -139,7 +139,7 @@ export class GitHubService extends OAuthService {
       return {
         accessToken: tokenResponse.access_token,
         copilotToken: copilotToken.token,
-        refreshToken: null, // GitHub device flow doesn't return refresh token
+        refreshToken: null,
         expiresIn: copilotToken.expires_at,
         userInfo: {
           id: userInfo.id,

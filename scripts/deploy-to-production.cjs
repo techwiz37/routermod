@@ -1,19 +1,9 @@
-// Deploy the working copy to the production instance that serves
-// btvwi.toolwiz.id (pm2 app "routermod", folder Desktop\routermod).
-//
-// The two folders share one database, so the production build has to carry the
-// same source: src/, the open-sse package (bundled into the standalone build)
-// and the i18n literals.
-//
-// The pm2 environment used to force the AI Agent off - that is switched on
-// here as well.
 const fs = require("node:fs");
 const path = require("node:path");
 
 const SRC = "C:\\Users\\Administrator\\Desktop\\run-routermod";
 const DST = "C:\\Users\\Administrator\\Desktop\\routermod";
 
-// Folders that are copied as a whole (source wins, extra files are removed).
 const SYNC_DIRS = ["src", "open-sse", "public\\i18n", "scripts"];
 
 function copyTree(rel) {
@@ -68,7 +58,6 @@ for (const dir of SYNC_DIRS) {
   console.log(`OK  ${dir}: ${copied} file diperbarui, ${removed} file dihapus`);
 }
 
-// The pm2 environment forced the AI Agent off.
 const ECO = path.join(DST, "ecosystem.config.js");
 let eco = fs.readFileSync(ECO, "utf8");
 const before = eco;

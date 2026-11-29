@@ -1,11 +1,3 @@
-// Grok Web client-tool bridge (ported from OmniRoute tool-bridge/native-tools).
-//
-// Grok's web stream exposes four native tool cards (bash / readFile /
-// webSearch / browsePage). When the client declares OpenAI `tools`, this
-// bridge (1) injects a CLIENT_TOOLS manifest into the prompt so Grok can also
-// call arbitrary tools via <tool_call> markup, and (2) maps native cards onto
-// the best-matching declared tool by name/description/schema scoring — in both
-// cases emitting standard OpenAI tool_calls back to the client.
 
 function extractTextContent(msg) {
   const content = msg?.content;
@@ -59,7 +51,7 @@ function getExecutedToolState(messages) {
     for (const call of msg.tool_calls) {
       const fn = call?.function || {};
       let args = {};
-      try { args = JSON.parse(fn.arguments || "{}"); } catch { /* keep {} */ }
+      try { args = JSON.parse(fn.arguments || "{}"); } catch {  }
       keys.add(semanticToolKey(fn.name || "", args));
       summaries.push(summarizeCompletedToolCall(fn.name || "tool", args));
     }
@@ -222,7 +214,6 @@ export function buildClientToolManifest(registry, toolChoice) {
   return lines.join("\n");
 }
 
-/** Parse OpenAI messages into Grok's single-message format, tool-aware. */
 export function buildGrokMessage(messages, registry, toolChoice) {
   const manifest = buildClientToolManifest(registry, toolChoice);
   const parts = [];
@@ -309,7 +300,6 @@ function adaptArguments(toolName, args, registry, intent) {
     const value = defaultRequiredValue(key, out, intent);
     if (value !== undefined) out[key] = value;
   }
-  // Drop args the declared schema does not know (keeps the client's validator happy).
   const filtered = {};
   const known = new Set([...Object.keys(properties), ...required]);
   for (const key of Object.keys(out)) {
@@ -318,7 +308,6 @@ function adaptArguments(toolName, args, registry, intent) {
   return filtered;
 }
 
-// ——— Native card mapping (bash / readFile / webSearch / browsePage) ———
 
 function toolScore(tool, intent, lastUserText) {
   const name = tool.name.toLowerCase();
@@ -369,10 +358,6 @@ function pickDeclaredTool(intent, registry) {
   return best?.name || null;
 }
 
-/**
- * Map a Grok native toolUsageCard onto a declared client tool.
- * Returns an OpenAI tool_call, or null when nothing matches.
- */
 export function mapNativeToolCard(card, cardId, registry) {
   if (!registry.enabled || !card || typeof card !== "object") return null;
   const id = cardId || `call_${crypto.randomUUID()}`;
@@ -397,7 +382,6 @@ export function mapNativeToolCard(card, cardId, registry) {
   return null;
 }
 
-// ——— Markup fallback for arbitrary tools ———
 
 function* findTagBlocks(text, openRe, closeRe) {
   let searchFrom = 0;
@@ -429,7 +413,6 @@ function normalizeArbitraryArgs(value) {
   return {};
 }
 
-/** Extract <tool_call>{"name":...,"arguments":...}</tool_call> blocks from Grok's reply. */
 export function parseClientToolCallMarkup(text, registry) {
   if (!registry.enabled || !text.includes("<tool_call>")) return null;
   const calls = [];
@@ -450,13 +433,11 @@ export function parseClientToolCallMarkup(text, registry) {
   return calls.length > 0 ? calls : null;
 }
 
-/** True while a <tool_call> block may still be streaming in. */
 export function hasOpenToolCallMarkup(text) {
   return /<tool(?:_call)?$|<tool_call[^>]*$/.test(text)
     || (text.includes("<tool_call>") && !text.includes("</tool_call>"));
 }
 
-/** Remove the injected manifest from text destined back to the client. */
 export function stripClientToolManifest(text) {
   return String(text || "").replace(/CLIENT_TOOLS: [\s\S]*?(?=\n\n|$)/, "").trim();
 }

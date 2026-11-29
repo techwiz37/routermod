@@ -17,10 +17,6 @@ function getCandidatePaths() {
   return paths;
 }
 
-/**
- * GET /api/oauth/commandcode/auto-import
- * Auto-detect Command Code CLI credentials from ~/.commandcode/auth.json
- */
 export async function GET() {
   try {
     const candidates = getCandidatePaths();
@@ -32,7 +28,6 @@ export async function GET() {
         authPath = candidate;
         break;
       } catch {
-        // try next
       }
     }
 

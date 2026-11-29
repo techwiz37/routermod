@@ -1,7 +1,5 @@
 export const IP_BLACKLIST_MAX_ENTRIES = 1000;
 
-// Strip IPv4-mapped IPv6 prefixes and surrounding whitespace so "::ffff:1.2.3.4"
-// and "1.2.3.4" are treated as the same address.
 export function normalizeIp(ip) {
   let value = String(ip || "").trim().toLowerCase();
   if (!value) return "";
@@ -40,8 +38,6 @@ export function isValidBlacklistEntry(entry) {
   return false;
 }
 
-// Accepts a raw textarea value (comma / newline / whitespace separated) or an
-// array and returns { valid, invalid } with duplicates removed.
 export function parseIpBlacklistInput(input) {
   const raw = Array.isArray(input) ? input : String(input || "").split(/[\s,;]+/);
   const seen = new Set();

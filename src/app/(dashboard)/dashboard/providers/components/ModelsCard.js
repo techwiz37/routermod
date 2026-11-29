@@ -12,6 +12,7 @@ import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 import { translate, translateServerMessage } from "@/i18n/runtime";
 import ModelTestButton from "@/shared/components/ModelTestButton";
 import ModelCapabilities from "@/shared/components/ModelCapabilities";
+import ModelSearchInput from "@/shared/components/ModelSearchInput";
 
 export function ModelRow({ model, fullModel, copied, onCopy, testStatus, isCustom, isFree, onDeleteAlias, onTest, isTesting, onRemoveModel, kind }) {
   const iconColor = testStatus === "ok" ? "#22c55e" : testStatus === "error" ? "#ef4444" : undefined;
@@ -114,6 +115,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
   const [testError, setTestError] = useState("");
   const [showAddCustomModel, setShowAddCustomModel] = useState(false);
   const [deletedIds, setDeletedIds] = useState([]);
+  const [modelQuery, setModelQuery] = useState("");
 
   const providerAlias = providerAliasOverride || getProviderAlias(providerId);
   const effectiveType = kindFilter || "llm";
@@ -220,6 +222,16 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
 
   const displayModels = applyQoderModelNames(builtInModels, customModels, providerAlias).filter((model) => !deletedIds.includes(model.id));
 
+  const modelNeedle = modelQuery.trim().toLowerCase();
+  const matchesModelQuery = (...values) =>
+    !modelNeedle || values.some((value) => String(value ?? "").toLowerCase().includes(modelNeedle));
+  const filteredDisplayModels = displayModels.filter((model) =>
+    matchesModelQuery(model.id, model.name, `${providerAlias}/${model.id}`));
+  const filteredCustomModels = myCustomModels.filter((model) =>
+    matchesModelQuery(model.id, model.name, `${providerAlias}/${model.id}`));
+  const totalModelCount = displayModels.length + myCustomModels.length;
+  const filteredModelCount = filteredDisplayModels.length + filteredCustomModels.length;
+
   const removeTestedModel = async (modelId) => {
     const params = new URLSearchParams({ providerAlias, id: modelId, type: effectiveType });
     const response = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
@@ -249,8 +261,19 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
           <p className="mb-3 break-words font-mono text-[11.5px] text-[var(--t-danger)]">{testError}</p>
         )}
 
+        {totalModelCount > 0 && (
+          <div className="mb-3">
+            <ModelSearchInput
+              value={modelQuery}
+              onChange={setModelQuery}
+              count={filteredModelCount}
+              total={totalModelCount}
+            />
+          </div>
+        )}
+
         <div className="an-grid-models">
-          {displayModels.map((model) => {
+          {filteredDisplayModels.map((model) => {
             const fullModel = `${providerAlias}/${model.id}`;
             const existingAlias = Object.entries(modelAliases).find(([, m]) => m === fullModel)?.[0];
             return (
@@ -273,7 +296,7 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
             );
           })}
 
-          {myCustomModels.map((model) => (
+          {filteredCustomModels.map((model) => (
             <ModelRow
               key={`${model.id}-${model.type}`}
               model={model}
@@ -291,10 +314,17 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
             />
           ))}
 
-          {displayModels.length + myCustomModels.length === 0 && (
+          {totalModelCount === 0 && (
             <div className="an-empty an-empty-row">
               <span className="material-symbols-outlined">deployed_code</span>
               <p>{translate("No models available for this kind yet.")}</p>
+            </div>
+          )}
+
+          {totalModelCount > 0 && filteredModelCount === 0 && (
+            <div className="an-empty an-empty-row">
+              <span className="material-symbols-outlined">search_off</span>
+              <p>{translate("No models match this filter")}</p>
             </div>
           )}
         </div>
@@ -314,6 +344,6 @@ export default function ModelsCard({ providerId, kindFilter, providerAliasOverri
 
 ModelsCard.propTypes = {
   providerId: PropTypes.string.isRequired,
-  kindFilter: PropTypes.string, // e.g. "tts", "embedding" — filters models shown
-  providerAliasOverride: PropTypes.string, // override alias (e.g. for custom-embedding nodes using prefix)
+  kindFilter: PropTypes.string,
+  providerAliasOverride: PropTypes.string,
 };

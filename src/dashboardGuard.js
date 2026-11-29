@@ -3,6 +3,8 @@ import { getSettings, validateApiKey } from "@/lib/localDb";
 import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { verifyDashboardAuthToken } from "@/lib/auth/dashboardSession";
 import { hasTrustedPeerHeaders } from "@/lib/auth/trustedPeer";
+import { getBlockMessage, isIpBlocked } from "@/lib/ipAccess";
+import { normalizeIp } from "@/shared/utils/ipBlacklist";
 
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const CLI_TOKEN_SALT = "9r-cli-auth";
@@ -154,9 +156,25 @@ async function hasValidApiKey(request) {
 }
 
 async function canAccessPublicLlmApi(request) {
+  // Global admin IP blocklist is checked before any auth path so a blocked
+  if (await isIpBlocked(normalizeIp(getClientIpForGuard(request)))) return false;
   if (isLocalRequest(request)) return true;
   if (await hasValidCliToken(request)) return true;
   return await hasValidApiKey(request);
+}
+
+function getClientIpForGuard(request) {
+  if (hasTrustedPeerHeaders(request)) {
+    return request.headers.get("x-9r-real-ip") || "unknown";
+  }
+  if (process.env.TRUST_PROXY === "true" || process.env.NODE_ENV === "production") {
+    const xff = request.headers.get("x-forwarded-for");
+    if (xff) return xff.split(",")[0].trim();
+    const real = request.headers.get("x-real-ip");
+    if (real) return real.trim();
+  }
+  if (process.env.NODE_ENV === "development") return "127.0.0.1";
+  return "unknown";
 }
 
 async function canAccessLocalOnlyRoute(request) {
@@ -216,6 +234,15 @@ export async function proxy(request) {
   }
 
   if (isPublicLlmApi(pathname)) {
+    const clientIp = normalizeIp(getClientIpForGuard(request));
+    if (await isIpBlocked(clientIp)) {
+      const custom = await getBlockMessage(clientIp);
+      const message = custom || "Access denied: your IP address has been blocked by the administrator.";
+      return NextResponse.json(
+        { error: message, type: "access_denied", code: "ip_blocked" },
+        { status: 403 },
+      );
+    }
     if (await canAccessPublicLlmApi(request)) return NextResponse.next();
     return NextResponse.json({ error: "API key required for remote API access" }, { status: 401 });
   }
@@ -227,9 +254,7 @@ export async function proxy(request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // API-key customers authenticate through the HttpOnly key-dashboard cookie,
-  // independently from the administrator dashboard session.
-  if (pathname === "/dashboard-keys" || pathname === "/dashboard-keys/manage-keys" || pathname === "/dashboard-keys/informations" || pathname === "/dashboard-keys/live-models" || pathname === "/dashboard-keys/top-models-keys" || pathname === "/dashboard-keys/billing" || pathname === "/dashboard-keys/topup" || pathname === "/dashboard-keys/promos" || pathname === "/dashboard-keys/permissions") return NextResponse.next();
+  if (pathname === "/dashboard-keys" || pathname.startsWith("/dashboard-keys/")) return NextResponse.next();
 
   if (pathname.startsWith("/dashboard")) {
     let requireLogin = true;

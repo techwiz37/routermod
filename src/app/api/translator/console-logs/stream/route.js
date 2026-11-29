@@ -4,10 +4,7 @@ export const dynamic = "force-dynamic";
 
 initConsoleLogCapture();
 
-// Lines per frame. Small frames keep the stream alive through proxies that
-// buffer large chunks.
 const FRAME_LINES = 20;
-// A short heartbeat keeps the pipe warm on slow proxies.
 const HEARTBEAT_MS = 3000;
 
 export async function GET(request) {
@@ -37,7 +34,6 @@ export async function GET(request) {
         }
       };
 
-      // A tiny first frame so proxies flush the response right away.
       push(`data: ${JSON.stringify({ type: "open" })}\n\n`);
 
       const buffered = getConsoleLogs();

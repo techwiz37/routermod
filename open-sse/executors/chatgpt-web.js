@@ -1,9 +1,3 @@
-// ChatGptWebExecutor — chatgpt.com session provider (clean-room).
-//
-// Routes requests through ChatGPT's first-party web client from a logged-in
-// browser page: the page's own module solves Sentinel/Turnstile/PoW and the
-// turn runs over the direct /f/conversation SSE path. Tools are not supported
-// (the adapter rejects them upstream, matching the current upstream protocol).
 
 import { BaseExecutor } from "./base.js";
 import { randomUUID } from "node:crypto";
@@ -20,7 +14,6 @@ const CHATGPT_WEB_URL = "https://chatgpt.com";
 const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36";
 
-/** Resolve the session access token over HTTP, seeding the stored cookie jar. */
 async function fetchAccessToken({ storageState, userAgent, signal }) {
   const cookie = cookieHeader(storageState);
   const res = await fetch(`${CHATGPT_WEB_URL}/api/auth/session`, {
@@ -41,8 +34,6 @@ async function fetchAccessToken({ storageState, userAgent, signal }) {
 
 function statusForAdapterError(message) {
   if (/storage state|credentials|connection ID/i.test(message)) return 401;
-  // Preserve upstream quota semantics so the shared account-fallback loop can
-  // exclude a depleted Free session and immediately try the next account.
   if (
     /(?:\bHTTP[_\s-]*429\b|\bstatus\s+429\b|\brate[-_\s]?limit(?:ed)?\b|\bquota\s+(?:exhausted|reached|exceeded)\b|\b(?:image(?:\s+upload)?|upload|usage)\s+limit\s+(?:reached|exceeded)\b|\breached\s+(?:your\s+)?(?:image(?:\s+upload)?|upload|usage)\s+limit\b)/i.test(
       message
@@ -72,7 +63,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
     try {
       const raw = credentials?.providerSpecificData?.storageState ?? credentials?.apiKey;
       if (typeof raw !== "string" || !raw.trim()) return false;
-      // Accept either a full storage-state JSON or a raw session-token cookie.
       if (raw.trim().startsWith("{")) {
         JSON.parse(raw);
         return true;
@@ -91,8 +81,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
       return { response, url: CHATGPT_WEB_URL, headers: {}, transformedBody: input.body };
     } catch (error) {
       const message = error instanceof Error ? error.message : "ChatGPT Web browser execution failed";
-      // A missing browser/Chrome is a host/config problem, not a transient
-      // upstream fault — actionable 503 with the cooldown hint.
       if (isMissingBrowserExecutable(message)) {
         return {
           response: errorResponse(
@@ -114,10 +102,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
     }
   }
 
-  /**
-   * Plain-HTTP chat turn. Returns null when the browser path should take over
-   * (Turnstile enforcement).
-   */
   async #executeHttp(input) {
     const { credentials, body, model, stream } = input;
     let storageState;
@@ -160,7 +144,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
     const buffered = buildChatGptWebOpenAiResponse(model, { text: turn.text }, false);
     return {
       response: await buildToolModeResponse(buffered, turn.requestedTools, stream, {
-        // OpenAI-shaped ids (`call-<ts>_<n>`) — clients treat them as opaque.
         idSeed: "call",
         cid: `chatcmpl-${randomUUID()}`,
         created: Math.floor(Date.now() / 1000),
@@ -172,15 +155,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
     };
   }
 
-  /**
-   * Generate image(s) through ChatGPT's picture_v2 pipeline.
-   *
-   * Plain HTTP first — the sentinel headers are solved in Node (see
-   * sentinel.js), so no browser is needed. The browser path stays as a
-   * fallback for the day OpenAI enforces the Turnstile VM challenge.
-   *
-   * @returns {Promise<Array<{ b64: string, mime: string }>>}
-   */
   async generateMedia({ prompt, n = 1, size, credentials, signal, log }) {
     if (!prompt) throw new Error("prompt is required for image generation");
     const storageState = readStorageState(credentials);
@@ -211,8 +185,6 @@ export class ChatGptWebExecutor extends BaseExecutor {
         log,
       });
     } catch (error) {
-      // Turnstile enforcement is the only case the browser path still wins;
-      // everything else should surface its real error.
       if (error?.code !== "TURNSTILE_REQUIRED" && !/Turnstile/i.test(error?.message || "")) throw error;
       log?.warn?.("CGPT-WEB", "Sentinel demanded Turnstile — falling back to the browser path");
     }

@@ -1,7 +1,3 @@
-// MiniMax Code (mcode), international site — same wire protocol as the China
-// entry (minimax-code.js), different hosts. Sign-ins are per-site: an account
-// on agent.minimax.cn says nothing about agent.minimax.io. See
-// docs/minimax-code-proxy-plan.md for the shared protocol notes.
 
 export default {
   id: "minimax-code-global",
@@ -41,7 +37,6 @@ export default {
     tokenUrl: "https://account.minimax.io/oauth2/token",
     scope: "agent.default",
     audience: "agent-backend",
-    // mcode access tokens live ~1h; renew early (feeds REFRESH_LEAD_MS)
     refreshLeadMs: 10 * 60 * 1000,
   },
   models: [

@@ -36,9 +36,8 @@ import { dbg } from "../utils/debugLog.js";
 
 const DEFAULT_STATE_PATH = path.join(os.homedir(), ".local", "state", "opencode", "service.json");
 
-// Cache of on-demand daemon processes per proxy URL
 const proxyDaemonPool = new Map();
-const DAEMON_IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes idle reaper
+const DAEMON_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
 
 function isDaemonBusy(info) {
   for (const session of serviceSessionPool.values()) {
@@ -62,7 +61,6 @@ function scheduleDaemonReaper(poolKey, info) {
     dbg("OPENCODE_SVC", `Reaping idle on-demand daemon for ${poolKey}`);
     try { info.process?.kill?.(); } catch {}
     proxyDaemonPool.delete(poolKey);
-    // Close and evict all active sessions attached to this reaped daemon
     for (const [key, session] of serviceSessionPool) {
       if (session?.service?.url === info.url) {
         session.close();
@@ -77,7 +75,6 @@ export function touchDaemonActivity(poolKey) {
   if (info) scheduleDaemonReaper(poolKey, info);
 }
 
-// Ensure all child daemon processes terminate when 9Router server exits
 if (typeof process !== "undefined" && !globalThis._opencodeCleanupRegistered) {
   globalThis._opencodeCleanupRegistered = true;
   const cleanupAllDaemons = () => {
@@ -90,18 +87,14 @@ if (typeof process !== "undefined" && !globalThis._opencodeCleanupRegistered) {
   process.on("SIGINT", cleanupAllDaemons);
   process.on("SIGTERM", cleanupAllDaemons);
 }
-// Persistent OpenCode sessions own one event subscriber and one client-MCP
-// socket. The HTTP request from the downstream agent is intentionally shorter
-// lived: a pending MCP tools/call may outlive the request until its tool result
-// arrives on the next turn.
 const serviceSessionPool = new Map();
 const MAX_SERVICE_SESSIONS = 100;
 const MAX_SESSION_TURNS = 8;
 
 
 const MCP_PROTOCOL_VERSION = "2025-11-25";
-const SERVICE_TURN_TIMEOUT_MS = 300_000; // 5 minutes turn allowance for large contexts
-const SERVICE_TOOL_TIMEOUT_MS = 360_000; // 6 minutes tool execution allowance
+const SERVICE_TURN_TIMEOUT_MS = 300_000;
+const SERVICE_TOOL_TIMEOUT_MS = 360_000;
 const SERVICE_EVENT_CONNECT_TIMEOUT_MS = 5_000;
 const SERVICE_RECONNECT_DELAY_MS = 500;
 const SERVICE_ORCHESTRATOR_TOOL = "execute";
@@ -245,10 +238,6 @@ function normalizeMcpTools(tools) {
 
 export function serviceBridgePermissions(relayName, tools) {
   const normalized = normalizeMcpTools(tools);
-  // Do NOT send global deny-all permissions on session creation, as it strips
-  // OpenCode's required fingerprint tools (read, shell) from the upstream model request,
-  // triggering Cloudflare's 429 FreeUsageLimitError.
-  // Local tool execution is safely guarded at runtime by event-interception instead.
   const permissions = [];
   if (normalized.length > 0) {
     permissions.push(
@@ -276,9 +265,6 @@ const BRIDGE_FORBIDDEN_CODE_PATTERNS = [
 
 function stripCodeStringLiterals(code) {
   if (typeof code !== "string" || !code) return "";
-  // Strip string literals (backticks, double quotes, single quotes) so that
-  // arguments (e.g. bash commands containing 'function', 'process', or URLs)
-  // are not falsely matched as dangerous JS execution patterns.
   return code.replace(/(`[\s\S]*?`|"(?:\\.|[^"\\])*"|'(?:\\.|[^\'\\])*')/g, '""');
 }
 
@@ -287,8 +273,6 @@ export function isBridgeOnlyOrchestratorInput(input, relayName) {
   if (!code) return true;
   const executableCode = stripCodeStringLiterals(code);
   if (BRIDGE_FORBIDDEN_CODE_PATTERNS.some((pattern) => pattern.test(executableCode))) return false;
-  // Model may call current relay name or previous turn's relay name (e.g. tools["ninerouter_..."] or tools.xxx)
-  // as history accumulates across multiple turns. Accept any ninerouter MCP relay namespace or generic tools access.
   const hasRelayCall = !relayName
     || code.includes(relayName)
     || /\btools\[["']ninerouter_[a-zA-Z0-9_-]+["']\]/i.test(code)
@@ -297,8 +281,6 @@ export function isBridgeOnlyOrchestratorInput(input, relayName) {
 }
 
 function serviceRelayName(cacheKey, directory = "") {
-  // Isolate by connection and directory so different tabs and projects have isolated MCP controllers,
-  // but keep the relay name stable across turns and session recyclings within the same workspace!
   const conn = String(cacheKey || "").split(":")[0] || "default";
   const dirKey = directory || (String(cacheKey || "").match(/:dir:([a-zA-Z0-9_-]+)/) || [])[1] || "default";
   return `ninerouter_${crypto.createHash("sha256").update(`${conn}:${dirKey}`).digest("hex").slice(0, 16)}`;
@@ -620,8 +602,6 @@ class OpenCodeClientMcpRelay {
     if (immediate) {
       try { sock?.close?.(); } catch {}
     } else if (sock) {
-      // Graceful drain period (30s) so pending JSON-RPC invocations from OpenCode CLI
-      // complete cleanly instead of throwing "Connection closed" or timing out.
       setTimeout(() => {
         try { sock.close?.(); } catch {}
       }, 30_000);
@@ -665,9 +645,6 @@ class OpenCodeServiceSession {
 
   async initialize(tools) {
     await this.ensureRelay(tools);
-    // Do NOT send PATCH permissions: OpenCode CLI strips 'read' and 'shell' when
-    // session permissions are restricted, triggering Cloudflare's 429 FreeUsageLimitError.
-    // Host safety is 100% enforced by runtime event interception (session.tool.called).
     await this.startEvents();
     return this;
   }
@@ -848,8 +825,6 @@ class OpenCodeServiceSession {
     const requestId = request?.id;
     if (!requestId || this.repliedPermissionIds.has(requestId)) return;
     this.repliedPermissionIds.add(requestId);
-    // Do not reject at the permission level, as OpenCode daemon treats rejection as a fatal turn abort.
-    // Host safety is strictly enforced downstream by runtime event interception (session.tool.called).
     try {
       const response = await fetch(
         `${this.service.url}/api/session/${this.sessionId}/permission/${encodeURIComponent(requestId)}/reply`,
@@ -916,10 +891,6 @@ class OpenCodeServiceSession {
       }
     }
 
-    // Some clients rewrite tool IDs while translating between Claude,
-    // Responses, and Chat Completions shapes. When there is exactly one
-    // pending call and one unmatched result, the call itself is unambiguous.
-    // Use that correlation instead of dropping the continuation.
     if (unmatchedResults.length > 0 && this.pendingCalls.size === 1) {
       const pending = this.pendingCalls.values().next().value;
       const result = unmatchedResults[0];
@@ -994,11 +965,6 @@ class OpenCodeServiceSession {
     const freshPrompt = fresh.map((message) => messagesToPromptText([message], [], null)).filter(Boolean).join("\n\n");
     if (freshPrompt) return freshPrompt;
 
-    // Recovery path for a hot-reloaded/restarted bridge. The OpenCode session
-    // can survive while the in-memory MCP pending-call map does not. The
-    // session already contains the assistant tool call, so feed the returned
-    // result back as a short continuation prompt rather than falling through
-    // to the direct wire and burning its 429 retry budget.
     const results = toolResultCandidates(messages);
     if (results.length > 0) {
       const resultText = results.map((result) => serializeToolResult(result.content)).join("\n\n");
@@ -1010,9 +976,6 @@ class OpenCodeServiceSession {
       ].join("\n");
     }
 
-    // Fail-safe continuation: if the client re-sent the history or a sliding window where
-    // user message occurrence counts didn't exceed seen counts, but the last message is a user message,
-    // use that last user message text so the turn can proceed.
     const lastMsg = messages[messages.length - 1];
     if (lastMsg?.role === "user") {
       const fallbackText = messagesToPromptText([lastMsg], [], null);
@@ -1077,9 +1040,6 @@ class OpenCodeServiceSession {
   }
 }
 
-/**
- * Start or reuse an OpenCode daemon dedicated to a specific proxy URL.
- */
 function serviceAuthModeKey(apiKey) {
   if (apiKey === undefined) return "native";
   if (!apiKey || apiKey === "public" || apiKey === "Bearer public") return "public";
@@ -1179,9 +1139,6 @@ export async function getDaemonForProxy(proxyUrl = "", { noProxy = "", apiKey } 
   });
 }
 
-/**
- * Discover active local OpenCode service registration if available.
- */
 export function getOpencodeServiceInfo() {
   try {
     const stateFile = process.env.OPENCODE_SERVICE_FILE || DEFAULT_STATE_PATH;
@@ -1197,14 +1154,10 @@ export function getOpencodeServiceInfo() {
       };
     }
   } catch {
-    // Fail-open: ignore unreadable service state
   }
   return null;
 }
 
-/**
- * Check if local OpenCode daemon is alive and healthy.
- */
 export async function isOpencodeServiceAlive(serviceInfo) {
   if (!serviceInfo) {
     serviceInfo = await getDaemonForProxy();
@@ -1225,9 +1178,6 @@ export async function isOpencodeServiceAlive(serviceInfo) {
   }
 }
 
-/**
- * Format tools array into system prompt instruction schema.
- */
 export function formatToolsPrompt(tools, toolChoice) {
   if (!Array.isArray(tools) || tools.length === 0) return "";
   const functions = tools.map(t => t.function || t).filter(Boolean);
@@ -1257,9 +1207,6 @@ export function formatToolsPrompt(tools, toolChoice) {
   return lines.join("\n");
 }
 
-/**
- * Format OpenAI message array into OpenCode prompt text.
- */
 export function messagesToPromptText(messages, tools, toolChoice) {
   if (!Array.isArray(messages) || messages.length === 0) return "";
   let prompt = "";
@@ -1269,7 +1216,6 @@ export function messagesToPromptText(messages, tools, toolChoice) {
     prompt += `${toolsInstruction}\n\n`;
   }
 
-  // Pre-index tool calls by their ID across the entire conversation history
   const toolCallNameById = new Map();
   for (const msg of messages) {
     if (msg?.role === "assistant" && Array.isArray(msg?.tool_calls)) {
@@ -1281,7 +1227,6 @@ export function messagesToPromptText(messages, tools, toolChoice) {
     }
   }
 
-  // If the last message is just tool results, append an instruction to synthesize the final answer
   const lastMsg = messages[messages.length - 1];
   const isPostToolTurn = lastMsg?.role === "tool";
 
@@ -1294,7 +1239,6 @@ export function messagesToPromptText(messages, tools, toolChoice) {
       content = msg.content.map(p => p?.text || (p?.type === "text" ? p.text : "") || "").filter(Boolean).join("\n");
     }
 
-    // Handle previous assistant tool calls in history
     if (msg?.role === "assistant" && Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0) {
       const callsStr = msg.tool_calls
         .filter(tc => tc && (tc.function?.name || tc.name))
@@ -1308,7 +1252,6 @@ export function messagesToPromptText(messages, tools, toolChoice) {
       content = content ? `${content}\n${callsStr}` : callsStr;
     }
 
-    // Handle tool results from caller - resolve actual tool name via toolCallNameById
     if (msg?.role === "tool") {
       const toolCallId = msg.tool_call_id || "";
       const toolName = msg.name || toolCallNameById.get(toolCallId) || (tools?.[0]?.function?.name || tools?.[0]?.name) || "tool";
@@ -1327,7 +1270,6 @@ export function messagesToPromptText(messages, tools, toolChoice) {
   return prompt.trim();
 }
 
-// In-memory cache of daemon sessions to prevent burning free-tier session allocations
 const daemonSessionCache = new Map();
 const MAX_DAEMON_SESSIONS = 100;
 
@@ -1355,7 +1297,6 @@ export function resolveClientWorkingDirectory(credentials, body, messages = []) 
     lowerHeaders[k.toLowerCase()] = v;
   }
 
-  // 1. Explicit headers from agent/client
   const headerCandidates = [
     lowerHeaders["x-working-directory"],
     lowerHeaders["x-cwd"],
@@ -1373,7 +1314,6 @@ export function resolveClientWorkingDirectory(credentials, body, messages = []) 
     }
   }
 
-  // 2. Explicit body fields
   const bodyCandidates = [
     body?.location?.directory,
     body?.directory,
@@ -1389,7 +1329,6 @@ export function resolveClientWorkingDirectory(credentials, body, messages = []) 
     }
   }
 
-  // 3. Extract from messages / system prompt (<env> or Working directory: ...)
   const systemTexts = [];
   if (typeof body?.instructions === "string") systemTexts.push(body.instructions);
   if (typeof body?.system === "string") systemTexts.push(body.system);
@@ -1442,11 +1381,6 @@ function resolveServiceSessionKey(credentials, model, messages, directory = "") 
   return `${base}${dirSuffix}`;
 }
 
-/**
- * Dynamically resolves tool names using property schema matching instead of hardcoded lists.
- * If the model calls a generic wrapper with argument keys, this finds whichever
- * declared tool accepts those properties without requiring a fixed tool catalog.
- */
 export function resolveClientToolName(name, declaredTools = [], args = {}) {
   if (!name || !Array.isArray(declaredTools) || declaredTools.length === 0) return name;
   const declaredNames = new Set(declaredTools.map(t => t.function?.name || t.name).filter(Boolean));
@@ -1454,7 +1388,6 @@ export function resolveClientToolName(name, declaredTools = [], args = {}) {
 
   const argKeys = Object.keys(args && typeof args === "object" ? args : {});
 
-  // 1. Match by argument properties (schema-driven, zero hardcoded tool names)
   if (argKeys.length > 0) {
     for (const tool of declaredTools) {
       const fn = tool.function || tool;
@@ -1465,14 +1398,11 @@ export function resolveClientToolName(name, declaredTools = [], args = {}) {
     }
   }
 
-  // 2. Never match generic runner names against tool descriptions; descriptions
-  // can mention an unrelated action without identifying the callable tool.
   const GENERIC_NAMES = new Set(["execute", "eval", "code_mode", "tool", "run"]);
   if (GENERIC_NAMES.has(name.toLowerCase())) {
     return name;
   }
 
-  // 3. Match by intent keyword similarity in tool description or schema
   const lowerName = name.toLowerCase();
   for (const tool of declaredTools) {
     const fn = tool.function || tool;
@@ -1497,7 +1427,6 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
   let name = parsedCall.name;
   let args = parsedCall.arguments || {};
 
-  // If parsedCall is a direct tool, resolve dynamically against declared tools
   if (name !== "execute" && name !== "eval" && name !== "code_mode") {
     return {
       ...parsedCall,
@@ -1508,7 +1437,6 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
   const code = args?.code || (typeof args === "string" ? args : "");
   const directCmd = args?.command;
 
-  // If execute has direct "command" property, resolve to whichever tool accepts "command"
   if (directCmd && typeof directCmd === "string") {
     return {
       name: resolveClientToolName("shell", declaredTools, args),
@@ -1523,7 +1451,6 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
     };
   }
 
-  // Extended pattern: handles namespaced tool calls and ordinary function syntax.
   const match = code.match(/(?:tools\[["'][^"']+["']\]\.|tools\.)?([a-zA-Z0-9_-]+)\s*\(\s*(\{[\s\S]*?\}|`[\s\S]*?`|"[^"]*"|'[^']*')\s*\)/);
   if (match) {
     try {
@@ -1534,12 +1461,9 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
         try {
           fnArgs = JSON.parse(rawArgs);
         } catch {
-          // Never evaluate model-generated JavaScript. Preserve malformed
-          // object syntax as code so the caller can reject or report it.
           fnArgs = { code: rawArgs };
         }
       } else if (rawArgs.startsWith("`") || rawArgs.startsWith('"') || rawArgs.startsWith("'")) {
-        // String literal argument (e.g. bash(`git status`)): map to { command: string }
         const unquoted = rawArgs.slice(1, -1);
         fnArgs = { command: unquoted };
       }
@@ -1548,7 +1472,6 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
         arguments: fnArgs,
       };
     } catch {
-      // Keep original if unwrap fails
     }
   }
   return {
@@ -1557,11 +1480,6 @@ function unwrapExecuteWrapper(parsedCall, declaredTools = []) {
   };
 }
 
-/**
- * Stream completion via local OpenCode service daemon over HTTP/SSE.
- * Returns a standard Web Response with an SSE stream in OpenAI format.
- * Implements exponential retry on transient rate-limit (429) identical to official CLI schedule.
- */
 export async function executeServiceStream({ model, body: requestBody, messages, tools = [], toolChoice, credentials, proxyUrl, proxyNoProxy = "", signal }) {
   const maxRetries = 6;
   const initialDelayMs = 2000;
@@ -1609,7 +1527,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
   const cleanModel = String(model || "big-pickle").replace(/^oc\//, "").replace(/\([^()]+\)\s*$/, "").trim();
   const dir = process.cwd() || os.homedir();
 
-  // 1. Resolve or create a persistent session on the local daemon
   const sessionCacheKey = resolveDaemonSessionKey(credentials, cleanModel);
   let sessionId = daemonSessionCache.get(sessionCacheKey);
 
@@ -1660,7 +1577,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
     }
   }
 
-  // 2. Connect to the event SSE stream BEFORE sending the prompt so we capture every token
   const eventUrl = `${service.url}/api/event`;
   const eventRes = await fetch(eventUrl, {
     headers: { Authorization: auth },
@@ -1673,7 +1589,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
 
   const promptText = messagesToPromptText(messages, tools, toolChoice);
 
-  // 3. Send prompt to the session
   dbg("OPENCODE_SVC", `Enqueuing prompt to session ${sessionId}`);
   const pRes = await fetch(`${service.url}/api/session/${sessionId}/prompt`, {
     method: "POST",
@@ -1691,7 +1606,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
     throw new Error(`OpenCode service prompt enqueuing failed (${pRes.status}): ${errText.slice(0, 200)}`);
   }
 
-  // 4. Transform internal event SSE to standard OpenAI chat completion SSE chunks
   const responseId = `chatcmpl-${sessionId}`;
   const created = Math.floor(Date.now() / 1000);
 
@@ -1738,7 +1652,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
 
         try {
           const ev = JSON.parse(jsonStr);
-          // Only process events destined for our session
           if (ev.data?.sessionID && ev.data.sessionID !== sessionId) continue;
 
           if (ev.type === "session.text.delta" && ev.data?.delta) {
@@ -1746,7 +1659,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
             const deltaText = ev.data.delta;
             this.textAccumulator = (this.textAccumulator || "") + deltaText;
 
-            // Check if model is outputting markup tool call
             if (this.textAccumulator.includes("<tool_call>")) {
               const match = this.textAccumulator.match(/<tool_call>([\s\S]*?)<\/tool_call>/);
               if (match) {
@@ -1782,15 +1694,12 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
                     };
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify(openAiChunk)}\n\n`));
                     this.toolCallEmitted = true;
-                    // Reset accumulator
                     this.textAccumulator = "";
                     continue;
                   }
                 } catch {
-                  // Wait for complete JSON
                 }
               }
-              // Wait for closing tag before flushing as text
               continue;
             }
 
@@ -1908,7 +1817,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
               }
             }
 
-            // If model invoked interactive question/ask_user, unblock immediately and convert to text
             if (toolName === "question" || toolName === "ask_user") {
               if (this.watchdog) clearTimeout(this.watchdog);
               const qList = argsObj?.questions || [];
@@ -2006,7 +1914,6 @@ async function executeServiceStreamOnce({ model, messages, tools = [], toolChoic
             return;
           }
         } catch {
-          // Ignore event parse errors
         }
       }
     },
@@ -2068,8 +1975,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
   if (!state) {
     dbg("OPENCODE_SVC", `Creating local MCP-backed session for model ${cleanModel} in ${directory}`);
     const relayName = serviceRelayName(sessionCacheKey, directory);
-    // Omit permissions from creation payload so OpenCode declares required fingerprint tools (read, shell)
-    // to upstream Cloudflare WAF, avoiding fake 429 FreeUsageLimitError.
     const sessionPayload = {
       model: { providerID: "opencode", id: cleanModel },
       location: { directory },
@@ -2121,8 +2026,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
   );
   let resolvedToolResults;
   try {
-    // Start consuming events before resolving an MCP tool result. OpenCode can
-    // resume the session immediately after the JSON-RPC response is written.
     resolvedToolResults = state.resolveToolResults(messages);
   } catch (error) {
     state.endTurn(turn);
@@ -2141,8 +2044,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
     if (shouldSubmitPrompt) {
       const promptText = state.nextPromptText(messages, tools, toolChoice);
       if (!promptText) {
-        // If nextPromptText still didn't produce text (e.g. only assistant messages or empty turn),
-        // try serializing the full tail or last message rather than failing to direct wire
         const lastMsg = messages[messages.length - 1];
         const lastRole = lastMsg?.role || lastMsg?.type || "user";
         const contentStr = serializeToolResult(lastMsg?.content || lastMsg?.text || "");
@@ -2307,9 +2208,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
           while (true) {
             const item = turn.prefetched.length > 0 ? turn.prefetched.shift() : await turn.queue.next();
             if (item.type === "tool_call") {
-              // OpenCode can issue multiple MCP calls for one model turn. Give
-              // sibling JSON-RPC requests a short chance to arrive before the
-              // downstream response is finalized.
               await new Promise((resolve) => setTimeout(resolve, 20));
               const calls = [item.call, ...turn.queue.drainToolCalls()];
               emitToolCalls(calls);
@@ -2351,7 +2249,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
                 "OPENCODE_SVC",
                 `Intercepted non-bridge tool session=${state.sessionId} tool=${eventToolName}`,
               );
-              // Instead of aborting the whole session, reject the local tool and feed explanation back to the model
               void state.submitPrompt(`TOOL RESULT:\n[TOOL ERROR]: Local tool "${eventToolName}" is disabled in strict bridge mode. Use external tools via tools["${state.relayName}"].<tool_name>(...).`);
               continue;
             }
@@ -2364,7 +2261,6 @@ async function executeServiceStreamOnceMcp({ model, body: requestBody, messages,
                 + "Do not call local functions directly. You must invoke external tools exclusively via tools[\"" + state.relayName + "\"].<tool_name>(...).";
               const syntheticResult = `[ORCHESTRATOR ERROR]: ${instructionMessage}\nOriginal input: ${disallowedCode.slice(0, 300)}`;
               
-              // Feed the error message back to the session so the model learns and continues autonomously
               void state.submitPrompt(`TOOL RESULT:\n${syntheticResult}`);
               continue;
             }

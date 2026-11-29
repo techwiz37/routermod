@@ -1,9 +1,5 @@
 import { CF_API, CF_TOKEN, CF_ZONE, CF_PUBLIC_DOMAIN } from "./config.js";
 
-// The public subdomain is a Cloudflare *Worker route* (r<shortId>.<domain>),
-// not a per-user DNS record we own. We only look it up so the UI can warn the
-// user when the worker route is missing — we never create or delete records
-// with a token this app doesn't control.
 
 function authHeaders() {
   return { Authorization: `Bearer ${CF_TOKEN}` };

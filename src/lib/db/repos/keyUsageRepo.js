@@ -15,26 +15,12 @@ export function getKeyInFlight(key) {
   return key ? inFlight[key] || 0 : 0;
 }
 
-/**
- * Calculate the start and end of the current quota cycle.
- * Uses fixed cycles that reset at predictable times:
- * - 1m: resets every minute (e.g., 14:00:00, 14:01:00, 14:02:00) - for testing
- * - 1h: resets every hour (e.g., 14:00, 15:00, 16:00)
- * - 24h: resets at midnight UTC every day
- * - 7d: resets at midnight UTC every Monday
- * - 30d: resets at midnight UTC on the 1st of each month
- * 
- * @param {string} window - Window type (1m, 1h, 24h, 7d, 30d)
- * @returns {{ start: string, end: string, resetAt: string }} ISO timestamps
- */
 export function getQuotaCycle(window, options = {}) {
   const now = Date.now();
   const windowMs = tokenWindowMs(window);
   const baselineMs = Date.parse(options.cycleStart || "");
   const resetEnabled = options.resetEnabled !== false;
 
-  // When token reset is disabled there is no upcoming reset — keep a stable
-  // window that starts at the key's baseline so usage never rolls over.
   if (!resetEnabled) {
     const start = Number.isFinite(baselineMs) ? baselineMs : now;
     return {
@@ -48,7 +34,6 @@ export function getQuotaCycle(window, options = {}) {
   let cycleStart, cycleEnd;
   
   if (window === "1m") {
-    // Reset every minute (for testing) - e.g., 14:23:00, 14:24:00, 14:25:00
     const nowDate = new Date(now);
     cycleStart = new Date(Date.UTC(
       nowDate.getUTCFullYear(),
@@ -60,7 +45,6 @@ export function getQuotaCycle(window, options = {}) {
     ));
     cycleEnd = new Date(cycleStart.getTime() + windowMs);
   } else if (window === "24h") {
-    // Reset at midnight UTC
     const nowDate = new Date(now);
     cycleStart = new Date(Date.UTC(
       nowDate.getUTCFullYear(),
@@ -70,15 +54,12 @@ export function getQuotaCycle(window, options = {}) {
     ));
     cycleEnd = new Date(cycleStart.getTime() + windowMs);
   } else if (window === "7d" || window === "30d") {
-    // Fixed 7d/30d cycle anchored to key creation (or last reset), NOT the
-    // Unix epoch. Anchoring to epoch made a brand-new 30d key show ~7d left.
     const anchor = Number.isFinite(baselineMs) ? baselineMs : now;
     const elapsed = Math.max(0, now - anchor);
     const cycles = Math.floor(elapsed / windowMs);
     cycleStart = new Date(anchor + cycles * windowMs);
     cycleEnd = new Date(cycleStart.getTime() + windowMs);
   } else {
-    // 1h or any other: simple modulo-based cycle
     cycleStart = new Date(Math.floor(now / windowMs) * windowMs);
     cycleEnd = new Date(cycleStart.getTime() + windowMs);
   }
@@ -152,8 +133,6 @@ export async function getKeyLiveStats(key, { window = "24h", cycleStart = null, 
     [key, new Date(Date.now() - 60000).toISOString()]
   );
 
-  // All-time counters so unlimited keys still show real consumption even
-  // though their quota window never accumulates a balance.
   const lifetime = db.get(
     `SELECT COUNT(*) AS requests,
             COALESCE(SUM(promptTokens + completionTokens), 0) AS tokensUsed

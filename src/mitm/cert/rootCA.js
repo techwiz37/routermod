@@ -12,7 +12,7 @@ function isCertExpired(certPath) {
     const expiryThreshold = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
     return cert.validity.notAfter < expiryThreshold;
   } catch {
-    return true; // treat unreadable cert as expired
+    return true;
   }
 }
 
@@ -24,8 +24,8 @@ function generateRootCA() {
   }
   if (exists) {
     console.log("🔐 Root CA expired or expiring soon — regenerating...");
-    try { fs.unlinkSync(ROOT_CA_KEY_PATH); } catch { /* ignore */ }
-    try { fs.unlinkSync(ROOT_CA_CERT_PATH); } catch { /* ignore */ }
+    try { fs.unlinkSync(ROOT_CA_KEY_PATH); } catch {  }
+    try { fs.unlinkSync(ROOT_CA_CERT_PATH); } catch {  }
   }
 
   if (!fs.existsSync(MITM_DIR)) {
@@ -50,7 +50,7 @@ function generateRootCA() {
   ];
 
   cert.setSubject(attrs);
-  cert.setIssuer(attrs); // Self-signed
+  cert.setIssuer(attrs);
 
   cert.setExtensions([
     {
@@ -129,8 +129,8 @@ function generateLeafCert(domain, rootCA) {
     {
       name: "subjectAltName",
       altNames: [
-        { type: 2, value: domain }, // DNS
-        { type: 2, value: `*.${domain}` } // Wildcard
+        { type: 2, value: domain },
+        { type: 2, value: `*.${domain}` }
       ]
     }
   ]);

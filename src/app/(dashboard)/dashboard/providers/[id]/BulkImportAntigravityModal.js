@@ -6,12 +6,9 @@ import { Button, Modal } from "@/shared/components";
 import { SurfaceSkinContext } from "@/shared/components/SurfaceSkinContext";
 import { translate } from "@/i18n/runtime";
 
-// Step 1: key validation
-// Step 2: email list input
-// Step 3: live terminal output
 
 export default function BulkImportAntigravityModal({ isOpen, onClose }) {
-  const [step, setStep] = useState(1); // 1 | 2 | 3
+  const [step, setStep] = useState(1);
   const [key, setKey] = useState("");
   const [keyError, setKeyError] = useState("");
   const [keyLoading, setKeyLoading] = useState(false);
@@ -25,12 +22,10 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
   const termRef = useRef(null);
   const sseRef = useRef(null);
 
-  // Auto-scroll terminal
   useEffect(() => {
     if (termRef.current) termRef.current.scrollTop = termRef.current.scrollHeight;
   }, [logLines]);
 
-  // SSE listener when jobId set
   useEffect(() => {
     if (!jobId) return;
     const es = new EventSource(`/api/providers/antigravity/bot-bulk?jobId=${jobId}`, { withCredentials: true });
@@ -45,7 +40,7 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
           if (data.error) setBotError(data.error);
           es.close();
         }
-      } catch { /* ignore parse errors */ }
+      } catch {  }
     };
     es.onerror = () => {
       setDone(true);
@@ -72,7 +67,6 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
 
   const handleClose = () => { resetAll(); onClose(); };
 
-  // Step 1: validate key
   const handleValidateKey = async () => {
     const k = key.trim();
     if (!k) { setKeyError(translate("Enter an access key first.")); return; }
@@ -91,8 +85,6 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
       } else if (res.status === 401) {
         setKeyError("Session is invalid. Please log in again.");
       } else {
-        // Any other response (including 400 from empty email list = key was valid)
-        // 400 = key valid, email kosong/invalid → key OK
         if (res.status === 400 || res.ok) {
           setStep(2);
         } else {
@@ -107,10 +99,8 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
     }
   };
 
-  // Step 2: start bot
   const handleStart = async () => {
     const lines = emailText.trim().split("\n").map(l => l.trim()).filter(Boolean);
-    // Keep full "email|password" entry; filter only lines that have a valid email
     const entries = lines.filter(l => l.includes("@"));
     if (entries.length === 0) {
       setEmailError("Invalid format or no valid email. Use: email@domain.com or email|password per line.");
@@ -150,7 +140,7 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
   return (
     <SurfaceSkinContext.Provider value="antares">
     <Modal isOpen={isOpen} onClose={handleClose} title={title} size={step === 3 ? "lg" : "md"}>
-      {/* ── STEP 1: Key input ── */}
+      {}
       {step === 1 && (
         <div className="space-y-4">
           <p className="text-xs text-text-muted leading-relaxed">
@@ -179,7 +169,7 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
         </div>
       )}
 
-      {/* ── STEP 2: Email list ── */}
+      {}
       {step === 2 && (
         <div className="space-y-4">
           <p className="text-xs text-text-muted leading-relaxed">
@@ -211,10 +201,10 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
         </div>
       )}
 
-      {/* ── STEP 3: Terminal ── */}
+      {}
       {step === 3 && (
         <div className="space-y-3">
-          {/* Terminal header */}
+          {}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-t-lg bg-[var(--color-border)] border-2 border-[var(--color-border)] border-b-0">
             <span className="size-3 rounded-full bg-red-500" />
             <span className="size-3 rounded-full bg-amber-400" />
@@ -236,7 +226,7 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
             )}
           </div>
 
-          {/* Terminal body */}
+          {}
           <div
             ref={termRef}
             className="rounded-b-lg border-2 border-[var(--color-border)] border-t-0 bg-[#0d1117] p-3 font-mono text-[11px] text-green-400 leading-relaxed overflow-y-auto"
@@ -265,7 +255,7 @@ export default function BulkImportAntigravityModal({ isOpen, onClose }) {
             )}
           </div>
 
-          {/* Summary */}
+          {}
           {done && summary && (
             <div className="flex items-center gap-3 rounded-lg border-2 border-[var(--color-border)] bg-[var(--color-surface-2)] px-4 py-2.5 font-mono text-xs shadow-[2px_2px_0_var(--color-border)]">
               <span className="text-text-muted">{translate("Result:")}</span>

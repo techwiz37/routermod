@@ -15,7 +15,7 @@ const CLUSTERS = [
 ];
 
 export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
-  const [phase, setPhase] = useState("detecting"); // detecting | found | not-found | importing
+  const [phase, setPhase] = useState("detecting");
   const [detectResult, setDetectResult] = useState(null);
   const [existingConnection, setExistingConnection] = useState(null);
   const [error, setError] = useState(null);
@@ -210,7 +210,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
   return (
     <Modal isOpen={isOpen} title={translate("Connect Xiaomi MiMo")} onClose={onClose} size="lg">
       <div className="flex flex-col gap-3.5">
-        {/* Detecting */}
+        {}
         {phase === "detecting" && (
           <div className="text-center py-6">
             <div className="size-12 mx-auto mb-3 rounded-full bg-primary/10 flex items-center justify-center">
@@ -222,7 +222,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           </div>
         )}
 
-        {/* Importing */}
+        {}
         {phase === "importing" && (
           <div className="text-center py-6">
             <div className="size-12 mx-auto mb-3 rounded-full bg-primary/10 flex items-center justify-center">
@@ -234,7 +234,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           </div>
         )}
 
-        {/* Found local desktop credentials */}
+        {}
         {phase === "found" && detectResult && (
           <div className="flex flex-col gap-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-text-muted px-0.5">
@@ -300,7 +300,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           </div>
         )}
 
-        {/* No local desktop credentials */}
+        {}
         {phase === "not-found" && (
           <div className="flex flex-col gap-3">
             <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
@@ -325,7 +325,7 @@ export default function XiaomiMimoAuthModal({ isOpen, onSuccess, onClose }) {
           </div>
         )}
 
-        {/* Cluster selection sub-modal */}
+        {}
         {showClusterModal && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
             <div className="relative w-full max-w-sm bg-surface border border-border-subtle rounded-[14px] shadow-2xl p-5 flex flex-col gap-3.5 animate-in zoom-in-95 duration-150">

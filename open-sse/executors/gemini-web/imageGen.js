@@ -1,10 +1,3 @@
-// Gemini Web image generation (DOM capture).
-//
-// Ask the web UI to generate an image, wait for the generated <img> to land in
-// the reply bubble (the "Creating your image" phase keeps the thinking overlay
-// up — reuse that marker as the still-working signal), then download the
-// (possibly blob:) image in-page as base64. Verified live: 1024×572 blob image
-// in ~26s.
 
 const POLL_INTERVAL_MS = 1000;
 const IMAGE_TIMEOUT_MS = 120000;
@@ -42,14 +35,11 @@ async function readImageState(page) {
 
 async function fetchImageAsBase64(page, src) {
   const result = await page.evaluate(async (url) => {
-    // data: URL — decode directly
     if (url.startsWith("data:")) {
       const r = await fetch(url);
       const blob = await r.blob();
       return { ok: true, mime: blob.type || "image/png", b64: url.slice(url.indexOf(",") + 1) };
     }
-    // blob:/same-origin images render untainted — canvas gives the bytes
-    // without a network round-trip (the blob may already be revoked).
     try {
       const img = await new Promise((resolve, reject) => {
         const el = new Image();
@@ -64,7 +54,6 @@ async function fetchImageAsBase64(page, src) {
       const dataUrl = canvas.toDataURL("image/png");
       return { ok: true, mime: "image/png", b64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
     } catch {
-      /* fall through to fetch */
     }
     try {
       const response = await fetch(url);
@@ -89,11 +78,6 @@ export function buildImagePrompt(prompt, size) {
   return `Generate an image${hints}: ${prompt}`;
 }
 
-/**
- * Wait for the generated image inside the reply that follows the just-sent
- * message and return it as base64. Completion: an <img> with a real
- * (non-gstatic, loaded) source is present and the turn is no longer working.
- */
 export async function waitForGeminiImage(page, { timeoutMs = IMAGE_TIMEOUT_MS, signal }) {
   const started = Date.now();
   let sawActivity = false;

@@ -38,7 +38,7 @@ export async function POST(request) {
       email: email || null,
       providerSpecificData: {
         profileArn: tokenData.profileArn,
-        authMethod: provider, // "google" or "github"
+        authMethod: provider,
         provider: provider.charAt(0).toUpperCase() + provider.slice(1),
       },
       testStatus: "active",

@@ -81,7 +81,7 @@ export default function MediaProviderDetailPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
           <p className="an-eyebrow min-w-0">
@@ -172,7 +172,7 @@ export default function MediaProviderDetailPage() {
         </p>
       </header>
 
-      {/* ---- Notices ---- */}
+      {}
       {!isCustom && provider.kindNotice?.[kind] && (
         <ProviderAlert variant="warning" title={translate("Notice")}>
           {provider.kindNotice[kind]}
@@ -201,14 +201,14 @@ export default function MediaProviderDetailPage() {
         </ProviderAlert>
       )}
 
-      {/* Connections */}
+      {}
       {!isCustom && provider.noAuth ? (
         <NoAuthProxyCard providerId={id} />
       ) : (
         <ConnectionsCard providerId={id} isOAuth={false} />
       )}
 
-      {/* Models - hidden for tts/webSearch/webFetch (provider IS the model); custom uses prefix as alias */}
+      {}
       {kind !== "tts" && kind !== "webSearch" && kind !== "webFetch" && (
         <ModelsCard
           providerId={id}
@@ -217,7 +217,7 @@ export default function MediaProviderDetailPage() {
         />
       )}
 
-      {/* Provider Info — config-driven, supports searchConfig, fetchConfig, ttsConfig, embeddingConfig, systemoneConfig, searchViaChat */}
+      {}
       {!isCustom && (provider.searchConfig || provider.fetchConfig || provider.ttsConfig || provider.sttConfig || provider.embeddingConfig || provider.systemoneConfig || provider.searchViaChat) && (
         <ProviderInfoCard
           config={
@@ -233,7 +233,7 @@ export default function MediaProviderDetailPage() {
         />
       )}
 
-      {/* Example — per kind */}
+      {}
       {kind === "embedding" && (
         <EmbeddingExampleCard providerId={id} customAlias={customNode?.prefix} />
       )}

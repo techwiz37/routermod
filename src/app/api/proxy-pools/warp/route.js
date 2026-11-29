@@ -17,10 +17,9 @@ export async function GET() {
   }, { headers });
 }
 
-/** POST /api/proxy-pools/warp  { action: "hop" } */
 export async function POST(request) {
   let body = {};
-  try { body = await request.json(); } catch { /* empty body ok */ }
+  try { body = await request.json(); } catch {  }
   const action = body?.action || "hop";
   if (action !== "hop") {
     return NextResponse.json({ error: "Unknown action" }, { status: 400, headers });

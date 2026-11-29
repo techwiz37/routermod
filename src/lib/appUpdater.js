@@ -22,17 +22,17 @@ function killMitmByPidFile() {
 
     if (process.platform === "win32") {
       try { execSync(`taskkill /F /T /PID ${pid}`, { stdio: "ignore", windowsHide: true, timeout: 3000 }); } catch {
-        try { execSync(`powershell -NonInteractive -WindowStyle Hidden -Command "Stop-Process -Id ${pid} -Force"`, { stdio: "ignore", windowsHide: true, timeout: 3000 }); } catch { /* best effort */ }
+        try { execSync(`powershell -NonInteractive -WindowStyle Hidden -Command "Stop-Process -Id ${pid} -Force"`, { stdio: "ignore", windowsHide: true, timeout: 3000 }); } catch {  }
       }
     } else {
       try {
         execSync(`sudo -n kill -9 ${pid} 2>/dev/null`, { stdio: "ignore", timeout: 3000 });
       } catch {
-        try { process.kill(pid, "SIGKILL"); } catch { /* best effort */ }
+        try { process.kill(pid, "SIGKILL"); } catch {  }
       }
     }
-    try { fs.unlinkSync(mitmPidFile); } catch { /* best effort */ }
-  } catch { /* best effort */ }
+    try { fs.unlinkSync(mitmPidFile); } catch {  }
+  } catch {  }
 }
 
 function collectAppPids() {
@@ -56,7 +56,7 @@ function collectAppPids() {
           if (match && match[1] && match[1] !== process.pid.toString()) pids.push(match[1]);
         }
       });
-    } catch { /* no processes */ }
+    } catch {  }
 
     for (const procName of ["cloudflared", "tray_windows_release"]) {
       try {
@@ -66,7 +66,7 @@ function collectAppPids() {
           const pid = l.trim();
           if (pid && !isNaN(pid)) pids.push(pid);
         });
-      } catch { /* not running */ }
+      } catch {  }
     }
   } else {
     try {
@@ -84,7 +84,7 @@ function collectAppPids() {
           if (pid && !isNaN(pid) && pid !== process.pid.toString()) pids.push(pid);
         }
       });
-    } catch { /* no processes */ }
+    } catch {  }
   }
 
   return pids;
@@ -117,7 +117,7 @@ function ensureRuntimeUpdater(bundledPath) {
     if (fs.existsSync(runtimePath)) {
       try {
         if (fs.statSync(bundledPath).size === fs.statSync(runtimePath).size) return runtimePath;
-      } catch { /* recopy */ }
+      } catch {  }
     }
     fs.mkdirSync(runtimeDir, { recursive: true });
     fs.copyFileSync(bundledPath, runtimePath);
@@ -139,7 +139,7 @@ export async function killAppProcesses() {
       } else {
         execSync(`kill -9 ${pid} 2>/dev/null`, { stdio: "ignore", timeout: 3000 });
       }
-    } catch { /* already dead */ }
+    } catch {  }
   });
 
   if (pids.length > 0) {

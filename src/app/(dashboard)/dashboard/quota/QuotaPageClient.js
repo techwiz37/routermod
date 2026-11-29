@@ -14,11 +14,8 @@ import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 
 const REFRESH_INTERVAL_MS = 60_000;
-/* Per-account cards can expose dozens of model quotas. Keep the default card
-   compact and let the user opt into the full list. */
 const EXTRA_QUOTA_PREVIEW = 3;
 
-/* Keep the shared dashboard vocabulary: quota health maps to AntaresStat tones. */
 const TONE = {
   default: { bar: "var(--t-accent)", label: "var(--t-star-ink)" },
   ok:      { bar: "var(--t-ok)",     label: "var(--t-ok)" },
@@ -30,7 +27,6 @@ function compact(value, locale) {
   return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value || 0);
 }
 
-/* Single-unit countdown ("2d", "8h", "45m") fits the narrow stat tiles. */
 function formatResetCountdown(value) {
   if (!value) return "—";
   const ms = new Date(value).getTime() - Date.now();
@@ -64,9 +60,6 @@ function parseQuotaRemaining(quota) {
   return { percent, remaining, used, limit };
 }
 
-/* /api/usage/{id} returns either an array of quota rows or a name-keyed map
-   (e.g. { session: { used, total, resetAt } }). Normalise both shapes so a
-   backend shape change cannot break the whole page again. */
 function normalizeQuotas(raw) {
   if (Array.isArray(raw)) {
     return raw.map((q) => ({
@@ -106,7 +99,6 @@ function QuotaBar({ percent, tone, className = "" }) {
 }
 QuotaBar.propTypes = { percent: PropTypes.number, tone: PropTypes.string, className: PropTypes.string };
 
-/* One metric in a card: stacked label/value, always readable on a phone. */
 function StatCell({ label, value, foot, color }) {
   return (
     <div className="quota-cell">
@@ -305,8 +297,6 @@ export default function QuotaPageClient() {
       if (!response.ok) throw new Error("Failed to fetch connections");
       const data = await response.json();
       setConnections(data.connections || []);
-      // /api/providers/client returns providerOptions as plain id strings;
-      // accept object shapes too so a future API change cannot blank the menu.
       const options = (data.providerOptions || []).map((p) => {
         if (typeof p === "string") return { value: p, label: AI_PROVIDERS[p]?.name || p };
         const id = p?.id ?? p?.value;
@@ -365,7 +355,6 @@ export default function QuotaPageClient() {
     return () => clearInterval(intervalRef.current);
   }, [autoRefresh, connections, fetchQuota]);
 
-  /* One glance at the fleet: mirror the dashboard's five stat tiles. */
   const summary = useMemo(() => {
     let healthy = 0, low = 0, critical = 0, remaining = 0, reporting = 0;
     for (const conn of connections) {
@@ -390,7 +379,7 @@ export default function QuotaPageClient() {
     <div className="an-scope an-shell quota-page flex w-full min-w-0 flex-col gap-4 sm:gap-5">
       <div className="an-shell-bg" aria-hidden><StarField /></div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="quota-hero">
         <div className="quota-hero-copy">
           <p className="an-eyebrow">
@@ -412,7 +401,7 @@ export default function QuotaPageClient() {
         </div>
       </header>
 
-      {/* ---- Fleet summary ---- */}
+      {}
       <div className="an-grid quota-summary">
         <AntaresStat label={translate("Connections")} icon="hub" tone="default"
           value={connectionsLoading ? "…" : summary.total} unit={translate("Acc")}
@@ -432,7 +421,7 @@ export default function QuotaPageClient() {
           className="col-span-2 sm:col-span-1" />
       </div>
 
-      {/* ---- Toolbar ---- */}
+      {}
       <div className="quota-toolbar">
         <AntaresSelect value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}
           ariaLabel={translate("Filter by provider")} options={providerOptions}
@@ -461,7 +450,7 @@ export default function QuotaPageClient() {
         </div>
       </div>
 
-      {/* ---- States ---- */}
+      {}
       {connectionsLoading && (
         <AntaresNotice variant="info" icon="progress_activity"><p>{translate("Loading connections…")}</p></AntaresNotice>
       )}
@@ -469,7 +458,7 @@ export default function QuotaPageClient() {
         <AntaresNotice variant="default" icon="cloud_off"><p>{translate("No active provider connections found")}</p></AntaresNotice>
       )}
 
-      {/* ---- Provider cards ---- */}
+      {}
       {!connectionsLoading && connections.length > 0 && (
         <div className="quota-grid">
           {connections.map((conn) => (

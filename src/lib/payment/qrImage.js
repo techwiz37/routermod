@@ -10,8 +10,6 @@ import {
   RGBLuminanceSource,
 } from "@zxing/library";
 
-// Modern phone cameras produce 48 MP photos. Anything larger is downscaled
-// before decoding, so a generous pixel cap is safe and avoids false failures.
 const MAX_INPUT_PIXELS = 60_000_000;
 const DECODE_SIDE = 1600;
 const NATIVE_PIXELS = 4_000_000;
@@ -33,7 +31,6 @@ function decodeWithZxing(gray, width, height) {
   }
 }
 
-// jsQR expects an RGBA buffer; sharp gives us one grayscale byte per pixel.
 function grayToRgba(gray) {
   const rgba = new Uint8ClampedArray(gray.length * 4);
   for (let i = 0; i < gray.length; i += 1) {
@@ -73,13 +70,6 @@ async function decodeVariant(buffer, { maxSide, threshold, sharpen }) {
   return decodeGray(image.data, image.info.width, image.info.height);
 }
 
-/**
- * Decode a QR code from an uploaded image. Screenshots are usually crisp but
- * merchant QRIS images often carry a centre logo, rounded modules, or a phone
- * photo's perspective. The image is therefore tried at native resolution, a
- * capped/upscaled size, and a few threshold/sharpen variants. ZXing runs as a
- * fallback for codes jsQR cannot read. Returns the decoded string or null.
- */
 export async function decodeQrFromImage(buffer) {
   if (!buffer?.length) return null;
 
@@ -106,7 +96,6 @@ export async function decodeQrFromImage(buffer) {
       const decoded = await decodeVariant(buffer, attempt);
       if (decoded) return decoded;
     } catch {
-      // One failed preprocessing pass must not abort the remaining attempts.
     }
   }
   return null;

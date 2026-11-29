@@ -8,8 +8,6 @@ import { refreshAndUpdateCredentials } from "@/shared/services/refreshCredential
 import { getRequestLocale } from "@/lib/i18n/requestLocale";
 import { isLeaseConnection } from "open-sse/services/minimaxCodeLease.js";
 
-// Re-exported for backwards compatibility: the implementation now lives in
-// shared/services so runtime schedulers can use it without a Next route import.
 export { refreshAndUpdateCredentials };
 
 const AUTH_EXPIRED_PATTERNS = ["expired", "authentication", "unauthorized", "401", "re-authorize"];
@@ -39,7 +37,6 @@ export async function GET(request, { params }) {
       connection.authType === "apikey" || connection.authType === "api_key";
     const isApikeyEligible =
       isApikeyAuth && USAGE_APIKEY_PROVIDERS.includes(connection.provider);
-    // Lease connections borrow the desktop app's token inside the usage handler.
     const isLease = isLeaseConnection(connection);
 
     if (!isOAuth && !isApikeyEligible && !isLease) {

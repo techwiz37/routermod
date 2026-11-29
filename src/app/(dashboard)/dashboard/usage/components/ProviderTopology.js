@@ -13,8 +13,6 @@ function getProviderConfig(id) {
   return AI_PROVIDERS[id] || { color: "#6b7280", name: id };
 }
 
-// Custom nodes often do not have a bundled icon under their generated id.
-// Fall back to the node name and provider type, like 9Router Pro does.
 function getProviderImageUrl(provider) {
   return getProviderIconSrc(provider.provider)
     || getProviderIconSrc(provider.nodeName)
@@ -126,7 +124,6 @@ export default function ProviderTopology({
   const NODE_H = 34;
   const NODE_ICON = 17;
   const NODE_PAD = 6;
-  // Maximum characters that fit inside the node box (monospace, 14px).
   const NODE_LABEL_MAX = 9;
   const HUB_W = 68;
   const HUB_H = 42;
@@ -134,17 +131,11 @@ export default function ProviderTopology({
   const displayProviders = providers.slice(0, 6);
   const count = displayProviders.length;
 
-  // Canvas: wider than tall so a left/right column layout has room.
   const W = 520;
   const H = 320;
   const cx = W / 2;
   const cy = H / 2;
 
-  // ── Layout strategy ───────────────────────────────────────────────────────
-  // 1-4 providers → radial orbit (looks great, plenty of room).
-  // 5-6 providers → two columns (2 left, 2-3 right): an orbit with 5-6 wide
-  //   nodes overlaps because the ring circumference is too small, so switch to
-  //   a grid that guarantees horizontal breathing room.
   const useGrid = count >= 5;
 
   let nodePositions;
@@ -171,8 +162,6 @@ export default function ProviderTopology({
       }
     }
   } else {
-    // Radial orbit: pick the largest radius that keeps cables clear of the
-    // node edges without neighbours colliding.
     const orbitR = Math.min(
       cx - NODE_W / 2 - 28,
       cy - NODE_H / 2 - 28,

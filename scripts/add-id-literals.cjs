@@ -1,17 +1,13 @@
-// Indonesian literals for the provider detail page — plain, natural wording.
-// Usage: node scripts/add-id-literals.cjs
 const fs = require("node:fs");
 const path = require("node:path");
 
 const FILE = path.join(process.cwd(), "public", "i18n", "literals", "id.json");
 
 const additions = {
-  // Header
   "Back to Providers": "Kembali ke Provider",
   "Sign up / Learn more": "Daftar / Pelajari",
   "Get API Key": "Ambil API Key",
 
-  // Connections panel
   Connections: "Koneksi",
   account: "akun",
   accounts: "akun",
@@ -27,7 +23,6 @@ const additions = {
   "Add Connection": "Tambah Koneksi",
   "No connections yet": "Belum ada koneksi",
 
-  // One-by-one test summary
   Total: "Total",
   Passed: "Lulus",
   Failed: "Gagal",

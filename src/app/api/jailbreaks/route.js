@@ -6,7 +6,6 @@ const GITHUB_TREE_URL =
 const GITHUB_RAW_BASE =
   "https://raw.githubusercontent.com/togg53192-cmd/jailbreaks/main";
 
-// Server-side in-memory cache (1 hour)
 let _treeCache = null;
 let _treeCacheAt = 0;
 const TREE_TTL_MS = 60 * 60 * 1000;
@@ -58,8 +57,6 @@ async function fetchContent(path) {
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-// GET /api/jailbreaks              — returns template list + current assignments
-// GET /api/jailbreaks?content=path — returns raw markdown of one template
 export async function GET(request) {
   try {
     const url = new URL(request.url);
@@ -89,7 +86,6 @@ export async function GET(request) {
   }
 }
 
-// PATCH /api/jailbreaks — { assignments: { "provider/model": { text, enabled } | null } }
 export async function PATCH(request) {
   try {
     const body = await request.json();

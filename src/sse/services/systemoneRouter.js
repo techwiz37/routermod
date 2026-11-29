@@ -10,22 +10,6 @@ import {
   parseSystemOneRouteAnswer,
 } from "open-sse/services/systemoneRouter.js";
 
-/**
- * Dispatch an in-process System One decision evaluation for a combo request.
- * Resolves the configured router model's provider and credentials, sends the choice
- * query with a short timeout, and returns the parsed routing decision.
- *
- * Never throws: on missing credentials, timeout, or upstream failure, returns null
- * so combo dispatch fails open to standard model ordering.
- *
- * @param {object} opts
- * @param {object} opts.body - Client request body
- * @param {string[]} opts.models - Combo model candidate array
- * @param {string} [opts.routerModel] - System One router model (defaults to oc/jev-1.13-free)
- * @param {object} [opts.log] - Logger
- * @param {number} [opts.timeoutMs=DEFAULT_SYSTEMONE_TIMEOUT_MS] - Hard ceiling for router evaluation
- * @returns {Promise<{ choice: string, confidence: number|null, probabilities: Record<string, number>|null } | null>}
- */
 export async function resolveSmartChoice({
   body,
   models,
@@ -57,7 +41,7 @@ export async function resolveSmartChoice({
 
     const { provider, model } = modelInfo;
     const credentials = await getProviderCredentials(provider, new Set(), model);
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
       log?.warn?.("COMBO", `smart-router: no credentials available for router provider "${provider}"`);
       return null;
     }

@@ -1,5 +1,3 @@
-// Transport limits are bytes of the final JSON, never model-context tokens.
-// Use the conservative decimal MB for upstreams advertising a 1 MB limit.
 export const UPSTREAM_BODY_LIMITS = [
   { hostname: "api.apisfreellm.com", pathname: "/v1/chat/completions", maxBytes: 1_000_000 },
 ];

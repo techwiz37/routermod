@@ -3,10 +3,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares segmented control — a row of chips inside a pill track. Scrolls
- * horizontally on narrow screens instead of wrapping.
- */
 export default function AntaresSegmented({
   options = [],
   value,

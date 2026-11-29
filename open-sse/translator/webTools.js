@@ -1,20 +1,8 @@
-// Tool-call translation for web-cookie providers (DeepSeek Web, Perplexity Web, etc.).
-//
-// The web UIs accept only a single plain prompt string and have no native function
-// calling — they reply with tool invocations as raw text. To let agentic clients use
-// these providers we (a) serialize the OpenAI `tools` array into a system-prompt
-// contract on the request side, and (b) parse the upstream `<tool>{...}</tool>` text
-// back into OpenAI `tool_calls` on the response side.
 
 import { findTagBlocks } from "../utils/tagBlocks.js";
 
 const TOOL_OPEN_RE = /<tool>/g;
 const TOOL_CLOSE_RE = /<\/tool>/g;
-// Some web-cookie models (e.g. ds-web) wrap calls as `<tool_call name="...">{json}</tool_call>`
-// instead of the canonical `<tool>{...}</tool>`. Capture the JSON body — the real tool name
-// lives there, never in the tag's `name="..."` attribute.
-// The attribute run stops at `<` as well as `>`: with `[^>]*` an unterminated `<tool_call ` scanned
-// to the end of the text from every such tag, so a run of them was quadratic again.
 const TOOL_CALL_OPEN_RE = /<tool_call(?:\s[^<>]*)?>/g;
 const TOOL_CALL_CLOSE_RE = /<\/tool_call>/g;
 
@@ -44,7 +32,6 @@ function normalizeDsmlToolCalls(text) {
             Object.assign(parameters, parsed);
           }
         } catch {
-          // Leave malformed arguments empty; the surrounding parser remains fail-safe.
         }
       }
       return `<tool>{"name":${JSON.stringify(name)},"arguments":${JSON.stringify(parameters)}}</tool>`;
@@ -52,9 +39,6 @@ function normalizeDsmlToolCalls(text) {
     .replace(/<\/?(?:｜｜DSML｜｜|\|DSML\|)\s*calls\s*>/g, "");
 }
 
-// Per-request nonce binding for tool envelopes. Associates a random nonce
-// with each tools[] array reference so the serializer and parser can share it
-// without threading extra parameters through executor call chains.
 const toolNonceMap = new WeakMap();
 
 export function getToolNonce(tools) {
@@ -146,7 +130,6 @@ export function resolveRequestedToolName(emitted, requestedTools) {
   }
 
   if (!best || best.score < 0.72) return null;
-  // Avoid correcting to an arbitrary tool when the fuzzy match is ambiguous.
   if (best.score < 0.98 && best.score - secondBest < 0.08) return null;
   return best.name;
 }
@@ -261,7 +244,6 @@ export function parseLooseJsonObject(raw) {
     try {
       return toRecord(JSON.parse(candidate));
     } catch {
-      // Try the next, more permissive form.
     }
   }
   return null;
@@ -359,16 +341,6 @@ export function toArgumentsString(value) {
   }
 }
 
-/**
- * Serialize an OpenAI `tools` array into a system-prompt block that instructs the
- * web UI model how to invoke a tool (emit a `<tool>{...}</tool>` block). Returns an
- * empty string when there are no usable tools.
- *
- * Each invocation generates a per-request nonce that is embedded in the tool format
- * instructions. The parser (parseToolCallsFromText) requires this nonce in the model's
- * `<tool>` JSON to distinguish legitimate tool calls from bare JSON, code-fenced JSON,
- * or copy-attacked envelopes.
- */
 export function serializeToolsToPrompt(tools) {
   if (!Array.isArray(tools) || tools.length === 0) return "";
 
@@ -409,21 +381,6 @@ export function serializeToolsToPrompt(tools) {
   ].join("\n");
 }
 
-/**
- * Parse `<tool>{...}</tool>` or `<tool_call>{...}</tool_call>` blocks out of
- * upstream text into OpenAI `tool_calls`.
- *
- * **Security hardening:** Bare JSON with name+arguments keys is NEVER
- * promoted to tool_calls — only explicit `<tool>` or `<tool_call>` envelopes are
- * accepted. When a nonce was embedded via serializeToolsToPrompt (stored from the
- * same tools[] reference), it MUST be present in the parsed JSON body as `_nonce`.
- * This prevents code-fenced JSON, prose JSON, and copy-attacked user envelopes from
- * triggering tool execution.
- *
- * Returns the content with the recognized blocks stripped, plus the tool calls
- * (or null when there are none). `arguments` is always a JSON *string*, matching
- * the OpenAI API.
- */
 export function parseToolCallsFromText(text, idSeed = "call", requestedTools) {
   const normalizedText = typeof text === "string" ? normalizeDsmlToolCalls(text) : text;
   const requestedToolNames = getRequestedToolNames(requestedTools);
@@ -437,8 +394,6 @@ export function parseToolCallsFromText(text, idSeed = "call", requestedTools) {
   const nonce = getToolNonce(requestedTools);
   const candidates = [];
 
-  // Candidate extraction runs on the DSML-normalized text: normalizeDsmlToolCalls rewrites
-  // DeepSeek's native dialect into canonical <tool> blocks first, so both shapes are collected.
   for (const block of [
     ...findTagBlocks(normalizedText, TOOL_OPEN_RE, TOOL_CLOSE_RE),
     ...findTagBlocks(normalizedText, TOOL_CALL_OPEN_RE, TOOL_CALL_CLOSE_RE),
@@ -465,11 +420,6 @@ export function parseToolCallsFromText(text, idSeed = "call", requestedTools) {
           : null;
     if (!emittedName) continue;
 
-    // Nonce binding check: when the tool prompt embedded a nonce, check
-    // that any _nonce present in the JSON body matches. A wrong nonce (present but
-    // does not match) means this is a copy-attack or hallucination — treat it as text
-    // instead of executing it. A missing _nonce is tolerated for backward compatibility
-    // with models that do not (yet) follow the nonce instruction.
     if (nonce && parsed && parsed._nonce !== undefined && parsed._nonce !== nonce) continue;
 
     const name =
@@ -493,13 +443,7 @@ export function parseToolCallsFromText(text, idSeed = "call", requestedTools) {
   return { content, toolCalls };
 }
 
-// ── Shared helpers for web-cookie executors ────────────────────────────────
 
-/** One-line nudge appended to the latest user message. Web-UI models weigh the
- *  current user turn far more heavily than a large system block, and ChatGPT's
- *  injection heuristics distrust long instructions embedded in user content —
- *  so the full contract stays in the system block (trailing, see below) and the
- *  user turn only carries a short pointer back to it, naming the tools. */
 function buildToolReminder(toolPrompt) {
   const names = (toolPrompt.match(/^- [^:\n]+/gm) || []).map((s) => s.slice(2).trim()).join(", ");
   return (
@@ -511,20 +455,6 @@ function buildToolReminder(toolPrompt) {
   );
 }
 
-/**
- * Extract tools from an OpenAI request body and inject the tool contract when
- * tools are present. Every web-cookie executor that wants tool-call support
- * calls this once before building its upstream request body.
- *
- * Placement matters: the contract used to be PREPENDED as the first system
- * message. Executors fold all system messages into one block, so with agentic
- * clients whose system prompts exceed ~28K chars the contract sat at the head
- * of a huge block and observed web models ignored it, answering
- * "tool X is not in my tool set" instead of emitting <tool> blocks. Dual
- * placement fixes it: the full contract goes AFTER the client messages (folds
- * to the tail of the system block) and a one-line reminder rides at the end of
- * the latest user message.
- */
 export function prepareToolMessages(bodyObj, messages) {
   const requestedTools = bodyObj.tools;
   const hasTools = Array.isArray(requestedTools) && requestedTools.length > 0;
@@ -552,12 +482,6 @@ export function prepareToolMessages(bodyObj, messages) {
   return { hasTools: true, requestedTools, effectiveMessages };
 }
 
-/**
- * Parse tool calls from a model's text response. Returns the cleaned content
- * (with `<tool>` blocks stripped), the parsed tool calls (or null), and the
- * appropriate finish_reason. Every web-cookie executor calls this on the
- * collected response text when `hasTools` is true.
- */
 export function buildToolAwareResult(rawContent, requestedTools, idSeed = "call") {
   const { content, toolCalls } = parseToolCallsFromText(
     rawContent,

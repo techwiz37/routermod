@@ -51,17 +51,11 @@ export async function POST(request, { params }) {
     const result = isRelay
       ? await testVercelRelay(proxyPool.proxyUrl)
       : await testProxyUrl({ proxyUrl: proxyPool.proxyUrl });
-    // Second gate: the exit IP must also be accepted by the upstream.
-    // Cloudflare blocks the datacenter ranges these proxies leave from, and a
-    // proxy that cannot reach the API fails every request no matter how
-    // healthy the connectivity test looks.
     const upstream = isRelay
       ? { ok: true, blocked: false, status: null, error: null }
       : await probeUpstreamThroughProxy({ proxyUrl: proxyPool.proxyUrl });
 
     const blocked = Boolean(upstream?.blocked);
-    // The proxy is useless for this pool when it cannot reach the upstream at
-    // all - not only when Cloudflare refuses the exit IP.
     const upstreamDead = !upstream?.ok;
     const healthy = Boolean(result?.ok) && !upstreamDead;
     const now = new Date().toISOString();
@@ -78,10 +72,7 @@ export async function POST(request, { params }) {
       testStatus: healthy ? "active" : "error",
       lastTestedAt: now,
       lastError: failureReason,
-      // A blocked exit IP is worse than a dead proxy: it looks healthy and
-      // fails every request. Keep it out of the rotation until it is retested.
       isActive: healthy,
-      // Persist the exit IP so the pool card can show where traffic leaves from.
       exitIp: result?.ok ? (result.exitIp || null) : null,
       exitCountry: result?.ok ? (result.exitCountry || null) : null,
       upstreamStatus: upstream?.status ?? null,

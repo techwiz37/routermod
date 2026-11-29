@@ -1,14 +1,3 @@
-// Public "Buy Key" invoices.
-//
-// A Buy Key purchase has no existing API key to attach to, so it is stored in
-// its own table and scoped to an anonymous browser session cookie. Settlement
-// creates the API key in the same transaction that claims the invoice.
-//
-// `paymentSettlements` is the single source of truth for "which GoBiz
-// mutation already paid something". Both topup and key-purchase invoices claim
-// a mutation there, so one transfer can never credit two invoices across the
-// two tables. Existing topup settlements are backfilled so old payments stay
-// spent forever.
 export default {
   version: 11,
   name: "buy-key-invoices",
@@ -55,8 +44,6 @@ export default {
       )
     `);
 
-    // Backfill every topup payment that was already claimed before this
-    // migration, so the registry does not hand those mutation ids out again.
     adapter.exec(`
       INSERT OR IGNORE INTO paymentSettlements(mutationId, kind, invoiceId, amount, settledAt)
       SELECT mutationId, 'topup', id, amount, COALESCE(creditedAt, paidAt, createdAt)

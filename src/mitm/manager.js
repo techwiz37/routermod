@@ -76,14 +76,14 @@ function ensureRuntimeServer(bundledPath) {
     if (fs.existsSync(runtimeServer)) {
       try {
         if (fs.statSync(bundledPath).size === fs.statSync(runtimeServer).size) return runtimeServer;
-      } catch { /* recopy */ }
+      } catch {  }
     }
 
     fs.mkdirSync(runtimeDir, { recursive: true });
     fs.copyFileSync(bundledPath, runtimeServer);
     return runtimeServer;
   } catch (e) {
-    try { log(`[MITM] runtime copy failed: ${e.message}`); } catch { /* ignore */ }
+    try { log(`[MITM] runtime copy failed: ${e.message}`); } catch {  }
     return bundledPath;
   }
 }
@@ -301,7 +301,7 @@ function getPort443Owner(sudoPassword) {
 
 async function killLeftoverMitm(sudoPassword) {
   if (serverProcess && !serverProcess.killed) {
-    try { serverProcess.kill("SIGKILL"); } catch { /* ignore */ }
+    try { serverProcess.kill("SIGKILL"); } catch {  }
     serverProcess = null;
     serverPid = null;
   }
@@ -314,7 +314,7 @@ async function killLeftoverMitm(sudoPassword) {
       }
       fs.unlinkSync(PID_FILE);
     }
-  } catch { /* ignore */ }
+  } catch {  }
   if (!IS_WIN && SERVER_PATH) {
     try {
       const escaped = SERVER_PATH.replace(/'/g, "'\\''");
@@ -325,7 +325,7 @@ async function killLeftoverMitm(sudoPassword) {
         exec(`pkill -SIGKILL -f "${escaped}" 2>/dev/null || true`, { windowsHide: true }, () => { });
       }
       await new Promise(r => setTimeout(r, 500));
-    } catch { /* ignore */ }
+    } catch {  }
   }
 }
 
@@ -371,7 +371,7 @@ async function getMitmStatus() {
           fs.unlinkSync(PID_FILE);
         }
       }
-    } catch { /* ignore */ }
+    } catch {  }
   }
 
   const dnsStatus = checkAllDNSStatus();
@@ -432,7 +432,7 @@ async function killPort443Owner(owner, sudoPassword) {
   if (IS_WIN) {
     try {
       execSync(`powershell -NonInteractive -WindowStyle Hidden -Command "Stop-Process -Id ${owner.pid} -Force -ErrorAction SilentlyContinue"`, { windowsHide: true });
-    } catch { /* best effort */ }
+    } catch {  }
   } else {
     try {
       const { execWithPassword } = require("./dns/dnsConfig");
@@ -441,7 +441,7 @@ async function killPort443Owner(owner, sudoPassword) {
       } else {
         execSync(`kill -9 ${owner.pid}`, { windowsHide: true });
       }
-    } catch { /* best effort */ }
+    } catch {  }
   }
   await new Promise(r => setTimeout(r, 800));
 }
@@ -461,7 +461,7 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
           fs.unlinkSync(PID_FILE);
         }
       }
-    } catch { /* ignore */ }
+    } catch {  }
   }
 
   if (serverProcess && !serverProcess.killed) {
@@ -476,9 +476,9 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
       try {
         const pid = parseInt(fs.readFileSync(LOCK_FILE, "utf-8").trim(), 10);
         stale = !pid || !isProcessAlive(pid);
-      } catch { stale = true; } // unreadable lock → treat as stale
+      } catch { stale = true; }
       if (!stale) throw new Error("MITM server is already starting (lock contention)");
-      try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ }
+      try { fs.unlinkSync(LOCK_FILE); } catch {  }
       fs.writeFileSync(LOCK_FILE, String(process.pid), { flag: "wx" });
     } else throw e;
   }
@@ -515,7 +515,7 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
     if (certExists) {
       log("🔐 Cert expired — uninstalling old cert...");
       const password = sudoPassword || getCachedPassword() || await loadEncryptedPassword();
-      try { await uninstallCert(password, rootCACertPath); } catch { /* best effort */ }
+      try { await uninstallCert(password, rootCACertPath); } catch {  }
     }
     log("🔐 Generating Root CA...");
     await generateCert();
@@ -654,22 +654,22 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
       if (!IS_WIN && (msg.includes("incorrect password") || msg.includes("no password was provided"))) {
         setCachedPassword(null);
         clearEncryptedPassword();
-        mitmIsRestarting = true; // prevent scheduleMitmRestart from firing
+        mitmIsRestarting = true;
       }
     });
     serverProcess.on("exit", (code) => {
       log(`Server exited (code: ${code})`);
       serverProcess = null;
       serverPid = null;
-      try { fs.unlinkSync(PID_FILE); } catch { /* ignore */ }
-      try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ }
+      try { fs.unlinkSync(PID_FILE); } catch {  }
+      try { fs.unlinkSync(LOCK_FILE); } catch {  }
       if (code !== 0 && !mitmIsRestarting) scheduleMitmRestart(apiKey);
     });
   }
 
   const health = await pollMitmHealth(8000, MITM_PORT);
   if (!health) {
-    if (serverProcess && !serverProcess.killed) { try { serverProcess.kill(); } catch { /* ignore */ } serverProcess = null; }
+    if (serverProcess && !serverProcess.killed) { try { serverProcess.kill(); } catch {  } serverProcess = null; }
     const processUsing443 = getProcessUsingPort443();
     const portInfo = processUsing443 ? ` Port 443 already in use by ${processUsing443}.` : "";
     const reason = startError || `Check sudo password or port 443 access.${portInfo}`;
@@ -688,11 +688,11 @@ async function startServer(apiKey, sudoPassword, forceKillPort443 = false) {
   await saveMitmSettings(true, sudoPassword);
   if (sudoPassword) setCachedPassword(sudoPassword);
 
-  try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ }
+  try { fs.unlinkSync(LOCK_FILE); } catch {  }
 
   return { running: true, pid: serverPid };
   } catch (e) {
-    try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ }
+    try { fs.unlinkSync(LOCK_FILE); } catch {  }
     throw e;
   }
 }
@@ -726,7 +726,7 @@ async function stopServer(sudoPassword) {
         const filtered = content.split(/\r?\n/).filter(l => !allHosts.some(h => l.includes(h))).join("\r\n");
         const next = filtered.replace(/[\r\n\s]+$/g, "") + "\r\n";
         if (next !== content) fs.writeFileSync(hostsFile, next, "utf8");
-        try { require("child_process").execSync("ipconfig /flushdns", { windowsHide: true, stdio: "ignore" }); } catch { /* ignore */ }
+        try { require("child_process").execSync("ipconfig /flushdns", { windowsHide: true, stdio: "ignore" }); } catch {  }
         log("🌐 DNS: ✅ all tool hosts removed");
       } else {
         const hostsList = allHosts.map(quotePs).join(",");
@@ -759,8 +759,8 @@ async function stopServer(sudoPassword) {
     });
   }
 
-  try { fs.unlinkSync(PID_FILE); } catch { /* ignore */ }
-  try { fs.unlinkSync(LOCK_FILE); } catch { /* ignore */ }
+  try { fs.unlinkSync(PID_FILE); } catch {  }
+  try { fs.unlinkSync(LOCK_FILE); } catch {  }
   await saveMitmSettings(false, null);
   mitmIsRestarting = false;
 

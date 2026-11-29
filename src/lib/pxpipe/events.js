@@ -17,9 +17,9 @@ export function appendPxpipeEvent(event) {
     try {
       const stat = fs.statSync(EVENTS_FILE);
       if (stat.size > MAX_FILE_BYTES) fs.renameSync(EVENTS_FILE, ROTATED_FILE);
-    } catch { /* no file yet */ }
+    } catch {  }
     fs.appendFile(EVENTS_FILE, JSON.stringify({ ts: Date.now(), ...event }) + "\n", () => {});
-  } catch { /* ignore */ }
+  } catch {  }
 }
 
 export function readPxpipeEvents({ sinceMs = null, limit = null } = {}) {
@@ -33,9 +33,9 @@ export function readPxpipeEvents({ sinceMs = null, limit = null } = {}) {
           const ev = JSON.parse(line);
           if (sinceMs && ev.ts < sinceMs) continue;
           events.push(ev);
-        } catch { /* skip corrupt line */ }
+        } catch {  }
       }
-    } catch { /* ignore */ }
+    } catch {  }
   }
   events.sort((a, b) => a.ts - b.ts);
   return limit ? events.slice(-limit) : events;

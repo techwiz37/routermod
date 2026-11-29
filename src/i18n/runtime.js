@@ -2,7 +2,6 @@
 
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "./config";
 
-// Right-to-left locales need the document direction, not just translated text.
 const RTL_LOCALES = new Set(["ar", "he", "fa", "ur"]);
 
 function applyDocumentLocale(locale) {
@@ -49,8 +48,6 @@ export function translate(text) {
   return translationMap[trimmed] || text;
 }
 
-// Translates server error strings that may embed dynamic values, e.g.
-// "No response within 30 seconds" or "Invalid IP: 1.2.3.x".
 export function translateServerMessage(text) {
   if (!text || typeof text !== "string") return text;
   const exact = translate(text);

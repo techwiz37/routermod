@@ -31,8 +31,8 @@ function normalizeDeadline(body) {
 function normalizeInterval(body, pollByUser) {
   const interval = pos(body, "interval");
   if (!interval) return 5;
-  if (!pollByUser) return interval; // standard shape: seconds
-  return interval >= 60 ? Math.round(interval / 1000) : interval; // user-code shape: ms
+  if (!pollByUser) return interval;
+  return interval >= 60 ? Math.round(interval / 1000) : interval;
 }
 
 export function createMinimaxCodeProvider(site) {

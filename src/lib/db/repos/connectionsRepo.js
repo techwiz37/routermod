@@ -29,9 +29,6 @@ function resetHealthStateOnActivation(existing, patch) {
     if (key.startsWith(MODEL_LOCK_PREFIX)) normalized[key] = null;
   }
 
-  // Reactivating a Kiro connection must also clear the hidden refresh
-  // rejection, otherwise the dashboard shows it as active while every request
-  // still fails with "Kiro authorization was rejected".
   if (existing?.provider === "kiro" && normalized.providerSpecificData?.kiroRefreshError) {
     const { kiroRefreshError, ...providerSpecificData } = normalized.providerSpecificData;
     normalized.providerSpecificData = providerSpecificData;
@@ -156,7 +153,7 @@ export async function createProviderConnection(data) {
       );
       if (dupRow) {
         result = rowToConn(dupRow);
-        return; // silent skip — same key already stored
+        return;
       }
     }
     if (data.authType === "oauth" && data.email) {

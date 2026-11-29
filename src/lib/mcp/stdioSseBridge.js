@@ -120,7 +120,7 @@ function getOrSpawn(name) {
       if (!raw) continue;
       const line = filterFrame(raw);
       for (const send of entry.sessions.values()) {
-        try { send(`event: message\ndata: ${line}\n\n`); } catch { /* ignore broken pipe */ }
+        try { send(`event: message\ndata: ${line}\n\n`); } catch {  }
       }
     }
   });
@@ -146,7 +146,7 @@ function unregisterSession(name, sid) {
   if (!entry) return;
   entry.sessions.delete(sid);
   if (entry.sessions.size === 0) {
-    try { entry.proc.kill(); } catch { /* ignore */ }
+    try { entry.proc.kill(); } catch {  }
     getStore().delete(name);
   }
 }
@@ -154,7 +154,7 @@ function unregisterSession(name, sid) {
 function killAllBridges() {
   const store = getStore();
   for (const [name, entry] of store) {
-    try { entry.proc.kill(); } catch { /* ignore */ }
+    try { entry.proc.kill(); } catch {  }
     store.delete(name);
   }
 }

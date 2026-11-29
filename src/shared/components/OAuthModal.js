@@ -51,7 +51,7 @@ const PASTE_TOKEN_PROVIDERS = {
       "Sign in at trae.ai (or solo.trae.ai), open DevTools → Network, copy the Cloud-IDE-JWT token from any request's Authorization header (~14-day lifetime).",
     placeholder: "Paste Cloud-IDE-JWT here...",
     ideName: "Trae",
-    ideOptional: true, // token can be grabbed from DevTools without the IDE
+    ideOptional: true,
   },
   windsurf: {
     label: "Windsurf API key",
@@ -64,14 +64,14 @@ const PASTE_TOKEN_PROVIDERS = {
 };
 
 export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, onClose, oauthMeta, idcConfig }) {
-  const [step, setStep] = useState("waiting"); // waiting | input | success | error
+  const [step, setStep] = useState("waiting");
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
   const [error, setError] = useState(null);
   const [isDeviceCode, setIsDeviceCode] = useState(false);
   const [deviceData, setDeviceData] = useState(null);
   const [polling, setPolling] = useState(false);
-  const [authMode, setAuthMode] = useState("browser"); // "browser" | "paste-token"
+  const [authMode, setAuthMode] = useState("browser");
   const [pasteToken, setPasteToken] = useState("");
   const [ideStatus, setIdeStatus] = useState(null);
   const popupRef = useRef(null);
@@ -166,7 +166,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         const data = await res.json();
 
         if (data.success) {
-          pollingAbortRef.current = true; // Stop polling immediately
+          pollingAbortRef.current = true;
           setStep("success");
           setPolling(false);
           onSuccessRef.current?.();
@@ -244,11 +244,11 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
       stopOwnedProxy();
       throw new Error(regData?.error || "Failed to register login session; please retry");
     }
-    if (!isOpenRef.current) return; // closed mid-flight: close effect owns cleanup now
+    if (!isOpenRef.current) return;
     setAuthData({ ...authData, proxyProvider: providerId });
     setStep("waiting");
     popupRef.current = window.open(authData.authUrl, "oauth_popup", "width=600,height=700");
-    if (!popupRef.current) setStep("input"); // popup blocked → fall back to manual paste
+    if (!popupRef.current) setStep("input");
   }, [stopOwnedProxy]);
 
   const startOAuthFlow = async () => {
@@ -485,7 +485,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     if (callbackProcessedRef.current) return;
     let cancelled = false;
     const POLL_INTERVAL_MS = 1500;
-    const MAX_ATTEMPTS = 200; // ~5 minutes
+    const MAX_ATTEMPTS = 200;
     let attempts = 0;
 
     const tick = async () => {
@@ -523,10 +523,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
   useEffect(() => {
     if (!authData) return;
-    callbackProcessedRef.current = false; // Reset when authData changes
+    callbackProcessedRef.current = false;
 
     const handleCallback = async (data) => {
-      if (callbackProcessedRef.current) return; // Already processed
+      if (callbackProcessedRef.current) return;
 
       const { code, token, state, error: callbackError, errorDescription } = data;
 
@@ -599,7 +599,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     let input = rawInput.trim();
     if (!input) return false;
 
-    // Check if input looks like an OAuth URL or authorization code
     const isUrl = input.startsWith("http://") || input.startsWith("https://");
     const hasCodeParam = input.includes("code=");
     const isLoopback = input.includes("127.0.0.1") || input.includes("localhost");
@@ -717,7 +716,6 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     }
   }, [authData, authMode, completeXaiManualCode, exchangeTokens, provider]);
 
-  // Auto-detect callback URL or code from clipboard when returning to the tab
   useEffect(() => {
     if (!isOpen || (step !== "waiting" && step !== "input")) return;
     if (!PROXY_OAUTH_PROVIDERS.has(provider) && provider !== "xai" && provider !== "codex") return;
@@ -803,7 +801,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
     <AntaresModal isOpen={isOpen} title={modalTitle} onClose={handleClose} size="lg">
       <SurfaceSkinContext.Provider value="antares">
         <div className="flex flex-col gap-4">
-        {/* Proxy OAuth (trae/windsurf/zed): browser flow; paste-token only when configured */}
+        {}
         {PROXY_OAUTH_PROVIDERS.has(provider) && (step === "waiting" || step === "input" || step === "error") && (
           <>
             {PASTE_TOKEN_PROVIDERS[provider] && (
@@ -827,7 +825,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
 
             {authMode === "browser" && (
               <div className="space-y-4">
-                {/* Status indicator */}
+                {}
                 <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 border border-[var(--t-line)] rounded-lg bg-[var(--t-raised)]">
                   <span className="material-symbols-outlined shrink-0 text-base text-[var(--t-accent)] animate-spin">progress_activity</span>
                   <span className="text-xs font-medium leading-snug sm:text-sm">
@@ -837,7 +835,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   </span>
                 </div>
 
-                {/* Open login button (crucial for mobile when popup is blocked or opens in background) */}
+                {}
                 {authData?.authUrl && (
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Button
@@ -858,7 +856,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   </div>
                 )}
 
-                {/* Automated Connect Card for Remote/Mobile Users */}
+                {}
                 <div className="rounded-xl border-2 border-[var(--t-line)] bg-[var(--t-raised)] p-3 space-y-3 shadow-sm sm:p-4">
                   <div className="flex items-start gap-2 text-xs font-semibold leading-snug text-[var(--t-accent)] sm:text-sm">
                     <span className="material-symbols-outlined shrink-0 text-lg animate-pulse">magic_button</span>
@@ -907,7 +905,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                   </Button>
                 </div>
 
-                {/* Collapsible Manual Input as Fallback */}
+                {}
                 <div className="pt-1">
                   <button
                     type="button"
@@ -966,10 +964,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           </>
         )}
 
-        {/* Waiting + Manual Input combined (non-device-code, non-proxy) */}
+        {}
         {(step === "waiting" || step === "input") && !isDeviceCode && !PROXY_OAUTH_PROVIDERS.has(provider) && (
           <>
-            {/* Option A: Auto via popup */}
+            {}
             <div className="flex items-center gap-2 px-3 py-2 border border-[var(--t-line)] rounded-lg bg-[var(--t-raised)]">
               <span className="material-symbols-outlined text-base text-[var(--t-accent)] animate-spin">
                 progress_activity
@@ -979,14 +977,14 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
               </span>
             </div>
 
-            {/* Divider */}
+            {}
             <div className="flex items-center gap-2 sm:gap-3 my-1">
               <div className="flex-1 h-px bg-border" />
               <span className="text-[10px] sm:text-xs text-[var(--t-muted)] uppercase tracking-wider text-center">Or paste callback URL manually</span>
               <div className="flex-1 h-px bg-border" />
             </div>
 
-            {/* Option B: Manual paste */}
+            {}
             <div className="space-y-4">
               <div>
                 <p className="text-sm font-medium mb-2">
@@ -1031,7 +1029,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           </>
         )}
 
-        {/* Device Code Flow - Waiting */}
+        {}
         {step === "waiting" && isDeviceCode && deviceData && (
           <>
             <div className="text-center py-2 sm:py-4">
@@ -1089,7 +1087,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           </>
         )}
 
-        {/* Success Step */}
+        {}
         {step === "success" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
@@ -1105,7 +1103,7 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           </div>
         )}
 
-        {/* Error Step */}
+        {}
         {step === "error" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">

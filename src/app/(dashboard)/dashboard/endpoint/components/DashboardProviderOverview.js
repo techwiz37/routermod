@@ -188,10 +188,6 @@ function formatResetAt(resetAt, t) {
   return parts.join(" ");
 }
 
-// Unwrap a raw upstream error string like `[429]: [{"error":{"message":"Rate
-// limit reached ... retry after 30s"}}]` into { status, message, retryAfterSec }.
-// The executor stores `[status]: <body>` and the body may be JSON (object or
-// array) or plain text, so we probe for JSON defensively and never throw.
 function parseUpstreamError(raw) {
   const out = { status: null, message: "", retryAfterSec: null };
   if (!raw) return out;
@@ -217,17 +213,15 @@ function parseUpstreamError(raw) {
   try {
     msg = extractMsg(JSON.parse(text));
   } catch {
-    // Body isn't clean JSON (may have a prefix); try from the first brace.
     const braceIdx = text.indexOf("{");
     if (braceIdx >= 0) {
       try {
         msg = extractMsg(JSON.parse(text.slice(braceIdx)));
-      } catch { /* fall through to raw */ }
+      } catch {  }
     }
   }
   out.message = msg || text;
 
-  // Pull a reset/retry hint out of the body: `"retry-after": 30` or "retry after 30s".
   const rawStr = String(raw);
   const ra =
     rawStr.match(/"retry-?(?:after|in)"\s*:\s*"?(\d+)/i) ||
@@ -242,7 +236,6 @@ function parseUpstreamError(raw) {
   return out;
 }
 
-// Turn a parsed upstream error into a short human sentence in the active locale.
 function humanizeLimit(parsed, t) {
   const lower = (parsed.message || "").toLowerCase();
   const s = parsed.status;
@@ -286,8 +279,6 @@ function formatDateTime(iso, locale) {
   });
 }
 
-// Pretty-print a raw upstream body when it can be parsed as JSON; keeps the
-// full payload intact instead of the truncated table cell.
 function prettyRaw(raw) {
   const text = String(raw || "").trim();
   const braceIdx = text.indexOf("{");
@@ -296,7 +287,7 @@ function prettyRaw(raw) {
   if (start !== undefined) {
     try {
       return JSON.stringify(JSON.parse(text.slice(start)), null, 2);
-    } catch { /* keep raw text */ }
+    } catch {  }
   }
   return text;
 }
@@ -319,7 +310,6 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
     };
   }, [account, onClose]);
 
-  // Reset the copy confirmation when the dialog is reopened for another account.
   useEffect(() => {
     setCopied(false);
   }, [account?.id]);
@@ -331,7 +321,7 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
       await navigator.clipboard.writeText(raw);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
-    } catch { /* clipboard unavailable */ }
+    } catch {  }
   };
 
   const iconSrc = account.iconSrc;
@@ -358,7 +348,7 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
         className="relative w-full max-w-2xl max-h-[86vh] flex flex-col rounded-2xl border border-[var(--t-line)] bg-[var(--t-card)] shadow-2xl overflow-hidden"
         style={{ animation: "rmPopIn 160ms cubic-bezier(0.16, 1, 0.3, 1)" }}
       >
-        {/* Header */}
+        {}
         <div className="flex items-start gap-3 px-5 py-4 border-b border-[var(--t-line-soft)]">
           <div className="size-10 rounded-xl bg-[var(--t-raised)] border border-[var(--t-line)] flex items-center justify-center overflow-hidden p-1 shrink-0">
             {iconSrc ? (
@@ -384,7 +374,7 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
           </button>
         </div>
 
-        {/* Meta grid */}
+        {}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-3 border-b border-[var(--t-line-soft)]">
           <div className="rounded-lg bg-[var(--t-raised)] px-2.5 py-2">
             <div className="text-[9px] uppercase tracking-wide text-[var(--t-muted)]">{t.reasonStatus}</div>
@@ -404,7 +394,7 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
           </div>
         </div>
 
-        {/* Body */}
+        {}
         <div className="px-5 py-4 overflow-y-auto space-y-4">
           {!raw && (
             <p className="text-xs text-[var(--t-muted)] font-mono">{t.reasonEmpty}</p>
@@ -442,7 +432,7 @@ function LimitReasonModal({ account, parsed, reasonText, resetText, locale, t, o
           </section>
         </div>
 
-        {/* Footer */}
+        {}
         <div className="flex justify-end px-5 py-3 border-t border-[var(--t-line-soft)]">
           <button onClick={onClose} className="an-btn an-ghost h-8 px-4 text-[11px] font-semibold">
             {t.reasonClose}
@@ -518,7 +508,6 @@ export default function DashboardProviderOverview() {
     }
   };
 
-  // Realtime live check every 3 minutes & on focus/events
   useEffect(() => {
     fetchStats(false);
 
@@ -619,7 +608,6 @@ export default function DashboardProviderOverview() {
     });
   }, [limitedAccountsList, providerFilter, searchFilter]);
 
-  // ── Pagination (5 rows per page) ──────────────────────────────────────────
   const providerTotalPages = Math.max(1, Math.ceil(providers.length / PAGE_SIZE));
   const safeProviderPage = Math.min(providerPage, providerTotalPages);
   const pagedProviders = useMemo(
@@ -634,7 +622,6 @@ export default function DashboardProviderOverview() {
     [filteredLimitedAccounts, safeLimitedPage]
   );
 
-  // Reset to page 1 whenever the underlying list shrinks (refresh / filter).
   useEffect(() => {
     if (providerPage > providerTotalPages) setProviderPage(providerTotalPages);
   }, [providerPage, providerTotalPages]);
@@ -647,9 +634,9 @@ export default function DashboardProviderOverview() {
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
-      {/* 4 Hero Metrics Cards — Antares tiles */}
+      {}
       <div className="an-grid gap-2.5 sm:gap-3">
-        {/* Active Providers */}
+        {}
         <AntaresStat
           label={t.activeProviders}
           icon="hub"
@@ -659,7 +646,7 @@ export default function DashboardProviderOverview() {
           foot={t.connsReady}
         />
 
-        {/* Active Accounts */}
+        {}
         <AntaresStat
           label={t.activeAccounts}
           icon="check_circle"
@@ -669,7 +656,7 @@ export default function DashboardProviderOverview() {
           foot={t.readyExec}
         />
 
-        {/* Limited Accounts */}
+        {}
         <AntaresStat
           label={t.limitedAccounts}
           icon="speed"
@@ -679,7 +666,7 @@ export default function DashboardProviderOverview() {
           foot={t.limitSub}
         />
 
-        {/* Dead Accounts */}
+        {}
         <AntaresStat
           label={t.failedAccounts}
           icon="heart_broken"
@@ -689,7 +676,7 @@ export default function DashboardProviderOverview() {
           foot={t.needCheck}
         />
 
-        {/* Tokens This Month — fills the fifth grid slot on desktop */}
+        {}
         <AntaresStat
           label={t.tokensUsed}
           icon="data_usage"
@@ -700,9 +687,9 @@ export default function DashboardProviderOverview() {
         />
       </div>
 
-      {/* Provider Details Table & Status Grid */}
+      {}
       <div className="an-panel overflow-hidden">
-        {/* Header Bar */}
+        {}
         <div className="an-panel-head flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="an-panel-ico" aria-hidden>
@@ -715,7 +702,7 @@ export default function DashboardProviderOverview() {
           </div>
 
           <div className="flex flex-col gap-2 w-full sm:w-auto sm:items-end">
-            {/* Live Check Indicator & Refresh Button */}
+            {}
             <div className="flex items-center gap-2">
               <div className="an-chip">
                 <span className="size-1.5 rounded-full bg-[var(--t-ok)] animate-pulse shrink-0" />
@@ -736,7 +723,7 @@ export default function DashboardProviderOverview() {
               </button>
             </div>
 
-            {/* Navigation — full-width rows on phones, side by side from sm up */}
+            {}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
               <Link
                 href="/dashboard/providers"
@@ -756,7 +743,7 @@ export default function DashboardProviderOverview() {
           </div>
         </div>
 
-        {/* Content Section */}
+        {}
         {loading ? (
           <div className="p-8 text-center font-mono text-sm text-[var(--t-muted)] flex items-center justify-center gap-2">
             <span className="material-symbols-outlined animate-spin text-[20px] text-[var(--color-primary)]">
@@ -854,12 +841,12 @@ export default function DashboardProviderOverview() {
                         )}
                       </td>
 
-                      {/* TOTAL AKUN */}
+                      {}
                       <td className="text-center">
                         <span className="font-bold text-[var(--t-ink)] text-[11px]">{p.totalAccounts}</span>
                       </td>
 
-                      {/* AKUN AKTIF */}
+                      {}
                       <td className="text-center">
                         {p.isFree ? (
                           <span className="an-chip" style={{ background: "rgba(240,161,58,0.14)", color: "#f0a13a", borderColor: "rgba(240,161,58,0.3)" }}>FREE</span>
@@ -872,7 +859,7 @@ export default function DashboardProviderOverview() {
                         )}
                       </td>
 
-                      {/* AKUN LIMIT */}
+                      {}
                       <td className="text-center">
                         {p.limitedAccounts > 0 ? (
                           <span className="font-bold text-amber-500 bg-amber-400/10 px-1.5 py-0.5 rounded border border-amber-400/30 text-[11px]">
@@ -883,7 +870,7 @@ export default function DashboardProviderOverview() {
                         )}
                       </td>
 
-                      {/* AKUN MATI */}
+                      {}
                       <td className="text-center">
                         {p.failedAccounts > 0 ? (
                           <span className="font-bold text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded border border-red-500/30 text-[11px]">
@@ -916,7 +903,7 @@ export default function DashboardProviderOverview() {
           </div>
         )}
 
-        {/* Pagination — 5 provider per page */}
+        {}
         {!loading && providers.length > PAGE_SIZE && (
           <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-[var(--t-line-soft)] text-[11px]">
             <span className="text-[var(--t-muted)]">
@@ -943,9 +930,9 @@ export default function DashboardProviderOverview() {
         )}
       </div>
 
-      {/* Dedicated Table for Limited Accounts (Tabel Akun Terkena Limit) */}
+      {}
       <div className="an-panel overflow-hidden">
-        {/* Section Header */}
+        {}
         <div className="an-panel-head flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="an-panel-ico" aria-hidden style={{ background: "rgba(240,161,58,0.14)", color: "#f0a13a", borderColor: "rgba(240,161,58,0.25)" }}>
@@ -966,9 +953,9 @@ export default function DashboardProviderOverview() {
             </div>
           </div>
 
-          {/* Filters */}
+          {}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full sm:w-auto">
-            {/* Provider Filter */}
+            {}
             <AntaresSelect
               value={providerFilter}
               onChange={(e) => setProviderFilter(e.target.value)}
@@ -981,7 +968,7 @@ export default function DashboardProviderOverview() {
               ]}
             />
 
-            {/* Search Input */}
+            {}
             <div className="relative">
               <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--t-muted)] text-[15px] pointer-events-none">
                 search
@@ -998,7 +985,7 @@ export default function DashboardProviderOverview() {
           </div>
         </div>
 
-        {/* Table Content */}
+        {}
         {limitedAccountsList.length === 0 ? (
           <div className="p-6 sm:p-8 text-center flex flex-col items-center justify-center gap-2.5">
             <div className="size-10 rounded-[12px] bg-[var(--t-ok-soft)] border border-[rgba(63,179,127,0.3)] flex items-center justify-center text-[var(--t-ok)]">
@@ -1125,7 +1112,7 @@ export default function DashboardProviderOverview() {
           </div>
         )}
 
-        {/* Pagination — 5 akun limit per page */}
+        {}
         {filteredLimitedAccounts.length > PAGE_SIZE && (
           <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-t border-[var(--t-line-soft)] text-[11px]">
             <span className="text-[var(--t-muted)]">

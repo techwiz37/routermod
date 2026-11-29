@@ -6,9 +6,9 @@ const IS_DEV = process.env.NODE_ENV === "development";
 const LSOF_BIN = (() => {
   if (process.platform === "win32") return null;
   for (const p of ["/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof"]) {
-    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch { /* try next */ }
+    try { fs.accessSync(p, fs.constants.X_OK); return p; } catch {  }
   }
-  return "lsof"; // last-resort fallback (depends on PATH)
+  return "lsof";
 })();
 
 const TARGET_HOSTS = [

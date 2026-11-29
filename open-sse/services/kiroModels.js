@@ -1,21 +1,3 @@
-/**
- * Kiro model catalog fetcher.
- *
- * Calls AWS CodeWhisperer's `ListAvailableModels` endpoint to get the live
- * catalog for an authenticated Kiro account. Each model is exposed under the
- * exact upstream id returned by Kiro — no 9router-specific `-thinking` or
- * `-agentic` variants are generated, so the dashboard lists only real Kiro
- * model ids.
- *
- * Thinking / agentic behaviour cannot be requested through an id suffix any
- * more. Use the request body (`reasoning_effort`, `thinking`, or the generic
- * model(level) override) instead. The `openai-to-kiro` translator still strips
- * legacy suffixes defensively so older stored ids keep working.
- *
- * The runtime UA is built to match what Kiro IDE itself sends, because the
- * upstream rejects requests with malformed `User-Agent` headers (returns 400
- * "format of value 'os/win/10 lang/js ...' is invalid").
- */
 
 import { v4 as uuidv4 } from "uuid";
 import { createHash } from "crypto";
@@ -27,15 +9,10 @@ import { resolveDefaultProfileArn } from "../config/kiroConstants.js";
 
 const DEFAULT_REGION = "us-east-1";
 const FETCH_TIMEOUT_MS = 30_000;
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes per credential
+const CACHE_TTL_MS = 5 * 60 * 1000;
 
-/** @type {Map<string, { expiresAt: number, models: any[] }>} */
 const catalogCache = new Map();
 
-/**
- * Extract region from a profileArn like
- *   arn:aws:codewhisperer:us-east-1:123456789012:profile/ABC
- */
 function regionFromProfileArn(profileArn) {
   if (!profileArn || typeof profileArn !== "string") return DEFAULT_REGION;
   const parts = profileArn.split(":");
@@ -43,11 +20,6 @@ function regionFromProfileArn(profileArn) {
   return DEFAULT_REGION;
 }
 
-/**
- * Build the per-account fingerprint headers Kiro upstream validates.
- * Keyed off whatever stable identifier we have for this credential, so the
- * same account always presents the same machineId.
- */
 function buildKiroFingerprintHeaders(credentials) {
   return {
     ...buildKiroIdentityHeaders(credentials, "runtime"),
@@ -59,14 +31,6 @@ function buildKiroFingerprintHeaders(credentials) {
   };
 }
 
-/**
- * Build the model entry for a single upstream Kiro model.
- *
- * Returns objects shaped for `PROVIDER_MODELS` (`{ id, name }`) so they can
- * be slotted directly into the existing model registry. Only the upstream id
- * is emitted; synthetic `-thinking` / `-agentic` variants are intentionally
- * not offered.
- */
 function buildVariants(upstream, displayName) {
   const display = displayName || `Kiro ${upstream}`;
 
@@ -79,29 +43,17 @@ function buildVariants(upstream, displayName) {
   ];
 }
 
-/**
- * Format the human-friendly display name for a Kiro model, including the
- * rate multiplier when it is something other than 1.0x.
- */
 function formatDisplayName(modelName, modelId, rateMultiplier) {
   const base = (modelName || modelId || "Kiro").trim();
   const rate = Number(rateMultiplier);
   if (!Number.isFinite(rate) || Math.abs(rate - 1.0) < 1e-9 || rate <= 0) {
     return `Kiro ${base}`;
   }
-  // Locale-independent decimal formatting.
   const rateStr = rate.toFixed(1).replace(",", ".");
   return `Kiro ${base} (${rateStr}x credit)`;
 }
 
-/**
- * Fetch the raw model catalog from Kiro. Returns the array under `.models`
- * from the API response, or throws on network/HTTP error.
- */
 async function fetchKiroCatalogRaw(credentials, signal) {
-  // Same profileArn rule as the Kiro executor: Builder ID / social accounts
-  // without their own profileArn use the shared default profile, otherwise
-  // ListAvailableModels answers 400 "Invalid profileArn".
   const authMethod = credentials?.providerSpecificData?.authMethod;
   const accountBound = authMethod === "api_key" || authMethod === "idc" || authMethod === "external_idp";
   const profileArn = credentials?.providerSpecificData?.profileArn
@@ -121,7 +73,6 @@ async function fetchKiroCatalogRaw(credentials, signal) {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort("timeout"), FETCH_TIMEOUT_MS);
-  // Forward outer cancellation if any.
   if (signal && typeof signal.addEventListener === "function") {
     signal.addEventListener("abort", () => controller.abort(signal.reason));
   }
@@ -150,11 +101,6 @@ async function fetchKiroCatalogRaw(credentials, signal) {
   return models;
 }
 
-/**
- * Build a stable cache key for a Kiro credential. Uses the most stable id we
- * have available so different login sessions for the same account share a
- * cache entry.
- */
 function cacheKey(credentials) {
   const psd = credentials?.providerSpecificData || {};
   const seed =
@@ -166,23 +112,6 @@ function cacheKey(credentials) {
   return createHash("sha256").update(`kiro:${seed}`).digest("hex");
 }
 
-/**
- * Resolve the live Kiro model catalog for a credential, one entry per
- * upstream model id.
- *
- * On any error (network, 4xx, 5xx), returns `null` so callers can fall back
- * to the static catalog without taking down the dashboard or `/v1/models`.
- *
- * @param {object} credentials Connection record (accessToken, refreshToken,
- *   providerSpecificData {profileArn, authMethod, clientId, clientSecret, region})
- * @param {object} [options]
- * @param {boolean} [options.forceRefresh] Bypass the per-credential cache.
- * @param {object}  [options.log] Logger.
- * @param {function} [options.onCredentialsRefreshed] Persist refreshed token
- *   back to your credential store. Called with `{ accessToken, refreshToken,
- *   expiresIn }` whenever a 401 triggers a token refresh.
- * @returns {Promise<{ models: object[], rawModels: object[] } | null>}
- */
 export async function resolveKiroModels(credentials, options = {}) {
   if (!credentials || !credentials.accessToken) {
     options.log?.debug?.("KIRO_MODELS", "No accessToken; skipping live fetch");
@@ -223,8 +152,6 @@ export async function resolveKiroModels(credentials, options = {}) {
         }
         try {
           raw = await fetchKiroCatalogRaw(next, options.signal);
-          // Update the in-memory credential reference too so retry logic uses
-          // the fresh token consistently.
           credentials.accessToken = next.accessToken;
           credentials.providerSpecificData = next.providerSpecificData;
           if (next.refreshToken) credentials.refreshToken = next.refreshToken;
@@ -253,8 +180,6 @@ export async function resolveKiroModels(credentials, options = {}) {
     for (const v of buildVariants(upstreamId, display)) {
       expanded.push({
         ...v,
-        // Carry over context window + raw upstream metadata so the caller
-        // (e.g. the dashboard models endpoint) can render it.
         contextLength: ctx,
         rateMultiplier: Number.isFinite(Number(m.rateMultiplier)) ? Number(m.rateMultiplier) : 1.0,
         upstreamModelId: upstreamId,
@@ -272,18 +197,11 @@ export async function resolveKiroModels(credentials, options = {}) {
   return { models: expanded, rawModels: raw };
 }
 
-/**
- * Drop any cached catalog for this credential. Call this after rotating /
- * importing tokens so the next fetch is fresh.
- */
 export function invalidateKiroModelCache(credentials) {
   if (!credentials) return;
   catalogCache.delete(cacheKey(credentials));
 }
 
-/**
- * Drop the entire in-memory cache. Mostly for tests / manual debug.
- */
 export function clearKiroModelCache() {
   catalogCache.clear();
 }

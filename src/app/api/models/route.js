@@ -32,10 +32,6 @@ export async function GET(request) {
         .map((node) => [node.id, String(node.prefix).trim()]),
     );
 
-    // modelAliases maps a public alias (key) to a canonical target (value).
-    // Build the reverse map so the dashboard can show exactly the identifier a
-    // client must send, e.g. `xro/agnes-2.5-flash` instead of the internal
-    // provider alias `agnes/agnes-2.5-flash`.
     const aliasByTarget = new Map();
     for (const [alias, target] of Object.entries(modelAliases || {})) {
       if (typeof target !== "string" || !target || typeof alias !== "string") continue;
@@ -44,9 +40,6 @@ export async function GET(request) {
 
     const publicPrefixFor = (providerId) => {
       const raw = String(providerId || "");
-      // Static OpenCode Free entries are stored under the short alias `oc`,
-      // while the user's custom prefix is saved under the canonical id
-      // `opencode`. Check both so a custom prefix is actually reflected.
       const id = ALIAS_TO_ID[raw] || raw;
       const nodePrefix = nodePrefixById.get(id) || nodePrefixById.get(raw);
       if (nodePrefix) return nodePrefix;
@@ -63,9 +56,6 @@ export async function GET(request) {
       ];
       for (const target of targets) {
         const aliasKey = aliasByTarget.get(target);
-        // Only reuse an alias whose namespace matches the provider's current
-        // prefix. Other aliases may intentionally point at this model from a
-        // different namespace and must not rename the provider's own entry.
         if (aliasKey && aliasKey.startsWith(`${prefix}/`)) return aliasKey;
       }
       return `${prefix}/${modelId}`;
@@ -77,35 +67,25 @@ export async function GET(request) {
       const now = Date.now();
       activeAliasSet = new Set();
       for (const c of conns) {
-        // Mirror dashboard effectiveStatus:
-        // "unavailable" + active future modelLock  → still in cooldown     → skip
-        // "unavailable" + no future modelLock       → cooldown expired, treat as active → include
-        // "error"                                   → permanent failure     → skip
         if (c.testStatus === "error") continue;
         if (c.testStatus === "unavailable") {
           const hasFutureLock = Object.entries(c).some(([k, v]) =>
             k.startsWith("modelLock_") && v && new Date(v).getTime() > now
           );
-          if (hasFutureLock) continue; // still in rate-limit cooldown → exclude
-          // expired cooldown → include (same as dashboard "active")
+          if (hasFutureLock) continue;
         }
         activeAliasSet.add(c.provider);
         const alias = getProviderAlias(c.provider);
         if (alias) activeAliasSet.add(alias);
       }
-      // No-auth free providers (OpenCode Free) have no connection rows, so the
-      // loop above would hide them. They are always active and must stay
-      // selectable in the API-key "Restrict models" picker.
       for (const [id, provider] of Object.entries(FREE_PROVIDERS || {})) {
-        if (!provider?.noAuth) continue;
+        if (!provider?.noAuth || provider.hidden) continue;
         activeAliasSet.add(id);
         const alias = provider.alias || getProviderAlias(id);
         if (alias) activeAliasSet.add(alias);
       }
     }
 
-    // OpenCode Free follows the live CLI catalogue: models added/removed
-    // upstream appear/disappear here too. Cached in-process for 10 minutes.
     let catalogModels = AI_MODELS;
     if (!activeAliasSet || activeAliasSet.has("oc") || activeAliasSet.has("opencode")) {
       const live = await getLiveOpenCodeFreeModels();
@@ -143,9 +123,6 @@ export async function GET(request) {
           providerPrefix,
           model: m.model,
           name: customName || m.name,
-          // Display label shown in the dashboard. Uses the user's custom model
-          // name (e.g. `xro/claude-sonnet-5.5`) while `publicId`/`fullModel`
-          // remain the canonical, routable identifiers.
           displayId: `${providerPrefix}/${customName || m.model}`,
           publicId,
           fullModel,
@@ -171,13 +148,8 @@ export async function GET(request) {
       return !seenPublic.has(publicModelIdFor(m.providerAlias, m.id));
     });
     for (const m of customModels) {
-      // `id` is the canonical custom model identifier from customModels DB.
-      // `name` is display-only. `provider` stays the internal provider/node id
-      // for grouping, while `publicId` is the routable identifier clients use.
       const providerPrefix = publicPrefixFor(m.providerAlias);
       const fullModel = `${m.providerAlias}/${m.id}`;
-      // For registered custom models, `name` is the public/custom model ID
-      // shown to clients. `id` remains the upstream routing target.
       const customPublicId = `${providerPrefix}/${m.name || m.id}`;
       const publicId = customPublicId;
       const providerId = ALIAS_TO_ID[m.providerAlias] || m.providerAlias;
@@ -206,11 +178,6 @@ export async function GET(request) {
       });
     }
 
-    // `/v1/models` deliberately keeps every public alias of one upstream
-    // target as a separate selectable model id. Mirror that contract here:
-    // `bc/gpt-6.1-sol` and `dps/deepseek-v4-pro` may both point at the same
-    // original `gpt-6.1-sol`, but both must appear in the picker (and in the
-    // API-key allow-list), not just the first alias for that target.
     const targetToModel = new Map();
     for (const m of models) {
       const providerAlias = getProviderAlias(m.provider) || m.provider;

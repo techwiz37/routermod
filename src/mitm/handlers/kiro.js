@@ -32,14 +32,14 @@ function crc32(buf) {
 
 function initKiroState(modelId) {
   return {
-    modelId: modelId || null,       // Model name from first chunk
-    toolCallInit: {},               // { [index]: { id, name } } — tracks seen tools
-    hasToolCalls: false,           // Whether this response uses tool calls
-    finishSent: false,             // Whether termination has been emitted
-    usage: null,                   // Accumulated usage from usage-only chunks
-    inThink: false,                // Whether inside a <thinking> block
-    thinkBuf: "",                  // Buffer for partial thinking content
-    initialSent: false,            // Whether initial-response frame was emitted
+    modelId: modelId || null,
+    toolCallInit: {},
+    hasToolCalls: false,
+    finishSent: false,
+    usage: null,
+    inThink: false,
+    thinkBuf: "",
+    initialSent: false,
   };
 }
 
@@ -95,7 +95,7 @@ function encodeHeader(name, value) {
   let o = 0;
   buf[o++] = nameBuf.length;
   nameBuf.copy(buf, o); o += nameBuf.length;
-  buf[o++] = 7; // string type
+  buf[o++] = 7;
   buf.writeUInt16BE(valueBuf.length, o); o += 2;
   valueBuf.copy(buf, o);
   return buf;
@@ -119,10 +119,10 @@ function buildEventStreamFrame(eventType, payload, contentType = "application/js
 
   frame.writeUInt32BE(totalLen, 0);
   frame.writeUInt32BE(headersLen, 4);
-  frame.writeUInt32BE(crc32(frame.slice(0, 8)), 8); // prelude CRC
+  frame.writeUInt32BE(crc32(frame.slice(0, 8)), 8);
   headersBuf.copy(frame, 12);
   payloadBuf.copy(frame, 12 + headersLen);
-  frame.writeUInt32BE(crc32(frame.slice(0, totalLen - 4)), totalLen - 4); // message CRC
+  frame.writeUInt32BE(crc32(frame.slice(0, totalLen - 4)), totalLen - 4);
 
   return frame;
 }

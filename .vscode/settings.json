@@ -1,0 +1,28 @@
+{
+  // Kurangi beban tsserver / file watcher / search index.
+  // Folder besar & hasil build tidak perlu di-index VSCode.
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/.next/**": true,
+    "**/.next-cli-build/**": true,
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/dist/**": true,
+    "**/coverage/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/.next": true,
+    "**/.next-cli-build": true,
+    "**/dist": true,
+    "**/coverage": true,
+    "**/package-lock.json": true
+  },
+  "files.exclude": {
+    "**/.next-cli-build": true
+  },
+  // Batasi memori tsserver (MB) — default unlimited
+  "typescript.tsserver.maxMemory": 2048,
+  // Matikan project-wide diagnostics yang berat di project besar
+  "typescript.tsserver.experimental.enableProjectDiagnostics": false
+}

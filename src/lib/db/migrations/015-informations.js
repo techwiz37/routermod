@@ -1,7 +1,3 @@
-// Admin-published information for key owners. Each item is global; read state
-// is per key so a notice stays unread until THAT key acknowledges it. The
-// unique index makes "mark read" idempotent and prevents duplicate rows when a
-// modal and an information page both acknowledge the same item.
 export default {
   version: 15,
   name: "informations",

@@ -1,5 +1,3 @@
-// pm2 spec for the local dev instance (port 1337).
-// Usage: pm2 start scripts/routermod-dev.config.cjs
 module.exports = {
   apps: [
     {

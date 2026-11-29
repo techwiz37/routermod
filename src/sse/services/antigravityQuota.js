@@ -7,7 +7,7 @@ const quotaCache = new Map();
 const lastRefreshAt = new Map();
 const inflightRefresh = new Map();
 
-const MIN_REFRESH_INTERVAL_MS = 30_000; // 30s between refreshes per connection
+const MIN_REFRESH_INTERVAL_MS = 30_000;
 
 export function getAntigravityModelFamily(model) {
   if (!model || typeof model !== "string") return null;
@@ -37,9 +37,6 @@ export function getAntigravityModelQuota(quotas, model) {
 
   if (hasExactModelQuota) candidates.push(quotas[cleanModel]);
 
-  // A model's own bucket is authoritative. Cross-model compatibility aliases
-  // are only safe when the quota API did not return a bucket for this model;
-  // provider-reported shared family/session buckets still apply to each model.
   if (!hasExactModelQuota) {
     if (cleanModel === "gemini-4-argon" && quotas["gemini-4-argon-high"]) {
       candidates.push(quotas["gemini-4-argon-high"]);
@@ -80,8 +77,6 @@ export function getAntigravityModelQuota(quotas, model) {
   } else if (family === "gemini_argon") {
     if (quotas.gemini_argon_session) candidates.push(quotas.gemini_argon_session);
     if (quotas.gemini_argon_weekly) candidates.push(quotas.gemini_argon_weekly);
-    // On Ultra plans where Argon shares the main Gemini bucket (no separate argon summary),
-    // fall back to the shared Gemini summary buckets.
     if (!quotas.gemini_argon_session && !quotas.gemini_argon_weekly) {
       if (quotas.gemini_session) candidates.push(quotas.gemini_session);
       if (quotas.gemini_weekly) candidates.push(quotas.gemini_weekly);
@@ -180,9 +175,6 @@ export async function handleAntigravityQuotaError(connectionId, status, model, a
   if (!upstreamQuotaExhausted || (status !== 429 && status !== 409)) return null;
 
   log.info("AG_QUOTA", `${connectionId.slice(0, 8)} | confirmed RESOURCE_EXHAUSTED for ${model}; checking current quota`);
-  // Quota-related fallback must be based on a fresh upstream quota read, not a
-  // cached response or repeated generic 429s. An unavailable quota endpoint is
-  // inconclusive, never proof that the model is exhausted.
   const quotas = await refreshAntigravityQuota(connectionId, accessToken, providerSpecificData, { force: true });
   const quota = getAntigravityModelQuota(quotas, model);
 

@@ -13,7 +13,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
-import { getKeyAccessContext, enforceKeyAccessProvider, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessProvider, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 import { assertPublicUrlResolved } from "@/shared/utils/ssrfGuard.js";
 
 export async function handleFetch(request) {
@@ -115,6 +115,9 @@ async function handleSingleProviderFetch(body, providerInput, request, apiKey, s
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `Unknown provider: ${providerInput}`);
   }
 
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, providerId);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
+
   const providerConfig = resolvedProvider.fetchConfig;
   if (!providerConfig) {
     log.warn("FETCH", "Provider does not support web fetch", { provider: providerId });
@@ -155,7 +158,13 @@ async function handleSingleProviderFetch(body, providerInput, request, apiKey, s
   while (true) {
     const credentials = await getProviderCredentials(providerId, excludeConnectionIds, fetchLockKey);
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+      if (credentials?.endpointUnavailable) {
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
       if (credentials?.allRateLimited) {
         const errorMsg = lastError || credentials.lastError || "Unavailable";
         const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;

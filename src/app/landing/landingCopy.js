@@ -1,8 +1,3 @@
-// Landing-page copy. Kept separate from the dashboard's literal map because the
-// landing voice is intentionally casual (ngobrol, bukan formal) and it must
-// switch instantly without a page reload.
-//
-// `en` is the default. Every key must exist in both locales.
 
 export const LANDING_LOCALES = ["en", "id"];
 
@@ -13,7 +8,6 @@ export const LANDING_LOCALE_NAMES = {
 
 export const LANDING_COPY = {
   id: {
-    // nav
     navFeatures: "Fitur",
     navHow: "Cara Kerja",
     navStart: "Mulai",
@@ -29,7 +23,6 @@ export const LANDING_COPY = {
     navResources: "Sumber Daya",
     navModels: "Stats Models",
 
-    // model catalogue
     modelsEyebrow: "Katalog model",
     modelsTitle: "Model dari provider aktif",
     modelsDescription: "Daftar model mengikuti koneksi provider yang aktif. Data keberhasilan dan latensi tampil setelah ada trafik atau hasil tes.",
@@ -111,7 +104,6 @@ export const LANDING_COPY = {
     modelsTokenBased: "Berbasis token",
     modelsNoDescription: "Belum ada deskripsi.",
 
-    // hero
     heroBadge: "siap dipakai",
     heroTitle1: "Satu Endpoint buat",
     heroTitle2: "Semua Provider AI",
@@ -124,7 +116,6 @@ export const LANDING_COPY = {
     statSelfHostedValue: "Server kamu",
     statDeployment: "Dihost sendiri",
 
-    // hero panel
     panelOverview: "ringkasan routing",
     panelClient: "klien",
     panelGateway: "gateway",
@@ -136,7 +127,6 @@ export const LANDING_COPY = {
     panelQuotas: "Kuota",
     panelQuotasValue: "Per kunci",
 
-    // how it works
     howEyebrow: "Cara Kerja",
     howTitle: "Tiga langkah, satu jalur",
     howDesc:
@@ -152,7 +142,6 @@ export const LANDING_COPY = {
     how3Desc:
       "Diteruskan ke provider yang paling siap. Kalau gagal, otomatis pindah ke yang lain.",
 
-    // features
     featEyebrow: "Fitur",
     featTitle: "Dibikin buat produksi",
     featDesc: "Semua yang kamu butuh buat jalanin gateway AI multi-provider.",
@@ -173,7 +162,6 @@ export const LANDING_COPY = {
     feat8Title: "Kontrol Penuh",
     feat8Desc: "System prompt, prefix model, ubah parameter, dan proxy per koneksi.",
 
-    // get started
     startEyebrow: "Mulai",
     startTitle: "Nyala dalam hitungan detik",
     startDesc:
@@ -193,14 +181,12 @@ export const LANDING_COPY = {
     termCopy: "salin",
     termCopied: "tersalin",
 
-    // closing cta
     ctaTitle: "Siap bikin infrastruktur AI kamu lebih simpel?",
     ctaDesc:
       "Satu endpoint buat semua provider. Atur kunci, pantau pemakaian, dan scale tanpa nyentuh kode klien.",
     ctaLogin: "Masuk ke Dashboard",
     ctaInstall: "Install",
 
-    // footer
     footDesc:
       "Gateway AI self-hosted — satu endpoint buat semua provider, lengkap dengan routing, kuota, dan pantauan.",
     footProduct: "Produk",
@@ -219,7 +205,6 @@ export const LANDING_COPY = {
     footAllOk: "Semua sistem normal",
     footBy: "Dibikin oleh Techwiz",
 
-    // preloader
     loading: "Memuat...",
   },
 

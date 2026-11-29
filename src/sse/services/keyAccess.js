@@ -1,4 +1,4 @@
-﻿import { getApiKeyByKey } from "@/lib/db/repos/apiKeysRepo.js";
+﻿import { getApiKeyByKey, getFirstApiKeyId } from "@/lib/db/repos/apiKeysRepo.js";
 import { getCombos } from "@/lib/db/repos/combosRepo.js";
 import { getKeyInFlight, getQuotaCycle } from "@/lib/db/repos/keyUsageRepo.js";
 import { formatTokens, tokenPeriodLabel } from "@/shared/utils/formatTokens.js";
@@ -35,15 +35,39 @@ const IP_BLOCKED_MESSAGES = {
   th: (ip) => `การเข้าถึงถูกปฏิเสธ: ที่อยู่ IP ${ip} ถูกบล็อกสำหรับ API key นี้`,
 };
 
-// The dashboard language is persisted in settings when the user switches
-// language, so API clients (which never send the dashboard cookie) still get
-// the blocked-IP message in the configured language.
 async function resolveBlockedLocale(request) {
   const explicit = request?.headers?.get?.("x-locale");
   if (explicit && IP_BLOCKED_MESSAGES[explicit]) return explicit;
   try {
     const settings = await getSettings();
     if (settings?.locale && IP_BLOCKED_MESSAGES[settings.locale]) return settings.locale;
+  } catch {}
+  return getRequestLocale(request);
+}
+
+const PROVIDER_HIDDEN_MESSAGES = {
+  id: () => "Provider tidak ditemukan.",
+  en: () => "Provider not found.",
+  vi: () => "Không tìm thấy nhà cung cấp.",
+  "zh-CN": () => "找不到提供商。",
+  "zh-TW": () => "找不到提供者。",
+  ja: () => "プロバイダーが見つかりません。",
+  ko: () => "프로바이더를 찾을 수 없습니다.",
+  es: () => "Proveedor no encontrado.",
+  "pt-BR": () => "Provedor não encontrado.",
+  "pt-PT": () => "Fornecedor não encontrado.",
+  de: () => "Anbieter nicht gefunden.",
+  fr: () => "Fournisseur introuvable.",
+  ru: () => "Провайдер не найден.",
+  th: () => "ไม่พบผู้ให้บริการ",
+};
+
+async function resolveApiLocale(request) {
+  const explicit = request?.headers?.get?.("x-locale");
+  if (explicit && PROVIDER_HIDDEN_MESSAGES[explicit]) return explicit;
+  try {
+    const settings = await getSettings();
+    if (settings?.locale && PROVIDER_HIDDEN_MESSAGES[settings.locale]) return settings.locale;
   } catch {}
   return getRequestLocale(request);
 }
@@ -128,24 +152,39 @@ async function ipBlacklistResponse(request, record) {
   return errorResponse(HTTP_STATUS.FORBIDDEN, format(clientIp));
 }
 
-// Blocks requests whose client IP is on the API key's blacklist.
+export async function isFirstApiKey(request) {
+  const apiKey = extractClientApiKey(request);
+  if (!apiKey) return false;
+  const record = await getApiKeyByKey(apiKey);
+  if (!record?.id) return false;
+  const firstId = await getFirstApiKeyId();
+  return Boolean(firstId) && record.id === firstId;
+}
+
+export async function enforceHiddenProviderAccess(request, providerId) {
+  if (!providerId) return null;
+  const settings = await getSettings().catch(() => ({}));
+  const providerVisibility = settings?.providerVisibility || {};
+  if (providerVisibility[providerId] !== false) return null;
+  if (await isFirstApiKey(request)) return null;
+  const locale = await resolveApiLocale(request);
+  const message = (PROVIDER_HIDDEN_MESSAGES[locale] || PROVIDER_HIDDEN_MESSAGES.en)();
+  log.warn("AUTH", `provider-visibility: hidden provider "${providerId}" denied for this API key`);
+  return errorResponse(HTTP_STATUS.NOT_FOUND, message);
+}
+
 export async function enforceKeyIpBlacklist(request) {
   const apiKey = extractClientApiKey(request);
   if (!apiKey) return null;
   return ipBlacklistResponse(request, await getApiKeyByKey(apiKey));
 }
 
-// Returns an OpenAI-compatible error response when the key is in maintenance
-// or has used its configured daily request allowance.
 export async function enforceKeyPolicy(request) {
   const apiKey = extractClientApiKey(request);
   if (!apiKey) return null;
   const messages = keyPolicyMessages(getRequestLocale(request));
   const record = await getApiKeyByKey(apiKey);
   if (!record) {
-    // A key that was deleted from the dashboard must fail fast with a clear
-    // message instead of being forwarded upstream and surfacing a confusing
-    // transport error ("socket disconnected", "rejected credentials", …).
     log.warn("AUTH", `Rejected request with unknown/deleted API key (${apiKey.slice(0, 12)}…)`);
     return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid or deleted API key. Please create a new key in the dashboard.");
   }
@@ -153,8 +192,6 @@ export async function enforceKeyPolicy(request) {
   if (ipBlocked) return ipBlocked;
   const expiry = record.effectiveExpiresAt || record.expiresAt;
   if (expiry && new Date(expiry).getTime() <= Date.now()) {
-    // Persist the automatic switch-off so the dashboard reflects the expired
-    // state even before the next request is made.
     try {
       const { updateApiKey } = await import("@/lib/db/repos/apiKeysRepo.js");
       await updateApiKey(record.id, { isActive: false });
@@ -178,8 +215,6 @@ export async function enforceKeyPolicy(request) {
 
   const db = await getAdapter();
 
-  // Concurrency cap is checked before the request is counted, so a key at its
-  // limit never gets a slot it cannot use.
   const maxConcurrent = Math.max(0, Number(record.maxConcurrentLimit) || 0);
   if (maxConcurrent > 0 && getKeyInFlight(apiKey) >= maxConcurrent) {
     return errorResponse(
@@ -205,9 +240,6 @@ export async function enforceKeyPolicy(request) {
 
   if (tokenLimit > 0 || tokensPerMinuteLimit > 0 || spendLimit > 0) {
     const tokenWindow = record.tokenLimitWindow || "24h";
-    // Honour the key's reset toggle: when reset is disabled the quota cycle is
-    // anchored at the baseline and never rolls over, so used tokens keep
-    // counting even after the nominal window boundary passes.
     const cycle = getQuotaCycle(tokenWindow, {
       cycleStart: record.tokenCycleStart || record.createdAt,
       resetEnabled: record.tokenResetEnabled !== false,
@@ -281,10 +313,8 @@ async function getAllowSets(ctx) {
 async function isModelStringAllowed(ctx, requested) {
   const sets = await getAllowSets(ctx);
   const info = await getModelInfo(requested);
-  // If provider cannot be resolved, deny access (not allowed by default)
   if (!info?.provider) {
     if (sets.combos.has(lower(requested))) return true;
-    // Provider unresolved and not a combo → deny
     return false;
   }
   return sets.models.has(canonicalModel(info.provider, info.model));
@@ -348,9 +378,6 @@ export async function filterModelsListForKey(ctx, list) {
   for (const entry of list) {
     if (!entry?.id) continue;
 
-    // Match the public identifier first. This is important for custom models:
-    // the API may expose a display prefix/alias while the router resolves the
-    // same entry to a different canonical provider/model pair.
     const publicCandidates = [entry.id, entry.name]
       .filter((value) => typeof value === "string" && value.trim())
       .map((value) => lower(value.trim()));

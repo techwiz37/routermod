@@ -9,12 +9,6 @@ import { translate } from "@/i18n/runtime";
 
 const NONE = "__none__";
 
-/**
- * One-click RouterMod proxy for ANY provider (custom or built-in). When on,
- * providerStrategies[providerId] is set, and connectionProxy.js applies it to
- * every request, account/refresh traffic and model catalogue fetch for that
- * provider — the same path OpenCode Free already uses.
- */
 export default function RouterModProxyCard({ providerId }) {
   const [pools, setPools] = useState([]);
   const [warp, setWarp] = useState({ available: false, connected: false });
@@ -55,7 +49,7 @@ export default function RouterModProxyCard({ providerId }) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setFlash("Saved");
       setTimeout(() => setFlash(""), 1500);
-    } catch { /* keep the current selection */ }
+    } catch {  }
     finally { setSaving(false); }
   }, [providerId]);
 

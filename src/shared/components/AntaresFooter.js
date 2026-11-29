@@ -53,7 +53,7 @@ export default function AntaresFooter({ className = "" }) {
 
           <div>
              <p className="font-mono text-xs uppercase tracking-wider text-[var(--color-text-muted)] mb-3">{translate("Connect")}</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex flex-wrap gap-2">
               {SOCIAL_ITEMS.map(({ key, label, href, Icon }) => (
                 <a
                   key={key}
@@ -62,10 +62,10 @@ export default function AntaresFooter({ className = "" }) {
                   rel="noopener noreferrer"
                   aria-label={label}
                   title={label}
-                  className="flex items-center justify-center gap-1.5 px-2 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] hover:border-[var(--color-primary)]/50 hover:bg-[var(--color-surface-2)] transition-colors min-w-0"
+                  className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-[11px] text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] hover:border-[var(--color-primary)]/50 hover:bg-[var(--color-surface-2)] transition-colors whitespace-nowrap"
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span>{label}</span>
                 </a>
               ))}
             </div>

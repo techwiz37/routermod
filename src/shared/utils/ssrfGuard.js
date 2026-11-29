@@ -20,9 +20,9 @@ function ipv4ToInt(host) {
 const BLOCKED_V4_RANGES = [
   [ipv4ToInt("0.0.0.0"), 8],
   [ipv4ToInt("10.0.0.0"), 8],
-  [ipv4ToInt("100.64.0.0"), 10], // CGNAT — also used by some cloud metadata proxies
+  [ipv4ToInt("100.64.0.0"), 10],
   [ipv4ToInt("127.0.0.0"), 8],
-  [ipv4ToInt("169.254.0.0"), 16], // includes 169.254.169.254 cloud metadata
+  [ipv4ToInt("169.254.0.0"), 16],
   [ipv4ToInt("172.16.0.0"), 12],
   [ipv4ToInt("192.168.0.0"), 16],
 ];
@@ -63,7 +63,7 @@ function parseIPv6ToGroups(rawHost) {
     host = host.slice(0, host.length - v4TailMatch[1].length);
     if (host.endsWith("::")) {
     } else if (host.endsWith(":")) {
-      host = host.slice(0, -1); // was just the "prevgroup:ipv4" separator
+      host = host.slice(0, -1);
     }
   }
 

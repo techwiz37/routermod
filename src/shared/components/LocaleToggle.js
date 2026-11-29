@@ -16,11 +16,6 @@ function readLocale() {
   return normalizeLocale(cookie ? decodeURIComponent(cookie.split("=")[1]) : DEFAULT_LOCALE);
 }
 
-/**
- * Compact EN/ID language toggle for the login surfaces. It writes the same
- * preference the rest of RouterMod reads (cookie + localStorage + API), then
- * reloads translations so every onLocaleChange subscriber follows along.
- */
 export default function LocaleToggle({ className = "" }) {
   const [locale, setLocale] = useState(DEFAULT_LOCALE);
   const [pending, setPending] = useState(false);
@@ -28,7 +23,6 @@ export default function LocaleToggle({ className = "" }) {
   useEffect(() => {
     const current = readLocale();
     setLocale(current);
-    // Keep the server-side locale in sync so API error text follows the UI.
     try {
       if (sessionStorage.getItem("locale_synced") !== current) {
         fetch("/api/locale", {

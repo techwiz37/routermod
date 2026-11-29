@@ -8,12 +8,22 @@ import AntaresSelect from "@/shared/components/AntaresSelect";
 import { SurfaceSkinContext } from "@/shared/components/SurfaceSkinContext";
 import { translate } from "@/i18n/runtime";
 
+const DEFAULT_BASE_URL = (isAnthropic) =>
+  isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1";
+
+function nodeBaseUrls(node, isAnthropic) {
+  const list = Array.isArray(node?.baseUrls) ? node.baseUrls.filter((url) => typeof url === "string" && url.trim()) : [];
+  if (list.length) return list;
+  if (node?.baseUrl?.trim()) return [node.baseUrl];
+  return [DEFAULT_BASE_URL(isAnthropic)];
+}
+
 export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose, isAnthropic }) {
   const [formData, setFormData] = useState({
     name: "",
     prefix: "",
     apiType: "chat",
-    baseUrl: "https://api.openai.com/v1",
+    baseUrls: [DEFAULT_BASE_URL(isAnthropic)],
   });
   const [saving, setSaving] = useState(false);
 
@@ -23,7 +33,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
         name: node.name || "",
         prefix: node.prefix || "",
         apiType: node.apiType || "chat",
-        baseUrl: node.baseUrl || (isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"),
+        baseUrls: nodeBaseUrls(node, isAnthropic),
       });
     }
   }, [node, isAnthropic]);
@@ -33,14 +43,36 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
     { value: "responses", label: translate("Responses API") },
   ];
 
+  const cleanedBaseUrls = formData.baseUrls.map((url) => url.trim()).filter(Boolean);
+  const hasBlankBaseUrl = formData.baseUrls.some((url) => !url.trim());
+
+  const updateBaseUrl = (index, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      baseUrls: prev.baseUrls.map((url, i) => (i === index ? value : url)),
+    }));
+  };
+
+  const addBaseUrl = () => {
+    setFormData((prev) => ({ ...prev, baseUrls: [...prev.baseUrls, ""] }));
+  };
+
+  const removeBaseUrl = (index) => {
+    setFormData((prev) => {
+      if (prev.baseUrls.length <= 1) return prev;
+      return { ...prev, baseUrls: prev.baseUrls.filter((_, i) => i !== index) };
+    });
+  };
+
   const handleSubmit = async () => {
-    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (!formData.name.trim() || !formData.prefix.trim() || !cleanedBaseUrls.length || hasBlankBaseUrl) return;
     setSaving(true);
     try {
       const payload = {
         name: formData.name,
         prefix: formData.prefix,
-        baseUrl: formData.baseUrl,
+        baseUrl: cleanedBaseUrls[0],
+        baseUrls: cleanedBaseUrls,
       };
       if (!isAnthropic) {
         payload.apiType = formData.apiType;
@@ -53,7 +85,7 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
 
   if (!node) return null;
 
-  const disabled = !formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || saving;
+  const disabled = !formData.name.trim() || !formData.prefix.trim() || !cleanedBaseUrls.length || hasBlankBaseUrl || saving;
 
   return (
     <AntaresModal
@@ -104,13 +136,53 @@ export default function EditCompatibleNodeModal({ isOpen, node, onSave, onClose,
               />
             </div>
           )}
-          <Input
-            label={translate("Base URL")}
-            value={formData.baseUrl}
-            onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
-            placeholder={isAnthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1"}
-            hint={translate("Use the base URL (ending in /v1) for your compatible API.")}
-          />
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Base URLs")}</label>
+              <Button
+                skin="antares"
+                size="sm"
+                variant="ghost"
+                icon="add"
+                onClick={addBaseUrl}
+                disabled={saving}
+                type="button"
+              >
+                {translate("Add URL")}
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              {formData.baseUrls.map((url, index) => (
+                <div key={index} className="flex items-end gap-2">
+                  <Input
+                    value={url}
+                    onChange={(e) => updateBaseUrl(index, e.target.value)}
+                    placeholder={DEFAULT_BASE_URL(isAnthropic)}
+                    aria-label={`${translate("Base URL")} ${index + 1}`}
+                    className="min-w-0 flex-1"
+                  />
+                  {formData.baseUrls.length > 1 && (
+                    <Button
+                      skin="antares"
+                      size="sm"
+                      variant="ghost"
+                      icon="delete"
+                      aria-label={`${translate("Remove URL")} ${index + 1}`}
+                      onClick={() => removeBaseUrl(index)}
+                      disabled={saving}
+                      className="!h-[42px] shrink-0"
+                      type="button"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-[var(--t-muted)]">
+              {translate("Use the base URL (ending in /v1) for your compatible API.")}
+              {" "}
+              {translate("Connections keep their own endpoint as long as it stays in this list.")}
+            </p>
+          </div>
         </div>
       </SurfaceSkinContext.Provider>
     </AntaresModal>
@@ -125,6 +197,7 @@ EditCompatibleNodeModal.propTypes = {
     prefix: PropTypes.string,
     apiType: PropTypes.string,
     baseUrl: PropTypes.string,
+    baseUrls: PropTypes.arrayOf(PropTypes.string),
   }),
   onSave: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

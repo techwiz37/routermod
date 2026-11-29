@@ -34,7 +34,7 @@ function readGateSync() {
     if (!fs.existsSync(gateFile)) return { tunnelActive: true, dashboardAccess: true };
     return JSON.parse(fs.readFileSync(gateFile, "utf8"));
   } catch {
-    return null; // fail open
+    return null;
   }
 }
 
@@ -67,8 +67,6 @@ export default async function proxy(request) {
     }
   }
 
-  // A browser visiting the bare API base URL should get a useful destination;
-  // API clients and all versioned endpoints keep their normal auth behavior.
   if (
     request.method === "GET" &&
     pathname === "/v1" &&

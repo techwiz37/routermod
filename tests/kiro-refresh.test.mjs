@@ -1,4 +1,3 @@
-// Registers the @/ alias resolver before any production module is imported.
 import { register } from "node:module";
 register("./alias-resolver.mjs", import.meta.url);
 

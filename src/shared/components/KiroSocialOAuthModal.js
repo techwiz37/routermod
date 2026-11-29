@@ -6,7 +6,7 @@ import { Modal, Button, Input } from "@/shared/components";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
 
 export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onClose }) {
-  const [step, setStep] = useState("loading"); // loading | input | success | error
+  const [step, setStep] = useState("loading");
   const [authUrl, setAuthUrl] = useState("");
   const [authData, setAuthData] = useState(null);
   const [callbackUrl, setCallbackUrl] = useState("");
@@ -99,7 +99,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
   return (
     <Modal isOpen={isOpen} title={`Connect Kiro via ${providerName}`} onClose={onClose} size="lg">
       <div className="flex flex-col gap-4">
-        {/* Loading */}
+        {}
         {step === "loading" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-primary/10 flex items-center justify-center">
@@ -114,7 +114,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
           </div>
         )}
 
-        {/* Manual Input Step */}
+        {}
         {step === "input" && (
           <>
             <div className="space-y-4">
@@ -157,7 +157,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
           </>
         )}
 
-        {/* Success */}
+        {}
         {step === "success" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
@@ -173,7 +173,7 @@ export default function KiroSocialOAuthModal({ isOpen, provider, onSuccess, onCl
           </div>
         )}
 
-        {/* Error */}
+        {}
         {step === "error" && (
           <div className="text-center py-6">
             <div className="size-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">

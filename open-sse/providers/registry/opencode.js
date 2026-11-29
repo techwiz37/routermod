@@ -19,10 +19,6 @@ export default {
     },
     forceStream: true,
     noAuth: true,
-    // Zen reasoning models reject multi-turn history whose assistant messages
-    // carry no reasoning_content (400 missing_required_parameter), and the
-    // response pipeline strips the field before it reaches the client, so the
-    // echo can never come from the client. Inject a placeholder instead.
     reasoningInject: {
       scope: "all",
     },
@@ -30,8 +26,6 @@ export default {
       forceAutoToolChoiceModels: ["muse-spark-1.3-contributor-free"],
     },
   },
-  // Kept in sync with the free tier of https://opencode.ai/zen/v1/models,
-  // which is the catalogue the installed OpenCode CLI (v2.2.7) exposes.
   models: [
     { id: "big-pickle", name: "Big Pickle" },
     { id: "mimo-v2.6-flash-free", name: "MiMo-V2.6-Flash Free" },

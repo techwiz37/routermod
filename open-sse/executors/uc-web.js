@@ -1,8 +1,3 @@
-// UC (uncensored.com) persona-web provider — image + video via the
-// un-metered internal API. Credential: the full uncensored.com cookie header
-// (must include the durable Clerk `__client` cookie). A short-lived `__session`
-// JWT is minted from Clerk per request; the account uid comes from the minted
-// token's claims. Ported from OmniRoute's uc persona paths.
 import { BaseExecutor } from "./base.js";
 
 const UC_ORIGIN = "https://uncensored.com";
@@ -20,7 +15,6 @@ const UC_COUNTRY = "US";
 const UC_DEFAULT_IMAGE_MODEL = "seedream-v4.5";
 const UC_DEFAULT_VIDEO_MODEL = "default";
 
-// aspect_ratio → pixel size accepted by /v2/image-gen for the generic models.
 const UC_ASPECT_SIZES = {
   "1:1": { imageWidth: "1024", imageHeight: "1024" },
   "16:9": { imageWidth: "1024", imageHeight: "576" },
@@ -34,10 +28,6 @@ const UC_ASPECT_SIZES = {
   "21:9": { imageWidth: "1344", imageHeight: "576" },
 };
 
-/**
- * Text-to-image catalog accepted by `model_version` on /v2/image-gen.
- * `aspects` lists the ratios the upstream honours; empty = any ratio.
- */
 const UC_IMAGE_MODELS = {
   "seedream-v4.5": { name: "Seedream v4.5", aspects: ["1:1", "16:9", "9:16", "4:3", "3:4"] },
   "seedream-v5": { name: "Seedream v5", aspects: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] },
@@ -51,7 +41,6 @@ const UC_IMAGE_MODELS = {
   "gpt-image-2.5-flare": { name: "GPT Image 2.5 Flare", aspects: ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "2:1", "1:2", "3:1", "1:3", "9:21"] },
   "gpt-image-2.5-sunburst": { name: "GPT Image 2.5 Sunburst", aspects: ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9", "2:1", "1:2", "3:1", "1:3", "9:21"] },
   "wan-2.6": { name: "Wan 2.6", aspects: ["1:1", "4:3", "3:4", "3:2", "2:3"] },
-  // Registry id is disambiguated from the video model of the same upstream name.
   "wan-2.6-image": { name: "Wan 2.6", upstream: "wan-2.6", aspects: ["1:1", "4:3", "3:4", "3:2", "2:3"] },
   "wan-2.7-text-to-image": { name: "Wan 2.7", aspects: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] },
   "wan-2.7-text-to-image-pro": { name: "Wan 2.7 Pro", aspects: ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"] },
@@ -67,11 +56,6 @@ const UC_IMAGE_MODELS = {
   "z-image-turbo": { name: "Z Image Turbo", aspects: [] },
 };
 
-/**
- * Video catalog accepted as `model` on /image_to_video. Text-to-video posts an
- * empty `media_blob_name`; image-to-video posts the uploaded blob name.
- * `audio` models accept `audio_enabled`.
- */
 const UC_VIDEO_MODELS = {
   default: { name: "Standard", t2v: true, i2v: true, aspects: ["auto", "16:9", "9:16", "1:1"], resolutions: ["480p", "720p"], seconds: [5, 8] },
   turbo: { name: "Turbo", t2v: true, i2v: true, aspects: ["auto", "16:9", "9:16", "1:1"], resolutions: ["480p", "720p"], seconds: [5, 8] },
@@ -138,7 +122,6 @@ function buildCookieHeader(jar) {
   return [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
 }
 
-/** Read a `Set-Cookie` value for `name` from a fetch response. */
 function readSetCookie(res, name) {
   const list = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
   for (const entry of list) {
@@ -149,14 +132,6 @@ function readSetCookie(res, name) {
   return "";
 }
 
-/**
- * Resolve the Clerk session id. The legacy `__client` JWT carried `sid` as a
- * claim; current clients only expose `{id, rotating_token}`, so fall back to
- * listing the client's sessions.
- *
- * Clerk rotates `__client` on every `/v1/client` call; the new value must be
- * carried forward or the rotation chain drifts away from the stored cookie.
- */
 async function resolveClerkSessionId(clientJwt, clerkHeaders, signal) {
   const legacySid = decodeJwt(clientJwt)?.sid;
   if (typeof legacySid === "string" && legacySid) return { sid: legacySid, rotatedClient: "" };
@@ -174,16 +149,6 @@ async function resolveClerkSessionId(clientJwt, clerkHeaders, signal) {
   return { sid: typeof active?.id === "string" ? active.id : "", rotatedClient };
 }
 
-/**
- * Mint the 60s Clerk `__session` JWT from the durable `__client` cookie.
- *
- * Newer Clerk clients ship a `__client` JWT whose only claims are
- * `{id, rotating_token}` — no `sid`. The session id must then be read from
- * `GET /v1/client`, which lists the client's sessions.
- *
- * Returns the rotated `__client` (if Clerk issued one) so the caller can
- * persist it back to the connection.
- */
 async function mintSession(cookieHeader, signal) {
   const jar = parseCookieJar(cookieHeader);
   const client = jar.get("__client");
@@ -226,7 +191,6 @@ async function mintSession(cookieHeader, signal) {
   return { jwt, uid: typeof uid === "string" ? uid : "", rotatedClient };
 }
 
-/** Swap the `__client` value inside a stored Cookie header. */
 function withRotatedClient(cookieHeader, rotatedClient) {
   if (!rotatedClient) return "";
   const jar = parseCookieJar(cookieHeader);
@@ -272,7 +236,6 @@ function aspectFor(size, allowedAspects) {
   return { aspect_ratio: fallback, ...UC_ASPECT_SIZES[fallback] };
 }
 
-/** HEAD-poll the pre-determined result URL until it serves 200. */
 async function pollResultUrl(url, { signal, log, intervalMs = POLL_INTERVAL_MS, timeoutMs = POLL_TIMEOUT_MS }) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -283,7 +246,7 @@ async function pollResultUrl(url, { signal, log, intervalMs = POLL_INTERVAL_MS, 
       const res = await fetch(url, { method: "HEAD", headers: { Referer: `${UC_ORIGIN}/` }, signal });
       status = res.status;
     } catch {
-      status = 0; // transient network — keep polling
+      status = 0;
     }
     if (status === 200) return;
     if (status >= 400 && status < 500 && status !== 429) {
@@ -330,19 +293,12 @@ export class UcWebExecutor extends BaseExecutor {
     };
   }
 
-  /**
-   * kind "image": /v2/image-gen — `model` is a `model_version` from UC_IMAGE_MODELS.
-   * kind "video": /image_to_video — `model` from UC_VIDEO_MODELS; an input image
-   * is uploaded first and passed as `media_blob_name`.
-   */
   async generateMedia({ prompt, kind = "image", size, model, duration, resolution, images, credentials, signal, log }) {
     if (kind !== "image" && kind !== "video") throw new Error("uc-web supports image and video generation only");
     if (!prompt?.trim()) throw new Error("prompt is required");
 
     const cookieHeader = String(credentials?.apiKey || "");
     const { jwt, uid, rotatedClient } = await mintSession(cookieHeader, signal);
-    // Clerk rotates `__client` per call; hand the new value back so the caller
-    // can persist it to the connection instead of letting the chain drift.
     const nextCookieHeader = withRotatedClient(cookieHeader, rotatedClient);
     if (nextCookieHeader && credentials) credentials.apiKey = nextCookieHeader;
     const headers = authHeaders(jwt);
@@ -413,7 +369,6 @@ export class UcWebExecutor extends BaseExecutor {
     };
 
     if (inputImage) {
-      // Image-to-video: signed URL → PUT bytes → generate with blob name.
       if (!uid) throw Object.assign(new Error("Could not derive the account uid — re-paste the full Cookie header"), { status: 401 });
       const bytes = await resolveImageBytes(inputImage, signal, log);
       if (!bytes) throw new Error("UC image-to-video could not decode the input image");

@@ -1,20 +1,15 @@
-// Streaming event "type" discriminators — fixed per client format. Pure data (no logic).
 
-// Anthropic Messages SSE events (client format of /v1/messages).
 export const CLAUDE_EVENT = {
   CONTENT_BLOCK_START: "content_block_start",
   CONTENT_BLOCK_DELTA: "content_block_delta",
   MESSAGE_DELTA: "message_delta",
 };
 
-// Anthropic content_block_delta delta types.
 export const CLAUDE_DELTA = {
   TEXT: "text_delta",
   INPUT_JSON: "input_json_delta",
 };
 
-// OpenAI Responses API SSE events (client format of /v1/responses).
-// Every one of these starts with RESPONSES_EVENT_PREFIX.
 export const RESPONSES_EVENT_PREFIX = "response.";
 export const RESPONSES_EVENT = {
   OUTPUT_ITEM_ADDED: "response.output_item.added",

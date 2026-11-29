@@ -1,12 +1,3 @@
-// FreePi — free AI coding agent via freepi-bridge.
-//
-// The Rust bridge (installed automatically by scripts/install-freepi-bridge.mjs
-// on npm install) exposes an OpenAI-compatible endpoint on localhost:8787 and
-// spends the user's FreePi account. RouterMod treats it as a noAuth free lane,
-// the same way OpenCode Free and Solana AI are wired.
-//
-// FREEPI_TOKEN / ~/.free-pi/agent/credentials.json is read by the bridge
-// process itself; RouterMod never stores the account JWT.
 const BASE_URL = process.env.FREEPI_BRIDGE_BASE_URL
   || "http://127.0.0.1:8787/v1/chat/completions";
 
@@ -28,13 +19,8 @@ export default {
     baseUrl: BASE_URL,
     format: "openai",
     noAuth: true,
-    // FreePi's upstream rate-limit window is short (a few seconds). The bridge
-    // does not forward Retry-After, so retry with a steady backoff instead of
-    // surfacing a hard 429 to the client.
     retry: { 429: { attempts: 6, delayMs: 3000 } },
   },
-  // Mirrors `freepi-bridge models` (client 0.6.27, 27 models). The three
-  // `free: true` promo models are listed first; the rest consume daily credits.
   models: [
     { id: "particle", name: "Particle-1 · Free Unlimited", free: true },
     { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash · Free Unlimited", free: true },

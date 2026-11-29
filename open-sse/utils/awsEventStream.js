@@ -1,14 +1,5 @@
 import { AWS_EVENTSTREAM } from "../config/awsConstants.js";
 
-/**
- * AWS EventStream binary framing: CRC32 and single-frame decoding.
- *
- * Extracted verbatim from executors/kiro.js, which hardened this against malformed frames.
- * Bedrock's invoke-with-response-stream uses the identical framing, and keeping one
- * implementation means a bounds or CRC fix cannot land in only half of the codebase.
- *
- * Frame layout: [totalLength u32][headersLength u32][preludeCrc u32][headers][payload][messageCrc u32]
- */
 
 const decoder = new TextDecoder();
 
@@ -27,14 +18,6 @@ export function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/**
- * Decode one complete frame. Throws on any integrity failure rather than returning partial
- * data, because a silently truncated frame becomes a silently truncated model response.
- *
- * @param {Uint8Array} data - Exactly one frame, totalLength bytes long.
- * @param {object} [limits]
- * @returns {{headers: object, payload: object|null}}
- */
 export function parseEventFrame(data, limits = AWS_EVENTSTREAM) {
   const maxMessageBytes =
     limits.maxMessageBytes ?? AWS_EVENTSTREAM.maxMessageBytes;
@@ -136,14 +119,6 @@ export function parseEventFrame(data, limits = AWS_EVENTSTREAM) {
   }
 }
 
-/**
- * Build one frame. Only used by tests and fixtures — nothing in the request path emits
- * EventStream — but it lives here so encode and decode stay in step.
- *
- * @param {object} headers - String-valued headers, written as type 7 (string).
- * @param {object|null} payload - JSON-serialisable payload.
- * @returns {Uint8Array}
- */
 export function encodeEventFrame(headers = {}, payload = null) {
   const encoder = new TextEncoder();
   const headerChunks = Object.entries(headers).map(([name, value]) => {
@@ -157,7 +132,7 @@ export function encodeEventFrame(headers = {}, payload = null) {
     chunk[cursor++] = nameBytes.length;
     chunk.set(nameBytes, cursor);
     cursor += nameBytes.length;
-    chunk[cursor++] = 7; // string
+    chunk[cursor++] = 7;
     chunkView.setUint16(cursor, valueBytes.length, false);
     cursor += 2;
     chunk.set(valueBytes, cursor);

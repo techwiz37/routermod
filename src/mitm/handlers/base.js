@@ -115,7 +115,7 @@ async function pipeTransformedSSE(routerRes, res, transformFn, state) {
         res.write(output);
       }
     }
-  } catch { /* ignore flush errors */ }
+  } catch {  }
 
   res.end();
 }
@@ -182,7 +182,7 @@ async function pipeTransformedEventStream(routerRes, res, transformFn, state) {
         res.write(output);
       }
     }
-  } catch { /* ignore flush errors */ }
+  } catch {  }
 
   res.end();
 }

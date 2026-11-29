@@ -8,8 +8,6 @@ import { KEY_SESSION_COOKIE } from "@/lib/auth/keySession.js";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-// GoBiz mutation reads are shared across every topup page. A short process-wide
-// throttle keeps polling cheap without making a returning customer wait long.
 const MIN_INTERVAL_MS = 6_000;
 if (!global._topupSync) global._topupSync = { at: 0 };
 const syncState = global._topupSync;
@@ -79,8 +77,6 @@ export async function POST(request) {
 
     const settled = await settleTopupInvoices(result.rows);
     const mine = settled.filter((entry) => entry.apiKey === key);
-    // Report the farthest key extension when this sync settled one or more
-    // invoices for this key, so the page can show the new active-until date.
     const keyExtendedTo = mine.reduce((latest, entry) => {
       if (!entry.keyExtendedTo) return latest;
       if (!latest || Date.parse(entry.keyExtendedTo) > Date.parse(latest)) return entry.keyExtendedTo;

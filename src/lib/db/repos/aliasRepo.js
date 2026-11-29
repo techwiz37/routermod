@@ -5,7 +5,7 @@ import { makeKv } from "../helpers/kvStore.js";
 const aliasKv = makeKv("modelAliases");
 const customKv = makeKv("customModels");
 const mitmKv   = makeKv("mitmAlias");
-const nameKv   = makeKv("modelNames"); // key=providerAlias/modelId, value=display name
+const nameKv   = makeKv("modelNames");
 
 export async function getModelAliases() {
   return await aliasKv.getAll();
@@ -19,8 +19,6 @@ export async function deleteModelAlias(alias) {
   await aliasKv.remove(alias);
 }
 
-// Only public identity changes. Never put the generated ID into the upstream
-// model field, and allocate it transactionally so two additions cannot collide.
 export async function addModelAliasVariant({ providerAlias, id, prefix }) {
   const db = await getAdapter();
   const target = `${providerAlias}/${id}`;
@@ -49,18 +47,17 @@ export async function getCustomModels() {
   return Object.values(all);
 }
 
-export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, transport, isFree }) {
+export async function addCustomModel({ providerAlias, id, type = "llm", name, caps, transport, isFree, baseUrl }) {
   const k = customKey(providerAlias, id, type);
   const db = await getAdapter();
   const freeFlag = typeof isFree === "boolean" ? { isFree } : {};
+  const endpoint = typeof baseUrl === "string" && baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {};
   let added = false;
   db.transaction(() => {
     const row = db.get(`SELECT value FROM kv WHERE scope = 'customModels' AND key = ?`, [k]);
     if (row) {
       const prev = parseJson(row.value) || {};
-      const next = { ...prev, ...(name ? { name } : {}), ...(transport ? { transport } : {}), ...freeFlag };
-      // caps semantics: undefined → keep existing; object → replace the
-      // override; null → remove it entirely (fall back to catalog defaults).
+      const next = { ...prev, ...(name ? { name } : {}), ...(transport ? { transport } : {}), ...freeFlag, ...endpoint };
       if (caps !== undefined) {
         if (caps === null) delete next.caps;
         else next.caps = caps;
@@ -68,7 +65,7 @@ export async function addCustomModel({ providerAlias, id, type = "llm", name, ca
       db.run(`UPDATE kv SET value = ? WHERE scope = 'customModels' AND key = ?`, [stringifyJson(next), k]);
       return;
     }
-    const value = stringifyJson({ providerAlias, id, type, name: name || id, ...(caps !== undefined && caps !== null ? { caps } : {}), ...(transport ? { transport } : {}), ...freeFlag });
+    const value = stringifyJson({ providerAlias, id, type, name: name || id, ...(caps !== undefined && caps !== null ? { caps } : {}), ...(transport ? { transport } : {}), ...freeFlag, ...endpoint });
     db.run(`INSERT INTO kv(scope, key, value) VALUES('customModels', ?, ?)`, [k, value]);
     added = true;
   });

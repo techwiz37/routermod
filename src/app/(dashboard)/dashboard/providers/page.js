@@ -18,6 +18,7 @@ import {
   ANTHROPIC_COMPATIBLE_PREFIX,
 } from "@/shared/constants/providers";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { getErrorCode, getRelativeTime } from "@/shared/utils";
 import { useNotificationStore } from "@/store/notificationStore";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
@@ -27,11 +28,9 @@ import Soft3DLogo from "@/shared/components/Soft3DLogo";
 import { fetchProviderFavicon } from "@/shared/utils/providerFavicon";
 import { providerTestRelativeTime } from "@/shared/utils/providerTestTime";
 
-// Items rendered per page for every provider list on this page.
 const PAGE_SIZE = 5;
 let providerListSnapshot = null;
 
-/** Slice `items` into the requested page and describe the pagination state. */
 function paginate(items, page, size = PAGE_SIZE) {
   const list = items || [];
   const pageCount = Math.max(1, Math.ceil(list.length / size));
@@ -45,7 +44,6 @@ function paginate(items, page, size = PAGE_SIZE) {
   };
 }
 
-/** Compact page-number list with ellipsis for long ranges. */
 function pageNumbers(page, pageCount) {
   if (pageCount <= 7) {
     return Array.from({ length: pageCount }, (_, i) => i + 1);
@@ -130,7 +128,6 @@ AntaresPagination.propTypes = {
   label: PropTypes.string,
 };
 
-// Subtitle kartu: domain resmi provider bila ada, else jenis autentikasinya.
 function providerSubtitle(provider, fallback) {
   const site = provider?.website || provider?.websiteUrl;
   if (site) {
@@ -168,8 +165,6 @@ function getStatusDisplay(connected, error, errorCode) {
   return parts;
 }
 
-// Batch-test modes are internal ids; show a localized label everywhere they
-// reach the UI so switching locale never leaves English behind.
 function batchModeLabel(mode) {
   return {
     oauth: translate("OAuth"),
@@ -224,6 +219,7 @@ function getConnectionErrorTag(connection) {
 
 
 export default function ProvidersPage() {
+  const router = useRouter();
   const [connections, setConnections] = useState(() => providerListSnapshot?.connections || []);
   const [providerNodes, setProviderNodes] = useState(() => providerListSnapshot?.nodes || []);
   const [providerModelTests, setProviderModelTests] = useState(() => providerListSnapshot?.modelTests || {});
@@ -244,7 +240,6 @@ export default function ProvidersPage() {
   const [testResults, setTestResults] = useState(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  // Pagination — one page cursor per provider list.
   const [activePage, setActivePage] = useState(1);
   const [customPage, setCustomPage] = useState(1);
   const [oauthPage, setOauthPage] = useState(1);
@@ -252,15 +247,12 @@ export default function ProvidersPage() {
   const [apikeyPage, setApikeyPage] = useState(1);
   const notify = useNotificationStore();
 
-  // Re-render when the UI locale changes so translated attributes (placeholder,
-  // aria-label) stay in sync with the text nodes handled by the runtime i18n.
   const [, bumpLocale] = useState(0);
   useEffect(
     () => onLocaleChange(() => bumpLocale((n) => n + 1)),
     []
   );
 
-  // A new search or status filter invalidates every page cursor.
   useEffect(() => {
     setActivePage(1);
     setCustomPage(1);
@@ -434,7 +426,6 @@ export default function ProvidersPage() {
 
     const error = errorConns.length;
     const total = providerConnections.length;
-    // Accounts that are currently switched on (isActive !== false).
     const enabled = providerConnections.filter((c) => c.isActive !== false).length;
     const allDisabled =
       total > 0 && providerConnections.every((c) => c.isActive === false);
@@ -464,9 +455,6 @@ export default function ProvidersPage() {
     setConnections((prev) =>
       prev.map((c) => (matches(c) ? { ...c, isActive: newActive } : c)),
     );
-    // A provider can hold hundreds of accounts. Each one is a separate PUT;
-    // keepalive lets the browser finish them even if the page is reloaded
-    // right after the switch is clicked.
     const results = await Promise.allSettled(
       providerConns.map((c) =>
         fetch(`/api/providers/${c.id}`, {
@@ -481,8 +469,6 @@ export default function ProvidersPage() {
     if (failed) {
       notify.error(`Failed to save ${failed}/${results.length} accounts. Please try again.`);
     }
-    // Bypass the in-flight guard: a stale refresh started before these PUTs
-    // would otherwise put the old state back on screen.
     refreshInFlight.current = null;
     await fetchData(true);
   };
@@ -533,8 +519,6 @@ export default function ProvidersPage() {
           name: displayName,
           color: "#10A37F",
           apiType: c.providerSpecificData?.apiType || "chat",
-          // No generic upstream icon: when a real favicon is missing the
-          // ProviderIcon fallback shows the RouterMod mark.
           iconSrc: providerFavicons[pid] || null,
         });
       }
@@ -630,15 +614,9 @@ export default function ProvidersPage() {
       if (ca !== cb) return ca - cb;
       return (a.name || "").localeCompare(b.name || "");
     });
-  // Every provider list is paginated (5 per page). The API-key catalogue is no
-  // longer collapsed behind a "show all" button — pagination covers it.
   const apikeyList = apikeyEntries;
-  // Keys of the plain "free" tier, used to pick the right card component.
   const freeEntryKeys = new Set(freeEntries.map(([k]) => k));
 
-  // Providers that already have an account configured. Shown as a quick-access
-  // strip on top so a single account can be switched off without opening the
-  // provider detail page.
   const activeProviderItems = useMemo(() => {
     const byProvider = new Map();
 
@@ -698,8 +676,6 @@ export default function ProvidersPage() {
         item.iconSrc = customIconSrc;
       } else {
         register(node.id, info, "apikey");
-        // register() falls back to a generic icon for compatible ids; clear
-        // it so the RouterMod mark is used until a real favicon arrives.
         const registered = byProvider.get(node.id);
         if (registered) registered.iconSrc = customIconSrc;
       }
@@ -718,7 +694,6 @@ export default function ProvidersPage() {
     compatibleProviders.length > 0 ||
     anthropicCompatibleProviders.length > 0;
 
-  // Number of provider cards currently rendered (post-filter).
   const visibleProviderCount =
     oauthEntries.length +
     freeEntries.length +
@@ -727,7 +702,6 @@ export default function ProvidersPage() {
     compatibleProviders.length +
     anthropicCompatibleProviders.length;
 
-  // Paginated slices — 5 items per list.
   const activePag = paginate(activeProviderItems, activePage);
   const customPag = paginate(
     [...compatibleProviders, ...anthropicCompatibleProviders],
@@ -752,7 +726,7 @@ export default function ProvidersPage() {
   return (
     <SurfaceSkinContext.Provider value="antares">
     <div className="an-scope an-providerscope an-providers-page flex min-w-0 flex-col gap-5">
-      {/* Hero */}
+      {}
       <section className="an-panel an-hero an-providers-hero">
         <div className="an-hero-main">
           <span className="an-hero-eyebrow">{translate("Provider")}</span>
@@ -801,7 +775,7 @@ export default function ProvidersPage() {
         </div>
       </section>
 
-      {/* Quick-access strip: providers that already have an account */}
+      {}
       <ActiveProvidersPanel
         items={activePag.items}
         modelTests={providerModelTests}
@@ -815,7 +789,7 @@ export default function ProvidersPage() {
         onToggle={handleToggleProvider}
       />
 
-      {/* Search + filter */}
+      {}
       <div className="an-toolbar an-providers-toolbar">
         <div className="an-search">
           <span className="material-symbols-outlined">search</span>
@@ -848,7 +822,7 @@ export default function ProvidersPage() {
         </div>
       )}
 
-      {/* Custom Providers */}
+      {}
       <ProviderSection
         title={translate("Custom Providers")}
         subtitle={translate("OpenAI / Anthropic Compatible")}
@@ -894,7 +868,7 @@ export default function ProvidersPage() {
         )}
       </ProviderSection>
 
-      {/* OAuth Providers */}
+      {}
       {oauthEntries.length > 0 && (
         <ProviderSection
           title={translate("OAuth Providers")}
@@ -932,7 +906,7 @@ export default function ProvidersPage() {
         </ProviderSection>
       )}
 
-      {/* Free Tier Providers */}
+      {}
       {(freeEntries.length > 0 || freeTierEntries.length > 0) && (
         <ProviderSection
           title={translate("Free Tier Providers")}
@@ -980,7 +954,7 @@ export default function ProvidersPage() {
         </ProviderSection>
       )}
 
-      {/* API Key Providers */}
+      {}
       {apikeyEntries.length > 0 && (
         <ProviderSection
           title={translate("API Key Providers")}
@@ -1015,26 +989,8 @@ export default function ProvidersPage() {
         </ProviderSection>
       )}
 
-      {/* Web Cookie Providers — use browser subscription cookie instead of API key */}
-      {/* <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            Web Cookie Providers{" "}
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Object.entries(WEB_COOKIE_PROVIDERS).map(([key, info]) => (
-            <ApiKeyProviderCard
-              key={key}
-              providerId={key}
-              provider={info}
-              stats={getProviderStats(key, "apikey")}
-              authType="apikey"
-              onToggle={(active) => handleToggleProvider(key, "apikey", active)}
-            />
-          ))}
-        </div>
-      </div> */}
+      {}
+      {}
 
       <AddCompatibleModal
         variant="openai"
@@ -1043,6 +999,7 @@ export default function ProvidersPage() {
         onCreated={(node) => {
           setProviderNodes((prev) => [...prev, node]);
           setShowAddCompatibleModal(false);
+          if (node?.id) router.push(`/dashboard/providers/${node.id}`);
         }}
       />
       <AddCompatibleModal
@@ -1052,10 +1009,11 @@ export default function ProvidersPage() {
         onCreated={(node) => {
           setProviderNodes((prev) => [...prev, node]);
           setShowAddAnthropicCompatibleModal(false);
+          if (node?.id) router.push(`/dashboard/providers/${node.id}`);
         }}
       />
 
-      {/* Test Results Modal */}
+      {}
       <AntaresModal
         isOpen={!!testResults}
         onClose={() => setTestResults(null)}
@@ -1165,7 +1123,6 @@ function ActiveProvidersPanel({
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  // newActive: true bila provider sedang mati, false bila menyala.
                   onToggle(item.id, item.authTypes, item.allDisabled);
                 }}
                 className={`an-switch relative z-20 ${item.allDisabled ? "off" : "on"}`}
@@ -1349,7 +1306,6 @@ function ProviderCardShell({
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                // newActive: activekan bila sedang mati, nonactivekan bila menyala.
                 onToggle(isOff);
               }}
               className={`an-switch ${isOff ? "off" : "on"}`}
@@ -1441,9 +1397,6 @@ function ApiKeyProviderCard({
   const isAnthropicCompatible = providerId.startsWith(ANTHROPIC_COMPATIBLE_PREFIX);
 
   const getIconPath = () => {
-    // Compatible/custom nodes have no trustworthy upstream icon. Leave them
-    // empty so ProviderIcon falls back to the RouterMod mark instead of a
-    // generic OpenAI/OpenCode image flashing on first paint.
     if (isCompatible || isAnthropicCompatible) return provider.iconSrc || null;
     return getProviderIconSrc(provider.id);
   };

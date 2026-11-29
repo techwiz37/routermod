@@ -33,8 +33,6 @@ export async function POST(req) {
     }
     const merged = { ...previous, ...body, whatsappRecipient };
     await updateAutomateConfig(merged);
-    // Push farming options into env immediately so the next krg.js child
-    // picks them up without needing a restart.
     const kiroFarm = applyKiroFarmEnv(merged);
     return NextResponse.json({ success: true, whatsappRecipient, kiroFarm });
   } catch (error) {

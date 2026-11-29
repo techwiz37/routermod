@@ -13,7 +13,6 @@ test("freepi publishes the bridge ceiling instead of the model's 1M window", () 
     assert.equal(caps.contextWindow, 250000, `${provider} context window`);
     assert.equal(caps.maxOutput, 65536, `${provider} output ceiling`);
   }
-  // A model whose own window is below the ceiling keeps its smaller window.
   assert.equal(getCapabilitiesForModel("freepi", "gemma-4-uncensored").contextWindow, 128000);
 });
 

@@ -48,7 +48,7 @@ const executors = {
   kimchi: new KimchiExecutor(),
   codex: new CodexExecutor(),
   cursor: new CursorExecutor(),
-  cu: new CursorExecutor(), // Alias for cursor
+  cu: new CursorExecutor(),
   vertex: new VertexExecutor("vertex"),
   "vertex-partner": new VertexExecutor("vertex-partner"),
   opencode: new OpenCodeExecutor(),
@@ -56,14 +56,14 @@ const executors = {
   "opencode-zen": new OpenCodeZenExecutor(),
   "grok-web": new GrokWebExecutor(),
   "grok-cli": new GrokCliExecutor(),
-  gcli: new GrokCliExecutor(), // Alias
-  gb: new GrokCliExecutor(), // Alias (Grok Build)
+  gcli: new GrokCliExecutor(),
+  gb: new GrokCliExecutor(),
   "perplexity-web": new PerplexityWebExecutor(),
   "deepseek-web": new DeepSeekWebExecutor(),
   "gemini-web": new GeminiWebExecutor(),
   "muse-web": new MuseWebExecutor(),
   "veoaifree-web": new VeoAiFreeWebExecutor(),
-  "veo-free": new VeoAiFreeWebExecutor(), // Alias
+  "veo-free": new VeoAiFreeWebExecutor(),
   "uc-web": new UcWebExecutor(),
   "chatgpt-web": new ChatGptWebExecutor(),
   "ollama-local": new OllamaLocalExecutor(),
@@ -71,7 +71,7 @@ const executors = {
   "xiaomi-tokenplan": new XiaomiTokenplanExecutor(),
   "xiaomi-mimo": new XiaomiMimoExecutor(),
   "mimo-free": new MimoFreeExecutor(),
-  mmf: new MimoFreeExecutor(), // Alias for mimo-free
+  mmf: new MimoFreeExecutor(),
   "codebuddy-cn": new CodeBuddyExecutor(),
   "codebuddy-intl": new CodeBuddyIntlExecutor(),
   trae: new TraeExecutor(),
@@ -81,12 +81,9 @@ const executors = {
   "minimax-code-global": new MinimaxCodeExecutor("minimax-code-global"),
   "devin-cli": new DevinCliExecutor(),
   bedrock: new BedrockExecutor(),
-  br: new BedrockExecutor(), // Alias for bedrock
-  // Second Bedrock entry for xAI's Grok, which speaks OpenAI Chat Completions rather than the
-  // Anthropic Messages format. Same executor, different registry transport format — the pattern
-  // vertex / vertex-partner already uses.
+  br: new BedrockExecutor(),
   "bedrock-xai": new BedrockExecutor("bedrock-xai"),
-  brx: new BedrockExecutor("bedrock-xai"), // Alias for bedrock-xai
+  brx: new BedrockExecutor("bedrock-xai"),
 };
 
 const defaultCache = new Map();

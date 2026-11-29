@@ -1,21 +1,9 @@
-// QRIS topup invoices and automatic settlement.
-//
-// The merchant uses ONE static QRIS, so a payment arrival carries no invoice
-// reference. The only trustworthy identity is the GoBiz mutation id. We
-// therefore:
-//   1. record every mutation id that settles an invoice under a UNIQUE index,
-//      so one payment can never credit a second invoice, and
-//   2. only let a mutation settle an invoice that already existed when the
-//      payment happened (createdAt <= mutation time), and
-//   3. claim pending -> paid atomically.
-// A previously paid transaction of the same nominal is already stored with
-// its mutation id, so it is skipped even when a new invoice has the same price.
 import { randomUUID } from "node:crypto";
 import { getAdapter } from "../driver.js";
-import { INVOICE_TTL_MS, TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
+import { INVOICE_TTL_MS } from "@/shared/constants/tokenPackages.js";
 import { keyExpiryAt } from "@/shared/constants/keyQuota.js";
-const VALIDITY_MS = TOPUP_VALIDITY_DAYS * 24 * 60 * 60 * 1000;
 const PAID_STATUSES = new Set(["settlement", "capture"]);
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function iso(ms) {
   return new Date(ms).toISOString();
@@ -33,6 +21,7 @@ export function rowToInvoice(row) {
     code: `INV-${String(row.id).replace(/-/g, "").slice(0, 8).toUpperCase()}`,
     amount: Number(row.amount) || 0,
     tokens: Number(row.packageTokens) || 0,
+    validityDays: Math.max(1, Number(row.validityDays) || 30),
     packageId: row.packageId || "",
     status: row.status || "pending",
     mutationId: row.mutationId || null,
@@ -55,8 +44,6 @@ export async function createTopupInvoice({ apiKey, keyId, pkg }) {
   await expireStaleInvoices(db);
   const now = Date.now();
 
-  // Double-submit of the same package must not create two indistinguishable
-  // pending invoices for the same amount. Reuse the live one instead.
   const existing = db.get(
     `SELECT * FROM topupInvoices
       WHERE apiKey = ? AND amount = ? AND status = 'pending' AND expiresAt > ?
@@ -71,15 +58,16 @@ export async function createTopupInvoice({ apiKey, keyId, pkg }) {
     keyId: keyId || null,
     packageId: pkg.id,
     packageTokens: pkg.tokens,
+    validityDays: Math.max(1, Number(pkg.validityDays) || 30),
     amount: pkg.price,
     status: "pending",
     createdAt: iso(now),
     expiresAt: iso(now + INVOICE_TTL_MS),
   };
   db.run(
-    `INSERT INTO topupInvoices(id, apiKey, keyId, packageId, packageTokens, amount, status, createdAt, expiresAt)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [row.id, row.apiKey, row.keyId, row.packageId, row.packageTokens, row.amount, row.status, row.createdAt, row.expiresAt]
+    `INSERT INTO topupInvoices(id, apiKey, keyId, packageId, packageTokens, validityDays, amount, status, createdAt, expiresAt)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.apiKey, row.keyId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.status, row.createdAt, row.expiresAt]
   );
   return { invoice: rowToInvoice(row), reused: false };
 }
@@ -94,17 +82,33 @@ export async function listInvoicesForKey(apiKey, limit = 12) {
   return rows.map(rowToInvoice);
 }
 
+export async function getPendingInvoiceForKey(apiKey) {
+  const db = await getAdapter();
+  await expireStaleInvoices(db);
+  return rowToInvoice(db.get(
+    `SELECT * FROM topupInvoices
+      WHERE apiKey = ? AND status = 'pending' AND expiresAt > ?
+      ORDER BY createdAt DESC LIMIT 1`,
+    [apiKey, iso(Date.now())]
+  ));
+}
+
+export async function cancelTopupInvoice(id, apiKey) {
+  const db = await getAdapter();
+  const result = db.run(
+    `UPDATE topupInvoices SET status = 'cancelled'
+      WHERE id = ? AND apiKey = ? AND status = 'pending'`,
+    [id, apiKey]
+  );
+  return (result?.changes ?? 0) > 0;
+}
+
 export async function getInvoiceById(id) {
   const db = await getAdapter();
   await expireStaleInvoices(db);
   return rowToInvoice(db.get(`SELECT * FROM topupInvoices WHERE id = ?`, [id]));
 }
 
-/**
- * Pure matching step: pair each successful mutation with at most one pending
- * invoice of the same amount that existed before the payment. Mutations are
- * visited oldest-first so a long list cannot steal a newer invoice.
- */
 export function matchMutations(mutations, invoices) {
   const pending = (invoices || [])
     .filter((invoice) => invoice && invoice.status === "pending")
@@ -131,8 +135,6 @@ export function matchMutations(mutations, invoices) {
     const entry = pending.find((candidate) => (
       !used.has(candidate.invoice.id)
       && Number(candidate.invoice.amount) === amount
-      // The invoice must already exist at payment time: an old payment can
-      // never settle a newly created invoice of the same nominal.
       && candidate.createdAtMs <= at
       && candidate.expiresAtMs > at
     ));
@@ -143,7 +145,8 @@ export function matchMutations(mutations, invoices) {
   return matches;
 }
 
-function creditTopup(db, apiKey, tokens, nowMs) {
+function creditTopup(db, apiKey, tokens, validityDays, nowMs) {
+  const validityMs = Math.max(1, Number(validityDays) || 30) * DAY_MS;
   const keyRow = db.get(
     `SELECT topupTokens, topupExpiresAt, expiresAt, tokenResetEnabled, tokenLimit,
             spendLimit, tokenCycleStart, createdAt, tokenLimitWindow
@@ -154,39 +157,29 @@ function creditTopup(db, apiKey, tokens, nowMs) {
   const currentExpiry = parseMs(keyRow.topupExpiresAt) ?? 0;
   const stillActive = currentExpiry > nowMs;
   const baseTokens = stillActive ? Math.max(0, Number(keyRow.topupTokens) || 0) : 0;
+  const unlimited = Number(tokens) === 0;
   const nextTokens = baseTokens + Math.max(0, Number(tokens) || 0);
-  const nextExpiry = iso(Math.max(currentExpiry, nowMs) + VALIDITY_MS);
+  const nextExpiry = iso(Math.max(currentExpiry, nowMs) + validityMs);
+  const limitSql = unlimited ? ", tokenLimit = 0" : "";
 
-  // A topup also extends the key's own active period by the same 30 days, but
-  // only when the key actually has one and it has not lapsed. Lifetime keys
-  // (no expiry) stay lifetime: adding an expiry would shorten their access.
   const keyExpiryMs = parseMs(keyExpiryAt(keyRow));
   const extendKey = keyExpiryMs != null && keyExpiryMs > nowMs;
-  const keyExtendedTo = extendKey ? iso(keyExpiryMs + VALIDITY_MS) : null;
+  const keyExtendedTo = extendKey ? iso(keyExpiryMs + validityMs) : null;
 
   if (keyExtendedTo) {
     db.run(
-      `UPDATE apiKeys SET topupTokens = ?, topupExpiresAt = ?, expiresAt = ? WHERE key = ?`,
+      `UPDATE apiKeys SET topupTokens = ?, topupExpiresAt = ?${limitSql}, expiresAt = ? WHERE key = ?`,
       [nextTokens, nextExpiry, keyExtendedTo, apiKey]
     );
   } else {
     db.run(
-      `UPDATE apiKeys SET topupTokens = ?, topupExpiresAt = ? WHERE key = ?`,
+      `UPDATE apiKeys SET topupTokens = ?, topupExpiresAt = ?${limitSql} WHERE key = ?`,
       [nextTokens, nextExpiry, apiKey]
     );
   }
   return { tokens: nextTokens, expiresAt: nextExpiry, keyExtendedTo };
 }
 
-/**
- * Atomically settle matching invoices. Returns one entry per credited invoice.
- * Safe to call concurrently and repeatedly with overlapping mutation lists.
- */
-/**
- * Claim a GoBiz mutation for one invoice. The primary key makes this a
- * compare-and-set: the first invoice to insert wins, every other settlement
- * (topup or key purchase) is rejected and its transaction rolls back.
- */
 export function claimSettlement(db, { mutationId, kind, invoiceId, amount, nowMs }) {
   const claim = db.run(
     `INSERT INTO paymentSettlements(mutationId, kind, invoiceId, amount, settledAt)
@@ -223,8 +216,6 @@ export async function settleTopupInvoices(mutations, { nowMs = Date.now() } = {}
           [String(match.mutation.id_trx), iso(nowMs), iso(nowMs), current.id]
         );
         if (!claim.changes) return null;
-        // Cross-format guard: a mutation may also have paid a Buy Key invoice.
-        // The unique primary key throws here and rolls the claim back.
         claimSettlement(db, {
           mutationId: match.mutation.id_trx,
           kind: "topup",
@@ -232,7 +223,7 @@ export async function settleTopupInvoices(mutations, { nowMs = Date.now() } = {}
           amount: current.amount,
           nowMs,
         });
-        const credit = creditTopup(db, current.apiKey, current.packageTokens, nowMs);
+        const credit = creditTopup(db, current.apiKey, current.packageTokens, current.validityDays, nowMs);
         return {
           invoiceId: current.id,
           mutationId: String(match.mutation.id_trx),
@@ -243,8 +234,6 @@ export async function settleTopupInvoices(mutations, { nowMs = Date.now() } = {}
         };
       });
     } catch {
-      // A concurrent sync claimed the same mutation id first; the UNIQUE
-      // index rejected this transaction, which is exactly what we want.
       outcome = null;
     }
     if (outcome) settled.push(outcome);

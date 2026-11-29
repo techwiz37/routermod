@@ -249,13 +249,13 @@ export function formatResetTime(date) {
 export function getStatusColor(percentage) {
   if (percentage > 70) return "green";
   if (percentage >= 30) return "yellow";
-  return "red"; // 0-29% including 0% (out of quota) - show red
+  return "red";
 }
 
 export function getStatusEmoji(percentage) {
   if (percentage > 70) return "🟢";
   if (percentage >= 30) return "🟡";
-  return "🔴"; // 0-29% including 0% (out of quota) - show red
+  return "🔴";
 }
 
 export function calculatePercentage(used, total) {
@@ -546,18 +546,6 @@ export function parseQuotaData(provider, data) {
 
       case "qoder":
       case "qoder-cn":
-        // Qoder ships a `user` quota, an optional `organization` quota and —
-        // when the account has redeemed a free-credit promo — an `addOn`
-        // bucket. All share the shape {total, used, remaining, unit, resetAt}.
-        // Skip any bucket whose total is 0: `personal_standard` accounts
-        // report `user` as 0/0 (their grant lives in `addOn`) and most
-        // accounts never have an organization bucket, so rendering "0/0"
-        // rows is noise. Buckets holding an actual grant always have
-        // total > 0 and are kept.
-        // Don't forward Qoder's `remaining` field: it's an absolute credit
-        // count, but getRemainingPercentage / QuotaTable interpret
-        // `remaining` as a 0-100 percentage and would render 348 credits
-        // as "348%". The percentage is computed from used/total instead.
         if (data.quotas) {
           Object.entries(data.quotas).forEach(([quotaType, quota]) => {
             if (!quota || (Number(quota.total) || 0) === 0) {
@@ -576,11 +564,7 @@ export function parseQuotaData(provider, data) {
               total: quota.total || 0,
               unit: quota.unit,
               resetAt: quota.resetAt || null,
-              // Qoder reports open-ended plans as a 9999 sentinel; the service
-              // turns that into neverExpires so the row can read
-              // "Never expires" instead of "N/A" or a year-9999 date.
               neverExpires: quota.neverExpires === true,
-              // Present on add-on credits: links to Qoder's own usage page.
               detailUrl: quota.detailUrl || null,
             });
           });
@@ -684,8 +668,6 @@ export function parseQuotaData(provider, data) {
         break;
 
       case "cursor":
-        // Plan spend is USD (cents from GetCurrentPeriodUsage). Forward
-        // remainingPercentage only — do not pass absolute remaining (UI treats it as %).
         if (data.quotas) {
           Object.entries(data.quotas).forEach(([name, quota]) => {
             normalizedQuotas.push({
@@ -727,8 +709,6 @@ export function parseQuotaData(provider, data) {
         break;
 
       case "clinepass":
-        // five_hour / weekly / monthly percentUsed windows from
-        // /api/v1/users/me/plan/usage-limits. remainingPercentage only.
         if (data.quotas) {
           Object.entries(data.quotas).forEach(([name, quota]) => {
             normalizedQuotas.push({

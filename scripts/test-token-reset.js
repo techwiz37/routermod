@@ -1,16 +1,8 @@
 #!/usr/bin/env node
 
-/**
- * Test script untuk memverifikasi sistem token reset cycle
- * Usage: node scripts/test-token-reset.js
- */
 
 import { tokenWindowMs } from "../src/shared/constants/keyQuota.js";
 
-/**
- * Calculate the start and end of the current quota cycle.
- * Replicated from keyUsageRepo.js untuk testing
- */
 function getQuotaCycle(window) {
   const now = Date.now();
   const windowMs = tokenWindowMs(window);
@@ -110,7 +102,6 @@ console.log("=".repeat(80));
 console.log("Test: Verifikasi bahwa cycle start/end konsisten");
 console.log("=".repeat(80));
 
-// Test 1: Cycle start harus di awal periode yang tepat
 const cycle1m = getQuotaCycle("1m");
 const start1m = new Date(cycle1m.start);
 console.log(`✓ 1m cycle starts at second 0: ${start1m.getUTCSeconds() === 0}`);
@@ -131,19 +122,17 @@ const cycle30d = getQuotaCycle("30d");
 const start30d = new Date(cycle30d.start);
 console.log(`✓ 30d cycle starts on 1st: ${start30d.getUTCDate() === 1}`);
 
-// Test 2: Reset time harus di masa depan
 const now = Date.now();
 console.log(`\n✓ All reset times in future: ${
   windows.every(w => new Date(getQuotaCycle(w).resetAt).getTime() > now)
 }`);
 
-// Test 3: Duration antara start dan end harus sesuai window
 console.log("\n✓ Cycle durations correct:");
 for (const window of windows) {
   const cycle = getQuotaCycle(window);
   const duration = new Date(cycle.end).getTime() - new Date(cycle.start).getTime();
   const expected = tokenWindowMs(window);
-  const correct = Math.abs(duration - expected) < 1000; // Allow 1s tolerance for 30d
+  const correct = Math.abs(duration - expected) < 1000;
   console.log(`  ${window}: ${correct ? "✓" : "✗"} (${formatDuration(duration)})`);
 }
 

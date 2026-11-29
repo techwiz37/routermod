@@ -1,12 +1,9 @@
-// veoaifree-web image adapter — delegates to the executor's nano-banana
-// generator (no auth, ~6 requests/hour per IP).
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

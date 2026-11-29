@@ -27,9 +27,6 @@ export default function KeyLiveStats({ keyData, stats, onReset }) {
   const s = stats || {};
   const resetEnabled = keyData?.tokenResetEnabled !== false;
   const resetAt = resetEnabled ? (s.resetAt || null) : null;
-  // Purchased topup tokens extend the base quota for a limited period, so the
-  // card must compare usage against the effective limit. Using the base limit
-  // made a topped-up key look "full" right after the topup was credited.
   const baseLimit = Math.max(0, Number(keyData?.tokenLimit) || 0);
   const topupTokens = Math.max(0, Number(keyData?.topupTokens) || 0);
   const tokenLimit = Math.max(0, Number(keyData?.effectiveTokenLimit ?? keyData?.tokenLimit) || 0);

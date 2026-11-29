@@ -3,8 +3,6 @@ import { loadState } from "@/lib/tunnel/shared/state";
 
 export const dynamic = "force-dynamic";
 
-// The dashboard uses this to decide whether the public endpoint should show as
-// active, independently from any client-side network probe.
 export async function GET() {
   try {
     const state = loadState();
@@ -14,7 +12,7 @@ export async function GET() {
       publicUrl: state?.publicUrl || "",
     });
   } catch {
-    return NextResponse.json({ active: true }); // fail open
+    return NextResponse.json({ active: true });
   }
 }
 

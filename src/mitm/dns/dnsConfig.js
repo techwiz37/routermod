@@ -11,7 +11,7 @@ function atomicWriteHostsWin(target, originalContent, newContent) {
   const tmpBak = `${target}.9router.bak`;
   try {
     fs.writeFileSync(tmpNew, newContent, "utf8");
-    try { fs.unlinkSync(tmpBak); } catch { /* none */ }
+    try { fs.unlinkSync(tmpBak); } catch {  }
     fs.renameSync(target, tmpBak);
     try {
       fs.renameSync(tmpNew, target);
@@ -19,9 +19,9 @@ function atomicWriteHostsWin(target, originalContent, newContent) {
       try { fs.renameSync(tmpBak, target); } catch { fs.writeFileSync(target, originalContent, "utf8"); }
       throw e;
     }
-    try { fs.unlinkSync(tmpBak); } catch { /* best effort */ }
+    try { fs.unlinkSync(tmpBak); } catch {  }
   } finally {
-    try { fs.unlinkSync(tmpNew); } catch { /* already moved or never created */ }
+    try { fs.unlinkSync(tmpNew); } catch {  }
   }
 }
 
@@ -85,7 +85,7 @@ function normalizeHostsContent(content) {
 }
 
 async function flushDNS(sudoPassword) {
-  if (IS_WIN) return; // Windows flushes inline via ipconfig
+  if (IS_WIN) return;
   if (IS_MAC) {
     await execWithPassword("dscacheutil -flushcache && killall -HUP mDNSResponder", sudoPassword);
   } else {
@@ -203,13 +203,13 @@ function removeAllDNSEntriesSync() {
     if (next === content) return;
     fs.writeFileSync(HOSTS_FILE, next, "utf8");
     if (IS_WIN) {
-      try { execSync("ipconfig /flushdns", { windowsHide: true, stdio: "ignore" }); } catch { /* ignore */ }
+      try { execSync("ipconfig /flushdns", { windowsHide: true, stdio: "ignore" }); } catch {  }
     } else if (IS_MAC) {
-      try { execSync("dscacheutil -flushcache && killall -HUP mDNSResponder", { stdio: "ignore" }); } catch { /* ignore */ }
+      try { execSync("dscacheutil -flushcache && killall -HUP mDNSResponder", { stdio: "ignore" }); } catch {  }
     } else {
-      try { execSync("resolvectl flush-caches 2>/dev/null || true", { stdio: "ignore" }); } catch { /* ignore */ }
+      try { execSync("resolvectl flush-caches 2>/dev/null || true", { stdio: "ignore" }); } catch {  }
     }
-  } catch { /* best effort during shutdown */ }
+  } catch {  }
 }
 
 module.exports = {

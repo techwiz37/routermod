@@ -112,8 +112,6 @@ export default function TestAllModelsButton({ models = [], providerAlias, kind =
         if (mounted.current) setDeleteState({ active: true, deleted: [...deleted], errors: [...errors] });
       }
     } finally {
-      // Refresh once after the batch, including partial success, so built-in
-      // tombstones and custom rows both disappear from the provider list.
       if (deleted.length) {
         window.dispatchEvent(new CustomEvent("customModelChanged"));
         try { await onModelsDeleted?.(); } catch {

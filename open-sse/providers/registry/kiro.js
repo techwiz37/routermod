@@ -38,18 +38,10 @@ export default {
       limitsPath: "/getUsageLimits",
     },
   },
-  // Static fallback = live ListAvailableModels catalog for Kiro free / Builder ID
-  // accounts (verified 2026-11-14). Paid-plan models (Opus, Sonnet 5.x, GPT-5.6,
-  // Kimi K3, Grok …) are served per-account by services/kiroModels.js live fetch.
-  // Only upstream model ids are listed — no synthetic `-thinking` / `-agentic`
-  // variants.
   models: [
-    // Auto — Kiro picks the model server-side.
     { id: "auto", name: "Auto", contextLength: 1000000, rateMultiplier: 1.0 },
-    // Claude
     { id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5", contextLength: 200000, rateMultiplier: 1.3 },
     { id: "claude-haiku-4.5", name: "Claude Haiku 4.5", contextLength: 200000, rateMultiplier: 0.4 },
-    // Open-weight
     { id: "deepseek-3.2", name: "DeepSeek 3.2", contextLength: 164000, rateMultiplier: 0.25, strip: ["image","audio"] },
     { id: "minimax-m2.5", name: "MiniMax M2.5", contextLength: 196000, rateMultiplier: 0.25 },
     { id: "minimax-m2.1", name: "MiniMax M2.1", contextLength: 196000, rateMultiplier: 0.15 },
@@ -58,8 +50,6 @@ export default {
   ],
   oauth: {
     defaultRegion: "us-east-1",
-    // Kiro's token endpoints occasionally omit expiresIn. Keep a sane default
-    // so a successful refresh never leaves a stale (already expired) expiresAt.
     defaultExpiresIn: 3600,
     refreshTimeoutMs: 30_000,
     refreshFailureCooldownMs: 60_000,
@@ -70,7 +60,6 @@ export default {
     deviceAuthUrl: "https://oidc.us-east-1.amazonaws.com/device_authorization",
     tokenUrl: "https://oidc.us-east-1.amazonaws.com/token",
     startUrl: "https://view.awsapps.com/start",
-    // Mirrors Kiro IDE's SSO OIDC client registration.
     clientName: "Kiro IDE",
     clientType: "public",
     scopes: [

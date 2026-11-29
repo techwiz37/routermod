@@ -7,17 +7,6 @@ import fs from "node:fs";
 
 const execFileAsync = promisify(execFile);
 
-/**
- * Cloudflare WARP rotator — RouterMod port of openhop.cfd's hop mechanism
- * (MIT, commit 681ed10). WARP runs as a LOCAL PROXY on 127.0.0.1:40000 so it
- * never touches the server's default route or SSH. When OpenCode's free tier
- * returns a usage-limit error, a "hop" forces Cloudflare to hand us a fresh
- * IPv6 /64 (new quota bucket) while RouterMod's wreq-js TLS impersonation
- * stays intact — the proxy is a real CONNECT tunnel, unlike a Worker relay.
- *
- * Works on Linux and Windows: only the warp-cli path and the optional sudo
- * prefix differ. Nothing here is OS-specific beyond binary discovery.
- */
 
 const PROXY_PORT = Number(process.env.ROUTERMOD_WARP_PORT || 40000);
 const PROXY_URL = `http://127.0.0.1:${PROXY_PORT}`;
@@ -25,7 +14,6 @@ const HOP_TIMEOUT_MS = 90_000;
 let hopMutex = Promise.resolve();
 let lastHopAt = 0;
 
-/** ms remaining before another IP rotation is allowed. */
 export function hopCooldownRemainingMs(cooldownMs = 45_000) {
   if (!cooldownMs) return 0;
   return Math.max(0, lastHopAt + cooldownMs - Date.now());
@@ -62,15 +50,12 @@ export function findWarpCli() {
       cachedBin = bin;
       return bin;
     } catch {
-      /* keep looking */
     }
   }
   return null;
 }
 
 function execFileSyncSafe(bin, args) {
-  // Synchronous probe only; execution itself is async below. Kept tiny so the
-  // discovery path does not need an extra dependency.
   const r = spawnSync(bin, args, { timeout: 5000, stdio: "ignore" });
   if (r.error) throw r.error;
   if (r.status !== 0) throw new Error(`exit ${r.status}`);
@@ -78,8 +63,6 @@ function execFileSyncSafe(bin, args) {
 }
 
 function runArgs(bin, args, { allowFail = true } = {}) {
-  // Windows: call directly. Linux: warp-cli generally works without root; the
-  // installer may add a passwordless sudo rule, so try sudo -n as a fallback.
   const attempts = process.platform === "win32"
     ? [[bin, args]]
     : [[bin, ["--accept-tos", ...args]], [bin, args], ["sudo", ["-n", bin, "--accept-tos", ...args]], ["sudo", ["-n", bin, ...args]]];
@@ -109,8 +92,6 @@ export function warpStatus() {
 }
 
 async function egressIp() {
-  // Ask an IP echo service through the WARP local proxy. A fresh /64 is what
-  // openhop checks; use api64 so we see the IPv6 the free tier actually bills.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -145,14 +126,13 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** True only when the local WARP CONNECT proxy is actually accepting sockets. */
 export function warpProxyReachable(timeoutMs = 900) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (ok) => {
       if (done) return;
       done = true;
-      try { socket.destroy(); } catch { /* already closed */ }
+      try { socket.destroy(); } catch {  }
       resolve(ok);
     };
     const socket = net.connect({ host: "127.0.0.1", port: PROXY_PORT });
@@ -163,7 +143,6 @@ export function warpProxyReachable(timeoutMs = 900) {
   });
 }
 
-/** Poll until the local proxy port responds (used before replaying a request). */
 export async function waitForWarpProxy(timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   do {
@@ -173,10 +152,6 @@ export async function waitForWarpProxy(timeoutMs = 15_000) {
   return false;
 }
 
-/**
- * Bring the WARP tunnel back if it dropped ("Settings Changed" after a hop or
- * a restart). Serialised with warpHop so a reconnect cannot race a rotation.
- */
 async function bringProxyUp(bin, timeoutMs) {
   if (await warpProxyReachable()) return true;
   await runArgs(bin, ["mode", "proxy"]);
@@ -195,28 +170,17 @@ export function ensureWarpProxyReady(timeoutMs = 15_000) {
   return result;
 }
 
-/**
- * Perform one WARP identity rotation. Returns { ok, oldIp, newIp, changed }.
- * Serialised through a mutex so concurrent 429s cannot race each other into
- * deleting the registration twice.
- */
 export async function warpHop() {
   const run = async () => {
     const bin = findWarpCli();
     if (!bin) return { ok: false, error: "warp-cli not found" };
 
-    // Never disconnect the tunnel while another request is still streaming
-    // through it — that kills their sockets with "broken pipe" (HTTP 502).
     await waitForWarpIdle();
-    // A disconnected tunnel leaves port 40000 closed; rotating keys on top of
-    // that only makes things worse. Bring it back first.
     if (!(await bringProxyUp(bin, 15_000))) {
       return { ok: false, error: "WARP proxy unavailable", oldIp: null };
     }
 
     const oldIp = await egressIp();
-    // Gentle rotation first — keep the device registration (openhop does the
-    // same) so we do not burn through Cloudflare's registration rate limit.
     await runArgs(bin, ["tunnel", "rotate-keys"]);
     await runArgs(bin, ["tunnel", "endpoint", "reset"]);
     await runArgs(bin, ["disconnect"]);
@@ -226,7 +190,6 @@ export async function warpHop() {
     let connected = await ensureConnected(bin);
 
     if (!connected) {
-      // Registration is missing/broken: re-register, then reconnect.
       await runArgs(bin, ["registration", "delete"]);
       let registered = false;
       for (let i = 0; i < 5; i += 1) {
@@ -241,14 +204,11 @@ export async function warpHop() {
     }
     if (!connected) return { ok: false, error: "WARP did not reconnect", oldIp };
 
-    // The proxy must be usable even if the IP echo service is unreachable —
-    // never report a successful hop when requests would hit ECONNREFUSED.
     if (!(await warpProxyReachable())) {
       return { ok: false, error: "WARP proxy not listening after hop", oldIp };
     }
     let newIp = await egressIp();
     if (!newIp || newIp === oldIp) {
-      // Fall back to the local WARP interface address (openhop's trick).
       const st = await runArgs(bin, ["status"]);
       const m = (st.out || "").match(/(2606:4700:[0-9a-f:]+)/i);
       newIp = m ? m[1] : newIp;
@@ -268,14 +228,10 @@ export async function warpHop() {
   return result;
 }
 
-/** Resolves when any in-flight WARP hop has finished (no-op when idle). */
 export function whenWarpStable() {
   return hopMutex;
 }
 
-// Requests travelling through the WARP tunnel are counted here. A hop must
-// wait for them to finish before disconnecting, otherwise their CONNECT
-// tunnels die mid-stream with "broken pipe" (seen as a spurious 502).
 let activeWarpRequests = 0;
 let idleWaiters = [];
 
@@ -291,7 +247,6 @@ export function releaseWarpRequest() {
   }
 }
 
-/** Wait until no WARP-proxied request is still streaming, with a hard cap. */
 export function waitForWarpIdle(timeoutMs = 25000) {
   if (activeWarpRequests === 0) return Promise.resolve(true);
   return new Promise((resolve) => {

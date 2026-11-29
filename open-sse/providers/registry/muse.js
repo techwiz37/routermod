@@ -1,8 +1,3 @@
-// Muse (Meta Model API) — dual auth (same pattern as kimi):
-//   oauth  = Muse Code subscription (Meta account device code, mints an LLM|… key)
-//   apikey = pay-as-you-go Model API key from dev.meta.ai
-// Transport is shared; oauth accounts get x-api-version via the museHeaders hook.
-// Meta issues no refresh token for the subscription flow → re-login on 401.
 export default {
   id: "muse",
   priority: 120,
@@ -35,10 +30,6 @@ export default {
     modelsUrl: "https://api.meta.ai/v1/models",
     auth: { combined: true, header: "Authorization", scheme: "bearer", hooks: ["museHeaders"] },
   },
-  // Multi-endpoint: Meta accepts Chat Completions and Responses wire formats on
-  // the same key (https://dev.meta.ai/docs/protocols). Muse Spark reasoning
-  // (incl. encrypted_content replay) only round-trips on Responses, so models
-  // pin targetFormat there.
   transports: [
     {
       format: "openai",
@@ -49,7 +40,6 @@ export default {
       format: "openai-responses",
       baseUrl: "https://api.meta.ai/v1/responses",
       auth: { combined: true, header: "Authorization", scheme: "bearer", hooks: ["museHeaders"] },
-      // Strict Responses API: rejects top-level reasoning_effort, needs reasoning:{effort,summary}.
       thinkingFormat: "openai-responses",
     },
   ],

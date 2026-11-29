@@ -3,10 +3,6 @@
 import PropTypes from "prop-types";
 import { translate } from "@/i18n/runtime";
 
-/**
- * Compact prev/next pager for the model list — 5 rows per page.
- * The "1–5 / 12" summary is numeric so it needs no translation.
- */
 export default function ModelListPagination({ page, totalPages, onPageChange, className = "" }) {
   if (totalPages <= 1) return null;
 

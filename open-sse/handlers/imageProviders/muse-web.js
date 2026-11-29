@@ -1,14 +1,9 @@
-// Muse Web (muse.ai Hatch) image adapter — delegates to the executor, which
-// drives the Hatch agent in a real browser page and downloads the generated
-// attachment in-page as base64.
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
-  // Delegate to executor instead of building URL/headers/body manually
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

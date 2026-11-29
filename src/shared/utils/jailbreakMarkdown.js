@@ -1,6 +1,5 @@
 export const MAX_JAILBREAK_MARKDOWN_BYTES = 1024 * 1024;
 
-// Read locally into the draft editor. Importing must never save an assignment.
 export async function readJailbreakMarkdown(file) {
   if (!file || !/\.md$/i.test(file.name || "")) {
     throw new Error("Choose a Markdown (.md) file.");

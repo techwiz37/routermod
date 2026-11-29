@@ -1,18 +1,5 @@
 "use strict";
 
-// Antigravity browser-session fallback.
-//
-// Primary auth path: OAuth refresh token. When Google revokes that refresh
-// token (invalid_grant / "Account has been deleted"), the refresh loop can no
-// longer mint access tokens even though the browser session on
-// antigravity.google / accounts.google.com is still alive. This module keeps a
-// persisted Google cookie jar per connection and replays it to recover a fresh
-// access token whenever the OAuth refresh path dies.
-//
-// The jar is refreshed on every successful login (bulk bot, manual connect,
-// or recovery) so `__Secure-next-auth.session-token` / `SID` / `SAPISID` stay
-// current. While the cookies are valid the account keeps working even after
-// the OAuth grant is deleted server-side.
 
 const fs = require("fs");
 const path = require("path");
@@ -21,9 +8,6 @@ const crypto = require("crypto");
 
 const APP_NAME = process.env.ROUTERMOD_APP_NAME || "routermod";
 
-// Cross-platform data dir, matching src/lib/dataDir.js:
-//   Windows → %APPDATA%\routermod
-//   Linux/macOS → ~/.routermod
 function defaultDataDir() {
   if (process.platform === "win32") {
     return path.join(
@@ -37,12 +21,9 @@ function defaultDataDir() {
 function resolveSessionDir() {
   if (process.env.AG_SESSION_DIR) return process.env.AG_SESSION_DIR;
 
-  // Prefer the app's data dir when it's explicitly configured, so cookies live
-  // alongside the DB on every platform.
   const configured = process.env.DATA_DIR;
   if (configured) {
     if (process.platform === "win32" && /^\//.test(configured)) {
-      // Unix-style path on Windows → ignore, fall back to default.
     } else {
       return path.join(configured, "sessions");
     }
@@ -52,9 +33,6 @@ function resolveSessionDir() {
 
 const SESSION_DIR = resolveSessionDir();
 
-// Google/Antigravity cookies worth persisting. `__Secure-next-auth.session-token`
-// is the Antigravity web session; SID/HSID/SSID/SAPISID/APISID are the Google
-// account session used to re-mint it.
 const KEEP_COOKIE_NAMES = new Set([
   "__Secure-next-auth.session-token",
   "__Host-next-auth.csrf-token",
@@ -153,7 +131,6 @@ function saveSession(connectionId, email, cookies, extra = {}) {
   }
 }
 
-// Parse a `Cookie:` header string into a cookie list (domain-less).
 function cookiesFromHeader(header, domain = ".google.com") {
   if (!header || typeof header !== "string") return [];
   return header
@@ -176,8 +153,6 @@ function cookiesFromHeader(header, domain = ".google.com") {
     .filter(Boolean);
 }
 
-// Merge `Set-Cookie` response headers into an existing jar (or a Cookie header
-// string). Returns the updated cookie list.
 function mergeSetCookies(existing, setCookieHeaders, domain = ".google.com") {
   const jar = new Map();
   for (const c of existing || []) {
@@ -223,7 +198,6 @@ function toCookieHeader(cookies) {
     .join("; ");
 }
 
-// Translate a jar into puppeteer's setCookie() shape.
 function toPuppeteerCookies(cookies) {
   return normalizeCookies(cookies).map((c) => ({
     name: c.name,

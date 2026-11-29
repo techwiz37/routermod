@@ -13,7 +13,7 @@ import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
 import { updateProviderCredentials, checkAndRefreshToken } from "../services/tokenRefresh.js";
 import { handleComboChat, getComboModelsFromData } from "open-sse/services/combo.js";
-import { getKeyAccessContext, enforceKeyAccessProvider, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessProvider, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 
 export async function handleSearch(request) {
   let body;
@@ -96,6 +96,9 @@ async function handleSingleProviderSearch(body, providerInput, request, apiKey, 
     return errorResponse(HTTP_STATUS.BAD_REQUEST, `Unknown provider: ${providerInput}`);
   }
 
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, providerId);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
+
   const providerConfig = resolvedProvider.searchConfig;
   const supportsSearch = !!providerConfig || !!resolvedProvider.searchViaChat;
 
@@ -157,7 +160,13 @@ async function handleSingleProviderSearch(body, providerInput, request, apiKey, 
       }
     }
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+      if (credentials?.endpointUnavailable) {
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
       if (credentials?.allRateLimited) {
         const errorMsg = lastError || credentials.lastError || "Unavailable";
         const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;

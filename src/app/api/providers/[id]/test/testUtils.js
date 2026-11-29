@@ -263,8 +263,6 @@ async function refreshOAuthToken(connection) {
           if (parsed?.error) code = parsed.error;
           if (parsed?.error_description) desc = parsed.error_description;
         } catch {}
-        // No accessToken → caller must check tokens?.accessToken.
-        // `reason` carries the upstream explanation (e.g. "Account has been deleted").
         return { reason: desc ? `${desc} (${code})` : code };
       }
       const data = await response.json();
@@ -276,8 +274,6 @@ async function refreshOAuthToken(connection) {
     }
 
     if (provider === "claude") {
-      // proxyAwareFetch, not bare fetch: the curved dispatcher is required to
-      // survive the DPI that RSTs Node's default ClientHello.
       const response = await proxyAwareFetch(CLAUDE_CONFIG.tokenUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -621,8 +617,6 @@ async function testApiKeyConnection(connection, effectiveProxy = null) {
         return { valid: res.ok, error: res.ok ? null : "Invalid API key" };
       }
       case "nous": {
-        // /models is public on Nous; a minimal chat request is required to
-        // distinguish an accepted Portal key from an arbitrary Bearer value.
         const probe = createNousApiKeyProbe(connection.apiKey);
         const res = await fetchWithConnectionProxy(probe.url, {
           ...probe.options,
@@ -888,7 +882,6 @@ case "llm7": {
       }
       case "sensenova":
       case "sensenova-intl": {
-        // China and international sites are separate providers; each registry entry owns its host.
         const validateUrl = PROVIDERS[connection.provider]?.validateUrl;
         if (!validateUrl) return { valid: false, error: "Provider test not supported" };
         const res = await fetchWithConnectionProxy(validateUrl, {

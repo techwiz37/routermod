@@ -1,22 +1,15 @@
-// muse.ai session facts: cookie parsing and the /api/session renewal flow.
-//
-// Everything here was observed from the public web client and may change
-// without notice. Keep upstream-specific constants in this module so that a
-// site update is a one-file fix.
 
 const SITE = "https://muse.ai";
 const NEW_THREAD_URL = `${SITE}/thread/new`;
 const SESSION_API = `${SITE}/api/session`;
 const VM_WAKE_API = `${SITE}/api/hatch/vm/wake`;
 
-// Cookies that together make up a logged-in session.
 const SESSION_COOKIES = ["hatch_sess", "hatch_gw", "hatch_vml", "hatch_native_auth_device"];
 
 const MUSE_USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) " +
   "Chrome/140.0.0.0 Safari/537.36";
 
-// Error kinds the executor maps to HTTP statuses.
 export class MuseWebAuthError extends Error {
   constructor(message) {
     super(message);
@@ -52,10 +45,6 @@ const COOKIE_ATTR_NAMES = new Set([
   "samesite",
 ]);
 
-/**
- * Parse a raw Cookie header string into [{ name, value }] pairs, skipping
- * cookie attributes (Path, Domain, Expires, ...) that are not pairs.
- */
 export function parseCookiePairs(raw) {
   return String(raw || "")
     .split(";")
@@ -80,13 +69,11 @@ export function cookieHeaderOf(pairs) {
     .join("; ");
 }
 
-/** Missing required session cookies (empty list when the session looks complete). */
 export function missingSessionCookies(pairs) {
   const names = new Set(pairs.map((p) => p.name));
   return SESSION_COOKIES.filter((name) => !names.has(name));
 }
 
-/** Playwright addCookies() shape for the .muse.ai domain. */
 export function toMuseCookies(header) {
   return parseCookiePairs(header).map(({ name, value }) => ({
     name,
@@ -109,7 +96,6 @@ function readSetCookies(response) {
 }
 
 function parseSetCookieLine(line) {
-  // "name=value; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT" → first pair only
   const firstPair = line.split(";")[0].trim();
   const eq = firstPair.indexOf("=");
   if (eq <= 0) return null;
@@ -123,14 +109,6 @@ function parseSetCookieExpires(line) {
   return Number.isFinite(ts) ? Math.floor(ts / 1000) : 0;
 }
 
-/**
- * Hit the session endpoint, which rotates short-lived cookies via Set-Cookie,
- * and optionally wake the account's cloud workspace so the first request is fast.
- *
- * @returns {Promise<{ cookieHeader: string, jar: Object<string,string>, meta: object }>}
- * @throws {MuseWebAuthError} session rejected (HTTP 401/403)
- * @throws {MuseWebUpstreamError} other non-2xx from the session endpoint
- */
 export async function renewSession(rawCookieHeader, { wakeVm = true, timeoutMs = 15000, signal } = {}) {
   const jar = {};
   for (const { name, value } of parseCookiePairs(rawCookieHeader)) jar[name] = value;
@@ -169,7 +147,6 @@ export async function renewSession(rawCookieHeader, { wakeVm = true, timeoutMs =
     const contentType = response.headers.get("content-type") || "";
     if (contentType.startsWith("application/json")) bodyJson = await response.json();
   } catch {
-    /* non-JSON body — meta stays empty */
   }
 
   const meta = {
@@ -204,7 +181,6 @@ export async function renewSession(rawCookieHeader, { wakeVm = true, timeoutMs =
 
   const renewedHeader = cookieHeaderOf(Object.entries(jar).map(([name, value]) => ({ name, value })));
   if (meta.session_status && meta.session_status !== "assigned") {
-    // Not fatal on its own — the page may still load — but surface it for logs.
     meta.warning = `session status "${meta.session_status}"`;
   }
   return { cookieHeader: renewedHeader, jar, meta };

@@ -1,6 +1,3 @@
-// QRIS invoices now live for 10 minutes only. Older rows created while the
-// window was 24 hours still carry a long `expiresAt`; shorten them so a stale
-// pending invoice cannot be settled by a transfer that arrives much later.
 const TTL_MS = 10 * 60 * 1000;
 
 export default {

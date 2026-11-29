@@ -3,10 +3,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares stat tile — the dashboard counterpart of the login-page metric
- * blocks: light-weight number, mono label, thin border, no hard shadow.
- */
 export default function AntaresStat({
   label,
   value,

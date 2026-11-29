@@ -1,10 +1,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares switch — a pill toggle with a filled knob. `on` reflects the real
- * state, `onChange` receives the next state so callers never invert it.
- */
 export default function AntaresSwitch({
   on = false,
   onChange,

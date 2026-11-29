@@ -20,11 +20,8 @@ export async function POST(request) {
     const cookieStore = await cookies();
     cookieStore.set(LOCALE_COOKIE, normalized, {
       path: "/",
-      maxAge: 60 * 60 * 24 * 365, // 1 year
+      maxAge: 60 * 60 * 24 * 365,
     });
-    // Persist so server-side API responses (e.g. blocked IP) follow the
-    // configured language even for clients without the dashboard cookie.
-    // Only signed-in dashboard users may change the server-wide language.
     try {
       const token = cookieStore.get("auth_token")?.value;
       const settings = await getSettings();

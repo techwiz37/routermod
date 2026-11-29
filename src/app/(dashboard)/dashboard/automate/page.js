@@ -22,7 +22,6 @@ const DEFAULT_CONFIG = {
   kiroFarmHuman: true,
 };
 
-/** Bounds and compact labels for the time-window unit selector. */
 const WINDOW_UNITS = {
   minutes: { min: 1, max: 1440, short: "min", label: "minute(s)" },
   hours: { min: 1, max: 168, short: "h", label: "hour(s)" },
@@ -37,7 +36,6 @@ function windowLabel(key) {
   return WINDOW_UNITS[getWindowUnit(key)].label;
 }
 
-/** Parse a numeric input, allowing an empty draft while editing. */
 function clampInt(raw, min, max) {
   if (raw === "" || raw === null || raw === undefined) return NaN;
   const value = parseInt(raw, 10);
@@ -308,7 +306,7 @@ export default function AutomatePage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">07</span>
@@ -325,7 +323,7 @@ export default function AutomatePage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid automate-stats gap-2.5 sm:gap-3">
         <div className="an-stat">
           <div className="flex items-center justify-between gap-2">

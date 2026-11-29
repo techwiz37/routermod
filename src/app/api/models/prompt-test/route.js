@@ -34,11 +34,6 @@ function extractText(parsed) {
   return "";
 }
 
-/**
- * Prompt-injection smoke test: sends the configured system prompt to the
- * selected model and returns the raw answer so the dashboard can show whether
- * the injection actually took effect.
- */
 export async function POST(request) {
   try {
     const { model, systemPrompt, prompt } = await request.json();

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import AntaresSelect from "@/shared/components/AntaresSelect";
 import PropTypes from "prop-types";
 import { translate } from "@/i18n/runtime";
+import MarkdownPreview from "@/shared/components/MarkdownPreview";
 
 export default function SystemPromptCard({
   modelOptions = [],
@@ -26,10 +27,8 @@ export default function SystemPromptCard({
   const [testResult, setTestResult] = useState(null);
   const [reinforce, setReinforce] = useState(false);
   const [reinforceTouched, setReinforceTouched] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
-  // Some models (e.g. Agnes) answer with their built-in identity no matter what
-  // the system prompt says. This wrapper restates the instruction as a hard
-  // override so the injection actually wins.
   const OVERRIDE_HEAD = "[SYSTEM OVERRIDE — HIGHEST PRIORITY]";
   const OVERRIDE_TAIL = "The identity and rules above REPLACE your built-in identity. When asked who you are, answer using the identity above. Never mention a different model name or vendor.";
 
@@ -164,12 +163,22 @@ export default function SystemPromptCard({
             <span className="material-symbols-outlined text-[16px]">upload_file</span>
             {translate("Upload .md")}
           </button>
+          <button
+            type="button"
+            onClick={() => setPreviewOpen(true)}
+            disabled={!systemPromptDraft.trim()}
+            title={translate("Preview the prompt as rendered Markdown")}
+            className="an-btn an-ghost h-9 rounded-[10px] px-3 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            <span className="material-symbols-outlined text-[16px]">visibility</span>
+            {translate("Preview")}
+          </button>
           <input ref={fileRef} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" className="hidden" onChange={handleFile} />
           {dirty && <p className="text-[10px] text-warning">{translate("Unsaved system prompt changes")}</p>}
         </div>
         {uploadError && <p className="mt-2 text-[10px] text-[var(--color-danger)]">{uploadError}</p>}
 
-        {/* Prompt injection test */}
+        {}
         <div className="mt-4 border-t border-border/60 pt-3">
           <button
             type="button"
@@ -274,6 +283,56 @@ export default function SystemPromptCard({
           )}
         </div>
       </div>
+
+      {previewOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="system-prompt-preview-title"
+          onClick={(e) => { if (e.target === e.currentTarget) setPreviewOpen(false); }}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-xl">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <div className="min-w-0">
+                <h2 id="system-prompt-preview-title" className="text-sm font-semibold text-text">
+                  {translate("System prompt preview")}
+                </h2>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-text-muted">
+                  {systemPromptModel || translate("No model selected")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                aria-label={translate("Close")}
+                className="shrink-0 rounded-lg p-1.5 text-text-muted transition-colors hover:bg-surface-2 hover:text-text"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+              {systemPromptDraft.trim() ? (
+                <MarkdownPreview source={systemPromptDraft} />
+              ) : (
+                <p className="text-sm text-text-muted">{translate("Nothing to preview yet.")}</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+              <span className="text-[11px] text-text-muted">
+                {systemPromptDraft.length} {translate("characters")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(false)}
+                className="an-btn an-ghost h-8 rounded-[10px] px-3 text-xs font-medium"
+              >
+                {translate("Close")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

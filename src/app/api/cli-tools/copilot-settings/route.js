@@ -73,7 +73,7 @@ export async function POST(request) {
       const existing = await fs.readFile(configPath, "utf-8");
       const parsed = JSON.parse(existing);
       config = Array.isArray(parsed) ? parsed : [];
-    } catch { /* No existing config */ }
+    } catch {  }
 
     const endpointUrl = `${baseUrl}/chat/completions#models.ai.azure.com`;
     const keyToUse = await resolveCliApiKey(apiKey);

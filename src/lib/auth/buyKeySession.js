@@ -1,11 +1,3 @@
-/**
- * Anonymous browser session for the public Buy Key flow.
- *
- * A visitor has no API key yet, so invoices are scoped to a random HttpOnly
- * cookie instead. The cookie never carries a secret the buyer needs to keep:
- * losing it only hides the invoice history, while the API key itself is
- * revealed to the same session after the payment settles.
- */
 
 import { randomBytes } from "node:crypto";
 

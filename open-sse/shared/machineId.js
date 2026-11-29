@@ -1,7 +1,3 @@
-// node-machine-id ships a minified UMD bundle: its named exports are not
-// statically detectable, so `import { machineIdSync }` throws
-// "does not provide an export named 'machineIdSync'" under plain ESM.
-// Import the namespace and pick the function at runtime instead.
 import machineIdPkg from "node-machine-id";
 import crypto from "node:crypto";
 

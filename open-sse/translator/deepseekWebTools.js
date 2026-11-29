@@ -1,27 +1,3 @@
-// DeepSeek-web-specific tool-call translation.
-//
-// chat.deepseek.com has no native function calling, so we serialize the OpenAI
-// `tools[]` into a prompt contract and parse the model's text reply back into OpenAI
-// `tool_calls`. The canonical `webTools.js` parser handles the well-behaved
-// `<tool>{json}</tool>` / bare-JSON shapes used by most web-cookie providers, and it MUST
-// stay untouched (it works for the others).
-//
-// DeepSeek, however, emits a much wider zoo of ad-hoc shapes:
-//   <tool:todowrite>{json}</tool>            name in the tag suffix, body is the arguments
-//   <tool_call>{id,type,params}</tool_call>  alternate key names (type → name, params → arguments)
-//   <tool name="x">{json}</tool>             name in an attribute
-//   <tool id="todo_write">{json}</tool>      tool name in the id attribute
-//   <tool><tool ...>{json}</tool></tool>     doubled / nested wrappers
-//   <tool id="1"><name>x</name><arguments>{json}</arguments></tool>   XML children
-//   <tool:write><parameter name="content" content="...">             parameter style
-//   <｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="bash">…             DeepSeek native DSML dialect
-//     <｜｜DSML｜｜ parameter name="command">…</…> (full-width ｜ U+FF5C,
-//     closers are sloppy: </｜｜DSML｜｜ calls> or bare <｜｜DSML｜｜ invoke>)
-//
-// A single regex cannot robustly cover all of these (nesting + attributes + XML children),
-// so this parser tokenizes the tool tags and walks them with a stack instead. It reuses the
-// proven JSON-normalization / fuzzy-name-matching / range-stripping helpers from webTools.js
-// rather than duplicating them.
 
 import {
   parseToolCallsFromText,
@@ -44,19 +20,7 @@ export {
   hasMalformedDeepSeekToolMarkup,
 } from "./deepseekWebToolBinding.js";
 
-// ── Stricter, compact tool-use prompt ───────────────────────────────────────
 
-/**
- * Serialize an OpenAI `tools` array into a DeepSeek-specific system-prompt block.
- *
- * It is deliberately stricter than the generic `serializeToolsToPrompt`: DeepSeek tends to
- * (a) invent its own wrappers and (b) merely *describe* a plan instead of emitting a call.
- * The wording forces the single canonical `<tool>{json}</tool>` shape and forbids the
- * alternatives, while staying short to avoid wasting tokens.
- *
- * Includes a per-request nonce binding to prevent bare JSON or copy-attacked
- * envelopes from being promoted to tool_calls.
- */
 export function serializeDeepSeekToolPrompt(tools) {
   if (!Array.isArray(tools) || tools.length === 0) return "";
 
@@ -114,7 +78,6 @@ export function serializeDeepSeekToolPrompt(tools) {
   ].join("\n");
 }
 
-// ── Tool-aware conversation prompt ───────────────────────────────────────────
 
 function extractText(content) {
   if (Array.isArray(content)) {
@@ -126,16 +89,6 @@ function extractText(content) {
   return content == null ? "" : String(content);
 }
 
-/**
- * Build the single `prompt` string for an agentic (tool-using) DeepSeek-web turn.
- *
- * The web endpoint takes a flat prompt with no `messages[]`, so the legacy `messagesToPrompt`
- * only forwarded the last user message — which makes an agent loop amnesiac: on every turn the
- * follow-up messages carry no new *user* text, so DeepSeek only ever saw the original task and
- * kept restarting (re-creating todos, re-listing files…). This builder instead replays the WHOLE
- * trajectory — including the assistant's prior `<tool>` calls and each `role:"tool"` result — so
- * the model continues from where it left off instead of starting over.
- */
 export function buildToolConversationPrompt(messages, toolSystemPrompt) {
   const systemParts = [];
   if (toolSystemPrompt) systemParts.push(toolSystemPrompt);
@@ -178,7 +131,6 @@ export function buildToolConversationPrompt(messages, toolSystemPrompt) {
   if (systemParts.length) parts.push(systemParts.join("\n\n"));
   if (lines.length) parts.push(lines.join("\n\n"));
   if (sawToolActivity) {
-    // Anchor the model to the work already done so it advances instead of repeating it.
     parts.push(
       "Continue the task using the tool results above. Do NOT repeat tool calls that already " +
         "succeeded; perform the next step or give the final answer."
@@ -188,10 +140,7 @@ export function buildToolConversationPrompt(messages, toolSystemPrompt) {
   return parts.join("\n\n").replace(/!\[.*?\]\(.*?\)/g, "");
 }
 
-// ── Tag tokenizer ────────────────────────────────────────────────────────────
 
-// Matches an opening/closing <tool .../> or <tool_call .../> tag, optionally with a `:name`
-// suffix and an attribute list. `tool_call` is listed first so it wins the alternation.
 const TAG_TOKEN_RE = /<(\/?)(?:tool_call|tool)(:[A-Za-z0-9_.+-]+)?((?:\s[^>]*)?)\/?>/g;
 
 function tokenizeToolTags(text) {
@@ -210,11 +159,6 @@ function tokenizeToolTags(text) {
   return tokens;
 }
 
-// Pair tags with a stack: every closing tag pairs with the nearest unmatched open. An open
-// left unmatched at the end (e.g. the stray outer `<tool>` of a doubled wrapper, or a
-// never-closed `<tool:write>` followed by `<parameter ...>`) gets a synthetic close at the end
-// of the text so its body is still parsed; the doubled-wrapper outer is then dropped by the
-// leaf filter.
 function pairToolBlocks(tokens, textLen) {
   const blocks = [];
   const stack = [];
@@ -240,9 +184,7 @@ function pairToolBlocks(tokens, textLen) {
   return blocks;
 }
 
-// ── Attribute / XML-child helpers ────────────────────────────────────────────
 
-/** Read an attribute value, tolerating backslash-escaped quotes inside the value. */
 function getAttr(attrs, name) {
   const re = new RegExp(`\\b${name}\\s*=\\s*("|')`);
   const m = re.exec(attrs);
@@ -269,12 +211,8 @@ function getXmlChild(inner, tag) {
   return m ? m[1].trim() : null;
 }
 
-// The body group is a tempered greedy token: `(?:(?!<parameter\b)[\s\S])*?` so an
-// attribute-only `<parameter ...>` (no closing tag) cannot let the body matcher swallow a
-// following `<parameter>...</parameter>` and drop that parameter.
 const PARAM_TAG_RE = /<parameter\b([^>]*?)\/?>(?:((?:(?!<parameter\b)[\s\S])*?)<\/parameter>)?/gi;
 
-/** Collect `<parameter name="x" content="y">` / `<parameter name="x">y</parameter>` into an object. */
 function buildArgsFromParameters(inner) {
   const out = {};
   let found = false;
@@ -292,16 +230,11 @@ function buildArgsFromParameters(inner) {
   return found ? out : null;
 }
 
-// ── Single-block extraction ──────────────────────────────────────────────────
 
 function asString(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-/**
- * Build a map of tool name → set of parameter property keys from the requested tools array.
- * Used by the nameless-block fallback to do conservative schema-based name resolution.
- */
 function buildSchemaParamMap(requestedTools) {
   const map = new Map();
   if (!Array.isArray(requestedTools)) return map;
@@ -319,14 +252,6 @@ function buildSchemaParamMap(requestedTools) {
   return map;
 }
 
-// DeepSeek's web session occasionally leaks malformed/internal formatting tokens right
-// after an otherwise-complete JSON tool call body (observed in production: a valid
-// `{"name": ..., "arguments": {...}}` object immediately followed by corrupted
-// pseudo-tags instead of a clean `</tool>` close). `parseLooseJsonObject` uses a strict
-// `JSON.parse`, which rejects the whole string over that trailing garbage even though a
-// perfectly valid object sits right at the start. This scans for the first balanced
-// `{...}` object (quote/escape aware) and returns just that slice, so it can still be
-// parsed on its own.
 function salvageLeadingJsonObject(text) {
   const start = text.indexOf("{");
   if (start === -1) return null;
@@ -357,13 +282,9 @@ function salvageLeadingJsonObject(text) {
       if (depth === 0) return text.slice(start, i + 1);
     }
   }
-  return null; // never balanced — genuinely truncated, nothing to salvage
+  return null;
 }
 
-/**
- * Turn one tool block (tag name + inner text) into a name + JSON-string arguments.
- * Returns null when no plausible tool name can be recovered.
- */
 function extractCall(tagName, innerRaw, requested, schemaMap) {
   const inner = innerRaw.trim();
 
@@ -374,8 +295,6 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
 
   let json = hasXmlChildren ? null : parseLooseJsonObject(inner);
   if (!json && !hasXmlChildren) {
-    // Strict parse failed — try salvaging a complete JSON object from the start of the
-    // block even if trailing content after it is malformed (see salvageLeadingJsonObject).
     const salvaged = salvageLeadingJsonObject(inner);
     if (salvaged) json = parseLooseJsonObject(salvaged);
   }
@@ -385,8 +304,6 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
   const jsonResolved = jsonName ? resolveRequestedToolName(jsonName, requested) : null;
   const tagResolved = tagName ? resolveRequestedToolName(tagName, requested) : null;
 
-  // Prefer a name that maps to a requested tool. The JSON body wins over the tag attribute
-  // because DeepSeek sometimes emits a bogus tag name (e.g. name="skill").
   let name = null;
   let nameFromTag = false;
   const pick = (val, fromTag) => {
@@ -402,8 +319,6 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
   pick(jsonName, false);
   pick(tagName, true);
 
-  // Shell-style `{ "command": "..." }` with no tag name: treat command as the tool name only
-  // if it actually resolves to a requested tool (the value is otherwise the command itself).
   if (!name && !tagName && json) {
     const command = asString(json.command);
     const resolved = command ? resolveRequestedToolName(command, requested) : null;
@@ -413,11 +328,6 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
     }
   }
 
-  // Nameless-block fallback: when all explicit name-resolution paths fail but the
-  // block has <parameter> children, try a conservative schema-based match. If exactly ONE
-  // requested tool's parameter-schema keys are a superset of every extracted param name,
-  // adopt that tool name. Zero matches or ambiguous (>1) → keep returning null to avoid
-  // misattributing calls.
   if (!name && paramObj && schemaMap && schemaMap.size > 0) {
     const extractedKeys = Object.keys(paramObj);
     if (extractedKeys.length > 0) {
@@ -445,10 +355,8 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
     if (json.arguments !== undefined) argsValue = json.arguments;
     else if (json.params !== undefined) argsValue = json.params;
     else if (nameFromTag) {
-      // `<tool:bash>{"command": ...}` — the whole JSON object is the arguments payload.
       argsValue = json;
     } else {
-      // Name came from the JSON body — the remaining keys are the arguments.
       const { name: _n, type: _t, id: _i, command: _c, arguments: _a, params: _p, ...rest } = json;
       argsValue = rest;
     }
@@ -459,31 +367,10 @@ function extractCall(tagName, innerRaw, requested, schemaMap) {
   return { name, arguments: toArgumentsString(argsValue) };
 }
 
-// ── DeepSeek native DSML dialect ─────────────────────────────────────────────
-// The web model sometimes ignores the `<tool>` contract above and emits its
-// native pretraining-time tool dialect instead (observed live — without this
-// the reply degrades to plain text and the client never executes anything):
-//   <｜｜DSML｜｜ calls>
-//   <｜｜DSML｜｜ invoke name="bash">
-//   <｜｜DSML｜｜ parameter name="command" string="true">free -h</｜｜DSML｜｜ parameter>
-//   <｜｜DSML｜｜ invoke>
-//   </｜｜DSML｜｜ calls>
-// Markers use full-width pipes (｜, U+FF5C); ASCII pipes are accepted
-// defensively. Closers are sloppy in the wild (`</｜｜DSML｜｜ calls>` but bare
-// `<｜｜DSML｜｜ invoke>` / `<｜｜DSML｜｜ parameter>` with no slash), so a tag
-// carrying `name="…"` opens a block and the next same-kind tag closes it.
-// Like the XML-children/tag-suffix shapes, these double-pipe DSML blocks carry no
-// JSON body with a `_nonce`, so the nonce check does not apply to them here
-// (a call is only checked when it does carry `_nonce`, see finalizeBoundCalls).
-// The single-pipe `|DSML|` and full-width fork dialects are different: those are
-// nonce-bound and schema-validated in parseFullWidthDsmlCalls.
 
 const DSML_PIPE = "[｜|]";
 const DSML_MARK = `${DSML_PIPE}{2}DSML${DSML_PIPE}{2}`;
 
-// Matches one DSML tag of the given logical kind (calls|invoke|parameter),
-// tolerating the slash before `<`, after the mark, or missing entirely.
-// Group 1 captures the raw attribute text when the tag carries any.
 function dsmlTagSource(kind) {
   return `(?:</?${DSML_MARK}\\s*${kind}\\b([^>]*)>|<${DSML_MARK}\\s*/\\s*${kind}\\s*>)`;
 }
@@ -492,25 +379,11 @@ function hasDsmlTags(text) {
   return new RegExp(`</?${DSML_MARK}\\s*(?:calls|invoke|parameter)\\b`, "i").test(text);
 }
 
-// Any single DSML tag (open/close, sloppy or strict). Used to scrub DSML
-// noise out of `<tool>` blocks for the hybrid shape the model occasionally
-// emits: `<tool>{json}</｜｜DSML｜｜ parameter>…` (JSON body with a valid
-// nonce, but DSML closers instead of `</tool>`).
 const DSML_ANY_TAG_RE = new RegExp(
   `</?${DSML_MARK}\\s*(?:calls|invoke|parameter)\\b[^>]*>|<${DSML_MARK}\\s*/\\s*(?:calls|invoke|parameter)\\s*>`,
   "gi"
 );
 
-// Extract DSML calls in document order. Reuses the shared getAttr /
-// resolveRequestedToolName helpers so name resolution behaves exactly like the
-// `<tool>` shapes (including the unknown-tool fallthrough).
-//
-// Two invocation sites share one builder: `<invoke>` blocks inside a
-// `<calls>` envelope, and bare root-level `<invoke>` blocks with no envelope
-// (same conversion either way). Fail-safe rule: an invoke that yields no
-// parameter with a non-empty value produces NO call — an empty, nameless or
-// otherwise ambiguous invoke is skipped instead of emitting a partially-built
-// executable call.
 function collectDsmlTags(source, kind, base) {
   const out = [];
   const re = new RegExp(dsmlTagSource(kind), "gi");
@@ -523,30 +396,22 @@ function collectDsmlTags(source, kind, base) {
 
 function buildDsmlCall(open, close, text, textEnd, requested) {
   const rawName = getAttr(open.attrs, "name");
-  if (!rawName) return null; // stray closer or nameless invoke — ignore
+  if (!rawName) return null;
   const innerEnd = close ? close.start : textEnd;
   const inner = text.slice(open.end, innerEnd);
   const ptags = collectDsmlTags(inner, "parameter", open.end);
   const args = {};
-  // End of the last consumed parameter: when the invoke has no closing tag,
-  // the strip range ends here instead of swallowing trailing legitimate text.
   let consumedEnd = open.end;
   for (let k = 0; k < ptags.length; k += 1) {
     const pOpen = ptags[k];
     const pName = getAttr(pOpen.attrs, "name");
     if (!pName) continue;
     const pClose = ptags[k + 1];
-    // Multiline-safe: value is everything up to the next parameter tag.
-    // Auxiliary attributes (string="true", …) are ignored; a content="…"
-    // attribute is only a fallback when the body is empty.
     const rawBody = text.slice(pOpen.end, pClose ? pClose.start : innerEnd).trim();
     args[pName] = rawBody !== "" ? rawBody : (getAttr(pOpen.attrs, "content") ?? "");
     if (pClose) consumedEnd = pClose.end;
     else consumedEnd = innerEnd;
   }
-  // Fail-safe: without at least one non-empty argument value the call is
-  // ambiguous (empty invoke, nameless/valueless parameters) — skip it rather
-  // than emitting a partially-built executable call.
   if (!Object.values(args).some((v) => v !== "")) return null;
   const name = resolveRequestedToolName(rawName, requested) ?? rawName;
   return { start: open.start, end: close ? close.end : consumedEnd, name, args };
@@ -578,16 +443,12 @@ function parseDsmlBlocks(text, requested) {
     });
     const tags = collectDsmlTags(body, "invoke", bodyBase);
     for (let i = 0; i < tags.length; i += 1) {
-      // A nameless tag is a stray closer, not an opener: skip it WITHOUT
-      // consuming the next tag (pre-harden pairing semantics).
       if (!getAttr(tags[i].attrs, "name")) continue;
       const call = buildDsmlCall(tags[i], tags[i + 1], text, bodyBase + body.length, requested);
       if (call) out.push(call);
-      if (tags[i + 1]) i += 1; // consume the paired closer
+      if (tags[i + 1]) i += 1;
     }
   }
-  // Bare root-level invokes outside any envelope convert identically.
-  // Tags already consumed inside envelopes are excluded so nothing is parsed twice.
   const rootTags = collectDsmlTags(text, "invoke", 0).filter(
     (t) => !envelopeRanges.some((r) => t.start >= r.start && t.end <= r.end)
   );
@@ -595,20 +456,11 @@ function parseDsmlBlocks(text, requested) {
     if (!getAttr(rootTags[i].attrs, "name")) continue;
     const call = buildDsmlCall(rootTags[i], rootTags[i + 1], text, text.length, requested);
     if (call) out.push(call);
-    if (rootTags[i + 1]) i += 1; // consume the paired closer
+    if (rootTags[i + 1]) i += 1;
   }
   return { calls: out.sort((a, b) => a.start - b.start), strip };
 }
 
-// ── DSML invoke-markup normalization ────────────────────────────────────────
-//
-// Some DeepSeek-web harness builds emit tool calls wrapped in a different, well-formed
-// grammar using doubled full-width-pipe "DSML" namespace markers with space-separated
-// structural words instead of the `<tool>`/`<tool_call>` vocabulary above.
-// Neither TAG_TOKEN_RE above nor the generic single-pipe normalizer recognize this
-// double-pipe shape. Rather than teach every downstream consumer this namespace, rewrite
-// it into the canonical `<tool>`/`<parameter>` tags this file's own tokenizer already
-// understands, before tokenization runs.
 const DSML_INVOKE_OPEN_RE = /<[｜|]{1,2}DSML[｜|]{1,2}\s+(calls|invoke|parameter)([^>]*)>/gi;
 const DSML_INVOKE_CLOSE_RE = /<\/[｜|]{1,2}DSML[｜|]{1,2}\s+(calls|invoke|parameter)\s*>/gi;
 
@@ -630,21 +482,15 @@ function normalizeDsmlInvokeMarkup(text) {
   });
 }
 
-// Rewrites the tip's DSML / bare-<parameter> dialects into the canonical `<tool>` / `<parameter>`
-// vocabulary the tokenizer understands. Skipped when the native DSML parser above already
-// extracted calls from the original text (its sloppy-closer handling needs the raw markers).
 function normalizeDeepSeekMarkup(text) {
   text = normalizeDsmlInvokeMarkup(text);
 
-  // Normalize DeepSeek V4 DSML markup (<｜｜DSML｜｜ ...>) only when markers are present,
-  // preserving original whitespace formatting on plain non-tool replies.
   if (
     /[｜|]{1,2}DSML[｜|]{1,2}/i.test(text) ||
     /<parameter\b/i.test(text) ||
     /<\/(?:parameter|invoke|arguments|calls|tool_calls|function_calls)>/i.test(text) ||
     text.includes("This response is AI-generated, for reference only.")
   ) {
-    // Clean trailing provider disclaimer (anchored to the end of the text to protect argument values)
     text = text.replace(/\s*This response is AI-generated, for reference only\.\s*$/i, "");
     text = text
       .replace(/<\/?(?:[｜|]{1,2})DSML(?:[｜|]{1,2})\s*(?:calls|tool_calls|function_calls)>/gi, "")
@@ -652,7 +498,6 @@ function normalizeDeepSeekMarkup(text) {
       .replace(/<(\/?)(?:(?:[｜|]{1,2})DSML(?:[｜|]{1,2})\s*)?parameter\b/gi, "<$1parameter")
       .replace(/(}\s*)<\/(?:parameter|invoke|calls|tool_calls|function_calls)>/gi, "$1");
 
-    // If model emitted bare <parameter> tags without enclosing <tool> or <invoke>
     if (/<parameter\b/i.test(text) && !/<tool\b/i.test(text)) {
       text = text.replace(/((?:<parameter\b[\s\S]*?<\/parameter>\s*)+)/gi, "<tool>$1</tool>");
     }
@@ -660,12 +505,6 @@ function normalizeDeepSeekMarkup(text) {
   return text;
 }
 
-// WMAdapter-compatible native DeepSeek output. DeepSeek has emitted both the
-// printable ASCII token spelling and the full-width tokenizer spelling. Keep
-// this parser separate from the generic XML-like parser. It is applied to
-// every DeepSeek request carrying OpenAI-compatible tools[], regardless of
-// which client/agent initiated the request. Malformed or unknown native output
-// must remain visible and must never be promoted by a fallback.
 const DSML_INVOKE_RE =
   /<(?:(?:\|DSML\|)|(?:｜｜DSML｜｜))invoke\b([^>]*)>([\s\S]*?)<\/(?:(?:\|DSML\|)|(?:｜｜DSML｜｜))invoke\s*>/gi;
 const DSML_PARAMETER_RE =
@@ -676,10 +515,6 @@ const DSML_TOKEN_RE =
 const NATIVE_TOOL_CALL_TOKEN_RE =
   /(?:<\|tool_call_begin\|>|<｜tool▁call▁begin｜>)[\s\n]*([^<\s]+)[\s\n]*(?:<\|tool_call_argument_begin\|>|<｜tool▁call▁argument▁begin｜>)([\s\S]*?)(?:<\|tool_call_argument_end\|>|<｜tool▁call▁argument▁end｜>)[\s\n]*(?:<\|tool_call_end\|>|<｜tool▁call▁end｜>)/g;
 
-/**
- * Parse the printable-ASCII / full-width `<|tool_call_begin|>...` native token
- * shape, appending any recognized calls (and their source ranges) in place.
- */
 function collectNativeToolCallTokens(text, idSeed, requested, requestedTools, calls, ranges) {
   NATIVE_TOOL_CALL_TOKEN_RE.lastIndex = 0;
   let nativeMatch = null;
@@ -705,7 +540,6 @@ function parseJsonOrNull(raw) {
   }
 }
 
-/** Parse one `<invoke name="x"><parameter name="y">...</parameter></invoke>` block's args. */
 function collectDsmlInvokeParameters(body) {
   const args = {};
   let found = false;
@@ -721,10 +555,6 @@ function collectDsmlInvokeParameters(body) {
   return { args, found };
 }
 
-/**
- * Parse the `<DSML|invoke name="x">...</DSML|invoke>` shape, appending any
- * recognized calls (and their source ranges) in place.
- */
 function collectDsmlInvokeCalls(text, idSeed, requested, requestedTools, calls, ranges) {
   DSML_INVOKE_RE.lastIndex = 0;
   let match = null;
@@ -733,7 +563,6 @@ function collectDsmlInvokeCalls(text, idSeed, requested, requestedTools, calls, 
     const resolved = name ? resolveRequestedToolName(name, requested) : null;
     if (!resolved) continue;
     const { args, found } = collectDsmlInvokeParameters(match[2]);
-    // An invoke with no parameters is valid; a malformed body is not.
     if (!found && match[2].trim()) continue;
     const normalized = normalizeDeepSeekNativeArguments(args, resolved, requestedTools);
     calls.push({
@@ -745,7 +574,6 @@ function collectDsmlInvokeCalls(text, idSeed, requested, requestedTools, calls, 
   }
 }
 
-/** Extend a recognized call's stripped range to cover its enclosing `<DSML|calls>` wrapper. */
 function extendRangesForDsmlWrapper(text, ranges) {
   const wrapperRe =
     /<(?:(?:\|DSML\|)|(?:｜｜DSML｜｜))calls\s*>[\s\S]*?<\/(?:(?:\|DSML\|)|(?:｜｜DSML｜｜))calls\s*>/gi;
@@ -772,7 +600,6 @@ function parseNativeDeepSeekCalls(text, idSeed, requestedTools) {
 }
 
 function normalizeDeepSeekNativeArguments(args, name, tools) {
-  // Schema-guided string coercion locally, without changing the generic web-tools behavior.
   const tool = Array.isArray(tools)
     ? tools.find((t) => t?.function?.name === name)
     : undefined;
@@ -785,37 +612,18 @@ function normalizeDeepSeekNativeArguments(args, name, tools) {
   return args;
 }
 
-// ── Public parser ─────────────────────────────────────────────────────────────
 
-/**
- * Parse a DeepSeek-web text reply into OpenAI `tool_calls`. Returns the surrounding text
- * with the recognized blocks stripped (so it can still be streamed to the client) plus the
- * parsed calls, or `null` when none are present.
- *
- * Falls back to the canonical `webTools.parseToolCallsFromText` for tag-free replies so that
- * bare-JSON and plain `<tool>` behavior stays identical to the shared implementation.
- */
 export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
   if (typeof text !== "string" || text.length === 0) {
     return { content: text ?? "", toolCalls: null };
   }
 
-  // Trailing provider disclaimer would otherwise leak into the last DSML parameter value
-  // (the normalizing path strips the same suffix; doing it once up front is equivalent).
   text = text.replace(/\s*This response is AI-generated, for reference only\.\s*$/i, "");
 
   const requested = getRequestedToolNames(requestedTools);
-  // Upstream's double-pipe DSML dialect first, on the ORIGINAL text: real replies close blocks
-  // sloppily (`<｜｜DSML｜｜ invoke>` with no slash), which normalizeDsmlInvokeMarkup would turn into
-  // unbalanced `<tool>` opens. When it yields no calls, fall through to this fork's dialects.
   const dsmlParsed = hasDsmlTags(text) ? parseDsmlBlocks(text, requested) : null;
   const dsml = dsmlParsed && dsmlParsed.calls.length > 0 ? dsmlParsed : null;
   if (!dsml) {
-    // Dialects upstream's double-pipe parser does not claim: the single-pipe ASCII |DSML| form
-    // (with string="" attributes) and the WMAdapter ▁-token spelling.
-    // A recognised-but-empty result may only claim the turn when there is no <tool> block left to
-    // try. Otherwise a valid `<tool>{json}` body followed by malformed DSML noise would be
-    // answered with null instead of reaching the tag/salvage path.
     const hasTagBlock = /<tool\b|<tool:/.test(text);
     const claims = (r) => (r.toolCalls?.length ?? 0) > 0 || !hasTagBlock;
 
@@ -831,7 +639,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
 
   const tokens = tokenizeToolTags(text);
   if (tokens.length === 0 && !dsml) {
-    // No DeepSeek-specific tags — defer to the proven canonical parser (bare JSON, etc.).
     return finalizeParsedToolCalls(
       text,
       parseToolCallsFromText(text, idSeed, requestedTools),
@@ -842,8 +649,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
   const schemaMap = buildSchemaParamMap(requestedTools);
   const blocks = pairToolBlocks(tokens, text.length);
 
-  // Only extract from leaf blocks (no other block nested inside), so a doubled
-  // `<tool><tool>...</tool></tool>` wrapper yields a single call from the inner block.
   const isLeaf = (b) =>
     !blocks.some((o) => o !== b && o.open.start >= b.innerStart && o.close.end <= b.innerEnd);
 
@@ -860,13 +665,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
     const call = extractCall(tagName, inner, requested, schemaMap);
     if (!call) continue;
 
-    // Nonce binding check: canonical JSON-body tool blocks (where the inner
-    // text is JSON with a "name" field) that carry an explicit _nonce must match the
-    // per-request binding. A wrong nonce means this is a copy-attack or hallucination.
-    //
-    // XML children (<parameter>, <name>, <arguments>) and tag-suffix blocks do not
-    // have a JSON body, so the nonce check does not apply to them.
-    // A missing _nonce is tolerated for backward compatibility.
     if (nonce) {
       const parsed = parseLooseJsonObject(inner);
       if (
@@ -885,8 +683,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
     });
   }
 
-  // Native DSML dialect (no nonce concept — same policy as the XML/tag-suffix
-  // shapes, which likewise carry no JSON body to bind).
   let dsmlStrip = [];
   if (dsml) {
     dsmlStrip = dsml.strip;
@@ -900,15 +696,9 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
   }
 
   if (found.length === 0) {
-    // Tags were present but none parsed (e.g. malformed or nonce-rejected).
-    // Do NOT fall back to parseToolCallsFromText — that would re-process content
-    // already seen by this parser and potentially promote rejected tagged output
-    // to tool_calls.
     return { content: text, toolCalls: null };
   }
 
-  // Document order across both dialects so mixed DSML + <tool> replies keep a
-  // stable, deterministic id sequence.
   found.sort((a, b) => a.start - b.start);
   const toolCalls = [];
   const acceptedRanges = [];
@@ -921,10 +711,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
     acceptedRanges.push({ start: f.start, end: f.end });
   }
 
-  // Strip the accepted blocks plus any stray tool tags left outside them (the unmatched outer
-  // `<tool>` of a doubled wrapper, leftover `</tool>` of a non-leaf wrapper, etc.).
-  // DSML wrapper tags are stripped via dsmlStrip (invoke ranges already cover
-  // the calls they belong to).
   const within = (tok) => acceptedRanges.some((r) => tok.start >= r.start && tok.end <= r.end);
   const ranges = [
     ...acceptedRanges,
@@ -944,14 +730,6 @@ export function parseDeepSeekToolCalls(text, idSeed = "call", requestedTools) {
   return finalizeBoundCalls(text, { content, toolCalls }, requestedTools);
 }
 
-/**
- * DeepSeek Web sometimes emits its internal full-width DSML envelope instead of the
- * requested `<tool>{json}</tool>` contract. Convert every invocation in the envelope to
- * an OpenAI tool call. This is deliberately separate from the generic tag parser because
- * the DSML delimiters contain full-width Unicode characters and may contain several calls
- * in one response.
- */
-/** Parse a full-width-DSML invoke body's `<parameter>` children, falling back to bare JSON. */
 function extractFullWidthDsmlArgs(body) {
   const args = {};
   const paramRe =
@@ -963,7 +741,6 @@ function extractFullWidthDsmlArgs(body) {
   }
   if (Object.keys(args).length > 0) return args;
 
-  // No <parameter> children: the whole body may itself be a bare JSON object.
   const parsed = parseJsonOrNull(body.trim() || "{}");
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) Object.assign(args, parsed);
   return args;
@@ -980,10 +757,6 @@ function parseFullWidthDsmlCalls(text, idSeed, requestedTools) {
   const invokeRe =
     /<(?<dsml>｜｜DSML｜｜|\|DSML\|)\s*invoke\s+name=["']([^"']+)["']\s*>([\s\S]*?)<\/\k<dsml>\s*invoke\s*>/g;
   let match = null;
-  // A well-formed `invoke name="...">...</invoke>` pair marks the response as a genuine
-  // (if possibly unresolved) DSML tool call, distinct from stray/corrupted DSML delimiter
-  // debris trailing an unrelated block — only the former should block the canonical
-  // `<tool>`/salvage fallback below.
   let sawInvokeTag = false;
   let rejectedInvoke = false;
   while ((match = invokeRe.exec(text)) !== null) {

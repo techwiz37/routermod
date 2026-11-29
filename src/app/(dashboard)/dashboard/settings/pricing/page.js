@@ -72,16 +72,10 @@ export default function PricingSettingsPage() {
     return match ? (match.alias || match.id) : key;
   };
 
-  // Build one editable row per model. A model may be present in the catalogue
-  // but have no pricing at all — those rows are still editable ("Add price").
   const rows = useMemo(() => {
     const out = [];
     const seen = new Set();
 
-    // Catalogue alias is the canonical namespace. Pricing overrides may be
-    // stored under either the provider id ("antigravity") or its alias ("ag"),
-    // so normalise both to one key or the same model appears twice and a
-    // provider filter ends up showing another provider's rows.
     const canonical = (value) => {
       const key = String(value || "").trim();
       if (!key) return key;
@@ -114,20 +108,6 @@ export default function PricingSettingsPage() {
       });
     }
 
-    // Include priced models that are not currently in the public catalogue.
-    for (const [rawAlias, entries] of Object.entries(pricing || {})) {
-      const alias = canonical(rawAlias);
-      for (const [raw, p] of Object.entries(entries || {})) {
-        const key = `${alias}::${raw}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push({
-          key, alias, raw, fullId: `${alias}/${raw}`,
-          providerName: nameOf(alias) || rawAlias,
-          pricing: { ...p }, isCustom: true,
-        });
-      }
-    }
     return out.sort((a, b) => a.fullId.localeCompare(b.fullId));
   }, [models, providers, pricing]);
 
@@ -220,7 +200,6 @@ export default function PricingSettingsPage() {
     }
   };
 
-  // Dropdown must show human-readable provider names, not internal aliases.
   const aliasNames = useMemo(() => {
     const map = {};
     for (const row of rows) {
@@ -232,8 +211,6 @@ export default function PricingSettingsPage() {
       if (id && p?.name) map[id] = p.name;
       if (alias && p?.name) map[alias] = p.name;
     }
-    // Fallback for pricing-only providers that have no catalogue entry
-    // (e.g. a custom override saved before the provider was removed).
     for (const [id, info] of Object.entries(AI_PROVIDERS || {})) {
       if (info?.name && (!map[id] || map[id] === id)) map[id] = info.name;
       if (info?.alias && (!map[info.alias] || map[info.alias] === info.alias)) {

@@ -79,15 +79,12 @@ export default function CombosPage() {
   const [capacityAdapter, setCapacityAdapter] = useState(EMPTY_CAPACITY_ADAPTER);
   const { getCaps } = useModelCaps();
   const [confirmState, setConfirmState] = useState(null);
-  const [presetLoading, setPresetLoading] = useState(null); // "cursor" | "claude" | null
+  const [presetLoading, setPresetLoading] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { copied, copy } = useCopyToClipboard();
 
-  // `translate()` is intentionally framework-agnostic. Subscribe here so all
-  // React-owned labels, options, dialogs, and child components re-render when
-  // the language selector changes without a full page reload.
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);
 
   const localizedFetch = (url, options = {}) => fetch(url, {
@@ -385,7 +382,7 @@ export default function CombosPage() {
   return (
     <SurfaceSkinContext.Provider value="antares">
     <div className="an-scope combos-page flex min-w-0 flex-col gap-4 px-1 pb-6 sm:gap-6 sm:px-0 sm:pb-8">
-      {/* Header — Antares panel, stacks on mobile and spreads on desktop */}
+      {}
       <div className="an-panel relative overflow-hidden">
         <div className="pointer-events-none absolute -right-12 -top-16 size-40 rounded-full bg-[var(--t-accent-soft)] blur-3xl sm:size-56" />
         <div className="an-panel-pad relative flex flex-col gap-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
@@ -440,7 +437,7 @@ export default function CombosPage() {
         </div>
       </div>
 
-      {/* Combos List */}
+      {}
       {combos.length === 0 ? (
         <Card className="combos-empty">
           <div className="py-8 text-center sm:py-12">
@@ -460,7 +457,7 @@ export default function CombosPage() {
             <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-[var(--t-muted)]">search</span>
             <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={translate("Search combos…")} aria-label={translate("Search combos")} className="h-10 w-full rounded-[10px] border border-[var(--t-line)] bg-[var(--t-field)] px-3 pl-10 pr-3 text-sm text-[var(--t-ink)] placeholder:text-[var(--t-dim)] focus:border-[var(--t-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--t-accent-soft)]" />
           </div>
-          {/* Selection toolbar */}
+          {}
           <div className="flex min-w-0 flex-col gap-2 rounded-[10px] border border-[var(--t-line-soft)] bg-[var(--t-raised)] px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-primary select-none">
               <input
@@ -544,7 +541,7 @@ export default function CombosPage() {
         </div>
       )}
 
-      {/* Capacity Adapter */}
+      {}
       <CapacityAdapterSection
         capacityAdapter={capacityAdapter}
         onChange={handleSetCapacityAdapter}
@@ -552,7 +549,7 @@ export default function CombosPage() {
         getCaps={getCaps}
       />
 
-      {/* Create Modal - Use key to force remount and reset state */}
+      {}
       {showCreateModal && (
         <ComboFormModal
           key="create"
@@ -574,7 +571,7 @@ export default function CombosPage() {
         />
       )}
 
-      {/* Confirm (delete / generate presets) */}
+      {}
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => !confirmState?.loading && setConfirmState(null)}
@@ -653,7 +650,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                 <span>{translate("max")} {fmtK(comboCaps.maxOutput)}</span>
               </div>
             )}
-            {/* Fusion: judge picker (Auto = first model) */}
+            {}
             {isFusion && (
               <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-medium text-text-muted">{translate("Judge")}</span>
@@ -679,9 +676,9 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
           </div>
         </div>
 
-        {/* Actions */}
+        {}
         <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
-          {/* Strategy selector — always visible */}
+          {}
            <div className="w-full min-w-0 sm:w-[180px] lg:w-[200px]">
             <Select
                options={localizedStrategyOptions()}
@@ -729,7 +726,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
         </div>
       </div>
 
-      {/* Judge model picker (single-select; combo members make natural judges too) */}
+      {}
       {showJudgeSelect && (
         <ModelSelectModal
           isOpen={showJudgeSelect}
@@ -820,7 +817,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
   return (
     <Card padding="sm" className={`group ${!enabled ? "opacity-50" : ""}`}>
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Master toggle + icon + label */}
+        {}
         <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
           <Toggle
             checked={enabled}
@@ -838,7 +835,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
           </div>
         </div>
 
-        {/* Actions: Round-robin toggle + Add Model */}
+        {}
         <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3 sm:shrink-0">
           <label className="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer select-none">
             <Toggle
@@ -862,7 +859,7 @@ function CapacityAdapterCap({ cap, entry, onChange, activeProviders, getCaps }) 
         </div>
       </div>
 
-      {/* Model pool list/table */}
+      {}
       {models.length === 0 ? (
         <div className="mt-3 py-2 text-center text-xs text-text-muted italic">
            {translate("No models in pool (will fallback to")} {DEFAULT_FALLBACK_MODEL})
@@ -991,7 +988,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
       style={style}
       className={`group flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/[0.02] dark:hover:bg-white/[0.04] transition-colors ${isDragging ? "shadow-md ring-1 ring-primary/30" : ""}`}
     >
-      {/* Drag handle */}
+      {}
       <button
         {...attributes}
         {...listeners}
@@ -1006,10 +1003,10 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
         </svg>
       </button>
 
-      {/* Index badge */}
+      {}
       <span className="text-[10px] font-medium text-text-muted w-3 text-center shrink-0">{index + 1}</span>
 
-      {/* Inline editable model value */}
+      {}
       {editing ? (
         <input
           autoFocus
@@ -1029,7 +1026,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
         </div>
       )}
 
-      {/* Priority arrows */}
+      {}
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           onClick={onMoveUp}
@@ -1049,7 +1046,7 @@ function ModelItem({ id, index, model, isFirst, isLast, onEdit, onMoveUp, onMove
         </button>
       </div>
 
-      {/* Remove */}
+      {}
       <button
         onClick={onRemove}
         className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all"
@@ -1172,7 +1169,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
         title={isEdit ? translate("Edit Combo") : translate("Create Combo")}
       >
         <div className="flex flex-col gap-3">
-          {/* Name */}
+          {}
           <div>
             <Input
               label={translate("Combo Name")}
@@ -1186,7 +1183,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
             </p>
           </div>
 
-          {/* Models */}
+          {}
           <div>
             <label className="text-sm font-medium mb-1.5 block">{translate("Models")}</label>
 
@@ -1222,7 +1219,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
             </DndContext>
             )}
 
-            {/* Add Model button */}
+            {}
             <button
               onClick={() => setShowModelSelect(true)}
               className="w-full mt-2 py-2 border border-dashed border-black/10 dark:border-white/10 rounded-lg text-xs text-primary font-medium hover:text-primary hover:border-primary/50 transition-colors flex items-center justify-center gap-1"
@@ -1232,7 +1229,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
             </button>
           </div>
 
-          {/* Actions */}
+          {}
           <div className="flex flex-col gap-2 pt-1 sm:flex-row">
             <Button onClick={onClose} variant="ghost" fullWidth size="sm">
               {translate("Cancel")}
@@ -1249,7 +1246,7 @@ function ComboFormModal({ isOpen, combo, onClose, onSave, activeProviders, kindF
         </div>
       </Modal>
 
-      {/* Model Select Modal */}
+      {}
       {showModelSelect && (
         <ModelSelectModal
           isOpen={showModelSelect}

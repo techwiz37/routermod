@@ -33,7 +33,7 @@ export async function POST(request) {
       provider: "cursor",
       authType: "oauth",
       accessToken: tokenData.accessToken,
-      refreshToken: null, // Cursor doesn't have public refresh endpoint
+      refreshToken: null,
       expiresAt: new Date(Date.now() + tokenData.expiresIn * 1000).toISOString(),
       email: userInfo?.email || null,
       providerSpecificData: {

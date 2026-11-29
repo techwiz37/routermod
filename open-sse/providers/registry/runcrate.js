@@ -20,7 +20,6 @@ export default {
   authType: "apikey",
   transport: {
     baseUrl: "https://api.runcrate.ai/v1/chat/completions",
-    // /v1/models is public, so it cannot tell a bad key from a good one; the billing API can.
     validateUrl: "https://www.runcrate.ai/api/v1/billing/balance",
   },
   models: [

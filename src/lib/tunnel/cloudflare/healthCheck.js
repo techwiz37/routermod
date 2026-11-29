@@ -6,9 +6,6 @@ export async function probeUrlAlive(url) {
   let hostname;
   try { hostname = new URL(url).hostname; } catch { return false; }
 
-  // DNS is only a hint: *.trycloudflare.com is routinely unresolved on the
-  // machine that created the tunnel while the public URL already works.
-  // A failed lookup must not veto the actual HTTP probe.
   const dnsOk = await resolveDns(hostname, HEALTH_CHECK.dnsTimeoutMs);
 
   const probe = async (ms) => {

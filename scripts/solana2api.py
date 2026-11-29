@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 solana2api — OpenAI-compatible bridge for solana.ai/chat
 
@@ -31,9 +30,6 @@ PROXY = os.getenv("SOLANA2API_PROXY", "").strip()
 HEADLESS = os.getenv("SOLANA2API_HEADLESS", "0") == "1"
 TIMEOUT = int(os.getenv("SOLANA2API_TIMEOUT", "120"))
 API_KEY = os.getenv("SOLANA2API_KEY", "")
-# One browser can answer a single prompt at a time. A pool keeps parallel
-# callers from queueing behind each other for minutes; QUEUE_TIMEOUT makes a
-# saturated pool fail fast with 503 instead of hanging until the client aborts.
 WORKERS = max(1, int(os.getenv("SOLANA2API_WORKERS", "2")))
 QUEUE_TIMEOUT = max(1, int(os.getenv("SOLANA2API_QUEUE_TIMEOUT", "20")))
 
@@ -224,8 +220,6 @@ class SolanaWorker:
             elapsed = time.time() - t0
             text = text.strip()
             if not text:
-                # Preserve the server's liveness: a silent empty result is an
-                # upstream failure, not a valid completion.
                 raise RuntimeError("EMPTY_RESPONSE")
             return {"text": text, "elapsed": elapsed}
 
@@ -266,7 +260,6 @@ class WorkerPool:
         try:
             return await worker.ask(prompt, timeout)
         finally:
-            # Even a failed ask returns its worker so the pool self-heals.
             self._idle.put_nowait(worker)
 
     def ready_count(self) -> int:

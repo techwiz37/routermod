@@ -1,6 +1,3 @@
-// Resolve a writable data directory: DATA_DIR first, then ~/.9router, then
-// tmpdir. Some installs point DATA_DIR at root-owned paths (e.g. /var/lib) that
-// the server process cannot write browser profiles or runtime installs into.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -22,7 +19,6 @@ export function getWritableDataDir() {
       cached = base;
       return base;
     } catch {
-      // Not writable — try the next candidate.
     }
   }
   cached = process.cwd();

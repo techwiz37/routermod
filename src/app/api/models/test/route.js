@@ -26,9 +26,6 @@ export async function POST(request) {
   try {
     const { model, kind, benchmark, withTools } = await request.json();
     if (!model) return NextResponse.json({ error: "Model required" }, { status: 400 });
-    // A provider's global prefix is a display/routing alias (for example
-    // `xro/agnes-2.5-flash`), not necessarily a registered provider id. Resolve
-    // it before pinging so model tests keep working after the prefix changes.
     let canonicalModel = model;
     try {
       const resolved = await getModelInfo(model);
@@ -49,12 +46,8 @@ export async function POST(request) {
 
     const result = await Promise.race([
       pingModelByKind(canonicalModel, kind || "llm", undefined, model, AbortSignal.any([request.signal, controller.signal]), {
-        // Model tests are authenticated internal probes: show the real upstream
-        // error (status + message) so failures can actually be diagnosed.
         internalProbe: true,
         benchmark: benchmark === true,
-        // Undefined (normal UI call) keeps ping.js's realistic default (true).
-        // Only an explicit false asks for the legacy plain-chat probe.
         withTools: withTools !== false,
       }),
       timeout,

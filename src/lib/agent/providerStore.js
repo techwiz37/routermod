@@ -213,7 +213,6 @@ export async function reloadModels(id) {
   return models;
 }
 
-/** Remember the model that answered, so the next turn starts there. */
 export async function rememberWorkingModel(providerId, model) {
   if (!providerId || !model) return;
   const providers = await readRawProviders();
@@ -264,10 +263,8 @@ export async function resolveModelTarget({ providerId, model } = {}) {
     apiKey: chosen.apiKey || "",
     name: chosen.name || "",
     model: chosenModel,
-    // Model that is known to answer - used as the first fallback.
     defaultModel: chosen.defaultModel || "",
     providerId: chosen.id,
-    // Full list so the chat route can fall back when a model is gone.
     models: modelIds,
   };
 }

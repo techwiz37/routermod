@@ -21,8 +21,6 @@ export default {
     baseUrl: "https://token.sensenova.cn/v1/chat/completions",
     validateUrl: "https://token.sensenova.cn/v1/models",
     quirks: {
-      // SenseNova streams thinking as `reasoning`, not reasoning_content. The lift is
-      // additive and a no-op when the upstream already sends reasoning_content.
       reasoningAliasFields: true,
     },
   },

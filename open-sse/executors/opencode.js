@@ -24,8 +24,6 @@ import {
   coerceResponsesOutput,
 } from "../translator/formats/responsesApi.js";
 
-// OpenCode v2 UA shape: opencode/<channel>/<version>/<client>. Upstream rejects
-// the v1 "opencode/1.18.x" form with 403 FreeTierError since 2026-10-14.
 const OPENCODE_UA = "opencode/latest/2.0.26/cli";
 const OPENCODE_CLIENT = "cli";
 const MAX_SESSION_LENGTH = 256;
@@ -35,17 +33,11 @@ const SESSION_FIELD = "_opencodeSession";
 export const OPENCODE_SESSION_RE = /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/;
 const BASE62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
-// Free-lane load shedding: total attempts (first try + retries) and backoff.
-// Live bursts last ~20 s (a request that kept failing for 8 s succeeded at 19 s),
-// so the schedule below covers 800+1600+2400+3200+4000*3 = ~20 s.
 const OPENCODE_OVERLOAD_ATTEMPTS = 8;
 const OPENCODE_OVERLOAD_BASE_MS = 800;
 const OPENCODE_OVERLOAD_MAX_MS = 4000;
 const OPENCODE_OVERLOAD_RE = /overloaded/i;
 
-// WARP-backed quota hop limits live in config/runtimeConfig.js. Rotation keeps
-// going across every free model until the 429 clears, the budget expires, or
-// the client disconnects — a single failed/same-IP hop no longer ends the loop.
 
 async function warpAvailable() {
   try { return (await warpStatus()).connected === true; } catch { return false; }
@@ -53,16 +45,12 @@ async function warpAvailable() {
 
 async function hopAndReset(args) {
   try {
-    // Let other in-flight WARP requests finish streaming before disconnecting
-    // the shared tunnel — otherwise they fail with a broken pipe.
     await waitForWarpIdle();
     const hop = await warpHop();
     if (!hop?.ok || !hop.changed) {
       console.log(`[HOP] WARP hop did not change address (${hop?.error || "same IP"})`);
       return false;
     }
-    // Drop cached wreq-js sessions — they are keyed by proxy URL, and the
-    // tunnel behind that URL now exits from a different IPv6 /64.
     resetOpencodeTlsSession();
     console.log(`[HOP] WARP ${hop.oldIp || "?"} → ${hop.newIp} — retrying OpenCode request`);
     return true;
@@ -72,20 +60,12 @@ async function hopAndReset(args) {
   }
 }
 
-/**
- * Classify a gated free-lane rejection:
- * - "overload": transient 429 load shedding, worth retrying with backoff.
- * - "limit":    429 FreeUsageLimitError — the /64 quota bucket is spent. A
- *               WARP hop can hand us a fresh bucket (openhop.cfd behaviour).
- * - "session":  403 or a spent/flagged session id.
- * - null:       anything else.
- */
 async function classifyRejection(response) {
   const status = response?.status;
   if (status !== 429 && status !== 403) return null;
   if (status === 403) return "session";
   let text = "";
-  try { text = await response.clone().text(); } catch { /* keep as-is */ }
+  try { text = await response.clone().text(); } catch {  }
   if (OPENCODE_OVERLOAD_RE.test(text)) return "overload";
   return "limit";
 }
@@ -103,7 +83,6 @@ function hasValidOpencodeVersion(ua) {
   const m = String(ua || "").match(/^opencode\/[a-z0-9-]+\/(\d+)\.\d+\.\d+\/[a-z0-9-]+$/i);
   return !!m && parseInt(m[1], 10) >= 2;
 }
-// Models served by /inference/v1/responses; every other model stays on /chat/completions.
 const RESPONSES_MODELS = new Set([
   "muse-spark-1.2-contributor-free",
   "muse-spark-1.3-contributor-free",
@@ -122,9 +101,6 @@ function unstableRandom() {
   return randomPart;
 }
 
-// Session prefix = 12 hex of ~(timeMs * 0x1000 + counter), low 48 bits, like the CLI.
-// Upstream decodes it and rejects a non-small counter with 403 FreeTierError
-// (live probes: counter 0–16 pass, >=100 fail), so the counter must stay real.
 const SESSION_PREFIX_MASK = (1n << 48n) - 1n;
 
 function descendingTimeHex(time, counterValue) {
@@ -142,12 +118,6 @@ export function generateSessionId(timestamp = Date.now()) {
   return `ses_${descendingTimeHex(timestamp, counter)}${unstableRandom()}`;
 }
 
-// Upstream decodes the prefix timestamp and refuses sessions whose time is in
-// the future or older than the free-tier window (live probes 2026-10-26: a
-// Date.now() session passed 10/10 while digest-derived ones passed 1/10). A
-// digest is uniform over 2^36 ms, so most translated ids were refused even
-// though their shape matched. Mint with the current time and memoize per
-// conversation so a conversation keeps one stable, valid session.
 const translatedOpencodeSessions = new Map();
 const MAX_TRANSLATED_SESSIONS = 5000;
 const translatedSessionCleanup = setInterval(() => {
@@ -196,12 +166,6 @@ function nativeSession(headers) {
   return null;
 }
 
-// Upstream free-tier quota is accounted per session. Minting a fresh
-// x-opencode-session on every request burns through it and surfaces as
-// 429 FreeUsageLimitError with growing reset-after delays, while the real
-// CLI reuses one long-lived canonical session per conversation. Mirror
-// that: one stable canonical session per downstream identity, evicted
-// after MEMORY_CONFIG.sessionTtlMs like the other session stores.
 const stableOpencodeSessions = new Map();
 const MAX_STABLE_SESSIONS = 1000;
 const stableSessionCleanup = setInterval(() => {
@@ -243,11 +207,6 @@ export function stableSessionId(credentials) {
   return sessionId;
 }
 
-// The memoized sessions above are never refreshed on failure, so once upstream
-// spends or flags one, every later request reuses it and fails the same way
-// until restart (#5559). Drop the rejected id so the next request mints a fresh
-// one. Match by value, not identity key: a concurrent request may already have
-// minted a replacement, which must survive.
 export function forgetOpencodeSession(sessionId) {
   if (!sessionId) return false;
   let removed = false;
@@ -294,7 +253,6 @@ function bodyHasSessionHints(body) {
   }
 }
 
-// Strip the thinking suffix "model(level)" so registry lookups hit the base id.
 function baseModelId(model) {
   return String(model || "").replace(/\([^()]+\)\s*$/, "").trim();
 }
@@ -376,16 +334,6 @@ function sanitizeResponsesItems(body) {
   if (!Array.isArray(body.input)) return;
   body.input = body.input.filter((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return true;
-    // Strip prior-turn reasoning items: OpenCode Free uses public/pooled credentials
-    // (`Bearer public`) routing to an upstream OpenAI/Console account pool.
-    // OpenAI Responses API strictly enforces that reasoning `encrypted_content`
-    // can only be decrypted by the exact caller/account that issued it; sending it
-    // across different accounts or rotating proxy relays triggers:
-    // [invalid_request_error] reasoning `encrypted_content` was not issued to this caller (400).
-    // Furthermore, under stateless mode (store=false), omitting encrypted_content
-    // causes OpenAI to reject the referenced reasoning item as "not found or was deleted".
-    // Dropping prior reasoning items allows multi-turn conversations and tool-calling
-    // loops to succeed cleanly.
     if (item.type === "reasoning") return false;
     delete item.encrypted_content;
     delete item.reasoning_encrypted_content;
@@ -428,12 +376,6 @@ function normalizeOpencodeReasoning(model, body) {
   delete body.reasoning_effort;
 }
 
-// Chat Completions lane: the free backend validates reasoning_effort against the
-// plain OpenAI enum (none|minimal|low|medium|high|xhigh|max) and answers 400
-// "Invalid option" for anything else — including "auto", which adaptive thinking
-// (Claude Code's thinking:{type:"adaptive"}) arrives as. Omitting the field lets
-// the upstream pick its own default, which is what adaptive means; same rationale
-// as the Responses path above, which rejects "unknown variant `auto`".
 function dropAdaptiveReasoningEffort(body) {
   if (body?.reasoning_effort === "auto") delete body.reasoning_effort;
 }
@@ -455,11 +397,8 @@ export class OpenCodeExecutor extends BaseExecutor {
 
   transformRequest(model, body, stream, credentials) {
     if (body && typeof body === "object" && model && !body.model) body.model = model;
-    // Zen rejects non-streaming requests on free models with 403 FreeTierError;
-    // always stream upstream and let the handler layer aggregate for non-stream clients.
     if (body && typeof body === "object") body.stream = true;
     if (isResponsesModel(model || body?.model) && body && typeof body === "object") {
-      // ponytail: chỉ model đã xác nhận auto-only; mở allowlist khi có bằng chứng.
       if ("tool_choice" in body && body.tool_choice !== "auto"
         && this.config.quirks?.forceAutoToolChoiceModels?.includes(baseModelId(model))) {
         body.tool_choice = "auto";
@@ -469,8 +408,6 @@ export class OpenCodeExecutor extends BaseExecutor {
       if (!Array.isArray(body.input) || body.input.length === 0) {
         body.input = [{ type: "message", role: "user", content: [{ type: "input_text", text: "..." }] }];
       }
-      // Responses API names the output cap max_output_tokens and takes thinking
-      // as reasoning:{effort,summary} — normalize the Chat fields at this boundary.
       if (body.max_output_tokens === undefined) {
         if (body.max_completion_tokens !== undefined) body.max_output_tokens = body.max_completion_tokens;
         else if (body.max_tokens !== undefined) body.max_output_tokens = body.max_tokens;
@@ -482,9 +419,6 @@ export class OpenCodeExecutor extends BaseExecutor {
       body.store = false;
       normalizeResponsesTools(body);
       sanitizeResponsesItems(body);
-      // Free-tier fingerprint tools are required even when an agent client
-      // already supplied tools. ZCode/Claude Code requests normally have
-      // non-empty tool arrays; skipping cloaking here triggers 403 FreeTierError.
       applyFingerprintTools(body, true);
     } else if (body && typeof body === "object") {
       dropAdaptiveReasoningEffort(body);
@@ -495,14 +429,10 @@ export class OpenCodeExecutor extends BaseExecutor {
       ? FORMATS.OPENAI_RESPONSES
       : isMessagesModel(name) ? FORMATS.CLAUDE : FORMATS.OPENAI;
     const prepared = injectReasoningContent({ provider: this.provider, model, body });
-    // Cap replayed history for this provider only — see contextGuard config.
     capConversationHistory(prepared, format, OPENCODE_MAX_HISTORY_TURNS);
     return prepared;
   }
 
-  // Keep the custom quota-exhausted payload readable. Base parseError returns
-  // the whole raw body as the message, which surfaces as an intimidating JSON
-  // blob in the client's log detail — extract the human line instead.
   parseError(response, bodyText) {
     try {
       const json = JSON.parse(bodyText);
@@ -513,20 +443,11 @@ export class OpenCodeExecutor extends BaseExecutor {
           quotaExhausted: true,
         };
       }
-    } catch { /* not our custom payload */ }
+    } catch {  }
     return super.parseError(response, bodyText);
   }
 
-  // The free gate keys on the TLS ClientHello, so a native Node fetch is refused
-  // no matter how faithful the body is. Route through the impersonating client
-  // and keep proxy handling on the existing path (proxyAwareFetch delegates to
-  // `directFetch` when no proxy is configured, and passes the resolved proxy
-  // URL through when one is). Fail-open: without wreq-js the request still goes
-  // out on native fetch instead of erroring here.
   async execute(args) {
-    // Rotation knobs live in Dashboard → Settings → Network (no .env needed).
-    // Read once per request; the resolver enforces the 100-IP target even when
-    // an older DB still holds a smaller cap (e.g. 7 hops / 610 s).
     const saved = await getSettings().catch(() => ({}));
     const { maxHops, cooldownMs: hopCooldownMs, budgetMs: hopBudgetMs } = resolveOpencodeRotationSettings(saved);
 
@@ -536,44 +457,25 @@ export class OpenCodeExecutor extends BaseExecutor {
       headers: options.headers,
       body: options.body,
     }, { signal: options.signal, proxyUrl });
-    // wreq-js tunnels the proxy itself; adapters that cannot must stay on undici.
     directFetch.proxyCapable = true;
-    // One prepared-body cache per request: WARP hops replay the same body, so
-    // transform + JSON.stringify must happen once, not on every rotation.
     const preparedCache = new Map();
     const run = () => super.execute({ ...args, credentials, directFetch, _preparedCache: preparedCache });
 
-    // The free lane sheds load with 429 "The inference service is overloaded.
-    // Please try again later." even after the request passes the TLS gate, and
-    // the OpenCode CLI retries it. Match that behaviour here: inspect a clone of
-    // the body (a stream, so never read the original), retry transient overloads
-    // with backoff, and hand back every other response untouched.
     let rotationAttempts = 0;
     let rotations = 0;
-    let hopDeadline = 0; // set on the first 429 so the budget covers retries, not the first attempt
+    let hopDeadline = 0;
 
-    // Rotate the WARP /64 and signal the caller to replay the request. A hop
-    // that fails or returns the same IP is NOT a stop condition: keep going
-    // until a different exit is found, the budget runs out, or the client leaves.
     const hopAndRetry = async (result) => {
-      // Free models are IP-quota limited: even a health probe needs a fresh
-      // WARP /64 or it will always report a false failure. Rotation is already
-      // rate-limited by hopCooldownRemainingMs() (45s default), so a burst of
-      // probes cannot thrash the tunnel.
       if (!hopDeadline) hopDeadline = Date.now() + hopBudgetMs;
       if (args.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
       if (maxHops > 0 && rotationAttempts >= maxHops) return false;
       if (Date.now() >= hopDeadline) return false;
-      // A transient warp-status read failure must not end the rotation early:
-      // hopAndReset() probes the tunnel itself and a failed hop is retried.
       if (!(await warpAvailable())) {
         console.log(`[HOP] WARP status temporarily unavailable — attempting hop ${rotationAttempts + 1}/${maxHops} anyway`);
       }
 
       result.response?.body?.cancel?.().catch?.(() => {});
 
-      // Don't disconnect/reconnect the shared tunnel on every 429. Space the
-      // rotations out; within the gap the same IP is retried instead.
       const cooldown = args.isHealthProbe ? 0 : hopCooldownRemainingMs(hopCooldownMs);
       if (cooldown > 0) {
         const wait = Math.min(cooldown, Math.max(0, hopDeadline - Date.now()));
@@ -594,18 +496,12 @@ export class OpenCodeExecutor extends BaseExecutor {
         if (forgetOpencodeSession(credentials[SESSION_FIELD])) {
           args.log?.debug?.("SESSION", `OpenCode ${result.response.status}: dropped cached session, next request re-mints`);
         }
-        // A 403 can also be a spent quota bucket on some clients — hop and retry.
         if (await hopAndRetry(result)) continue;
         return result;
       }
       if (rejection === "limit") {
-        // 429 FreeUsageLimitError: keep rotating the WARP /64 and retrying
-        // within the wall-clock budget until a fresh, unthrottled IP is found.
         if (await hopAndRetry(result)) continue;
         console.log(`[HOP] 429 persists after ${rotationAttempts} rotation(s) (${rotations} IP change(s)) within ${hopBudgetMs / 1000}s — declaring failure`);
-        // The raw upstream body is an intimidating JSON blob and reads like a
-        // RouterMod/proxy limit. Replace it with a clear, actionable message
-        // that says the free-model quota is exhausted at OpenCode itself.
         const modelId = baseModelId(args.model || "") || "model ini";
         const elapsedS = hopDeadline
           ? Math.round((Date.now() - (hopDeadline - hopBudgetMs)) / 1000)
@@ -628,8 +524,6 @@ export class OpenCodeExecutor extends BaseExecutor {
         const customResponse = new Response(JSON.stringify(payload), { status: 429, headers });
         return { ...result, response: customResponse };
       }
-      // A disconnected client should not keep the retry loop (and the free lane)
-      // busy for another ~20 s.
       if (rejection !== "overload" || attempt >= OPENCODE_OVERLOAD_ATTEMPTS || args.signal?.aborted) {
         return result;
       }
@@ -641,8 +535,6 @@ export class OpenCodeExecutor extends BaseExecutor {
     }
   }
 
-  // Free tier moved from /zen/v1 to /inference/v1 (OpenCode v2); /zen/v1 now
-  // answers every free request with 403 FreeTierError.
   buildUrl(model) {
     const base = this.config.baseUrl;
     if (isResponsesModel(model)) return `${base}/inference/v1/responses`;
@@ -660,8 +552,6 @@ export class OpenCodeExecutor extends BaseExecutor {
 
     const session = credentials?.[SESSION_FIELD] || this.prepareRequestCredentials({ credentials })[SESSION_FIELD];
 
-    // Mirrors the v2 CLI. Upstream needs x-opencode-session-id next to
-    // x-opencode-session, and rejects any x-opencode-request (v1 only) with 403.
     const headers = {
       "Content-Type": "application/json",
       "Authorization": "Bearer public",

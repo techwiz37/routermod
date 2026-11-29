@@ -1,7 +1,7 @@
 import { pathToFileURL } from "url";
 import { getInstallInfo, libraryEntry } from "./install.js";
 
-let cached = null; // { module, version, loadedAt }
+let cached = null;
 let loadPromise = null;
 
 export function getLoadedInfo() {

@@ -1,4 +1,3 @@
-// ponytail: only numeric-suffix collision is handled. A user who manually
 
 function parseLine(line, opts = {}) {
   const { isCloudflareAi = false } = opts;

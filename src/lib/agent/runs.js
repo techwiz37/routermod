@@ -1,12 +1,5 @@
 import crypto from "node:crypto";
 
-/**
- * In-memory registry of agent runs.
- *
- * The agent work happens on the server, so a browser reload must not cancel it.
- * Every run keeps its event buffer here, which lets the client re-attach to a
- * still-running turn and pick up where it left off.
- */
 
 const MAX_EVENTS = 4000;
 const MAX_RUNS = 60;
@@ -44,7 +37,6 @@ export function createRun({ project, sessionId, providerId, model } = {}) {
     createdAt: Date.now(),
     finishedAt: null,
     subscribers: new Set(),
-    // Aborted when the user stops the turn.
     controller: new AbortController(),
     cancelled: false,
   };
@@ -74,11 +66,8 @@ export function listRuns(project) {
     }));
 }
 
-/** Record an event and push it to every live subscriber. */
 export function appendRunEvent(run, event) {
   if (!run) return;
-  // Monotonic seq lets a re-attached client replay only what it missed after a
-  // dropped connection, instead of duplicating already-rendered text.
   const stored = { ...event, _seq: ++eventSeq };
   run.events.push(stored);
   if (run.events.length > MAX_EVENTS) {
@@ -88,7 +77,6 @@ export function appendRunEvent(run, event) {
     try {
       fn(stored);
     } catch {
-      /* a dead subscriber must not break the run */
     }
   }
 }
@@ -101,16 +89,11 @@ export function finishRun(run, status = "done") {
     try {
       fn({ type: "__end__", status });
     } catch {
-      /* ignore */
     }
   }
   run.subscribers.clear();
 }
 
-/**
- * Stop a running turn: the upstream request is aborted and every listener
- * (the browser that sent it and any re-attached client) is notified.
- */
 export function cancelRun(id) {
   const run = getRun(id);
   if (!run) return null;
@@ -121,41 +104,30 @@ export function cancelRun(id) {
   try {
     run.controller?.abort(new Error("stopped by user"));
   } catch {
-    /* ignore */
   }
   for (const fn of [...run.subscribers]) {
     try {
       fn({ type: "cancelled" });
     } catch {
-      /* ignore */
     }
   }
   finishRun(run, "cancelled");
   return { id: run.id, status: run.status, stopped: true };
 }
 
-/**
- * Subscribe to a run. A finished run replays its buffer and ends right away.
- * Returns an unsubscribe function.
- */
 export function subscribeRun(run, fn, afterSeq = 0) {
   if (!run) return () => {};
-  // Replay buffered events the client has not seen yet. This is required for
-  // both finished runs and running runs: after a dropped SSE connection the
-  // browser re-attaches mid-turn and must catch up before live events resume.
   for (const event of run.events) {
     if ((event._seq || 0) <= afterSeq) continue;
     try {
       fn(event);
     } catch {
-      /* ignore */
     }
   }
   if (run.status !== "running") {
     try {
       fn({ type: "__end__", status: run.status });
     } catch {
-      /* ignore */
     }
     return () => {};
   }

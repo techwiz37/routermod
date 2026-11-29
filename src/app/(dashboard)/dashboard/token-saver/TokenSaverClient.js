@@ -63,7 +63,6 @@ export default function TokenSaverClient() {
   const [pxpipeActionError, setPxpipeActionError] = useState("");
   const [locale, setLocale] = useState("en");
 
-  // Keep the global preloader up until both status probes have answered.
   usePageReady(headroomStatus.loading || pxpipeStatus.loading);
 
   const { copied, copy } = useCopyToClipboard();
@@ -229,7 +228,7 @@ export default function TokenSaverClient() {
         });
         const d = await r.json().catch(() => ({}));
         if (typeof d.log === "string") setInstallLog(d.log);
-      } catch { /* ignore transient poll errors */ }
+      } catch {  }
     };
     tick();
     logPollRef.current = setInterval(tick, 1500);
@@ -476,7 +475,7 @@ export default function TokenSaverClient() {
 
   return (
     <div className="an-scope token-saver-page flex min-w-0 flex-col gap-5">
-      {/* Hero */}
+      {}
       <section className="an-panel an-hero">
         <div className="an-hero-main">
           <span className="an-hero-eyebrow">{t("Token Saver")}</span>
@@ -521,9 +520,9 @@ export default function TokenSaverClient() {
         </div>
       </section>
 
-      {/* Feature cards */}
+      {}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-        {/* RTK */}
+        {}
         <section className="an-panel flex flex-col">
           <header className="an-panel-head an-panel-head-stack">
             <span className="an-panel-ico" aria-hidden>
@@ -560,7 +559,7 @@ export default function TokenSaverClient() {
             </span>
           </div>
         </section>
-        {/* Headroom */}
+        {}
         <section className="an-panel flex flex-col">
           <header className="an-panel-head an-panel-head-stack">
             <span className="an-panel-ico" aria-hidden>
@@ -704,7 +703,7 @@ export default function TokenSaverClient() {
           </div>
         </section>
 
-        {/* Caveman */}
+        {}
         <section className="an-panel flex flex-col">
           <header className="an-panel-head an-panel-head-stack">
             <span className="an-panel-ico" aria-hidden>
@@ -760,7 +759,7 @@ export default function TokenSaverClient() {
           </div>
         </section>
 
-        {/* Ponytail */}
+        {}
         <section className="an-panel flex flex-col">
           <header className="an-panel-head an-panel-head-stack">
             <span className="an-panel-ico" aria-hidden>
@@ -816,7 +815,7 @@ export default function TokenSaverClient() {
           </div>
         </section>
 
-        {/* PXPIPE hidden from UI — experimental, not exposed to users yet */}
+        {}
         {false && (
         <div className="flex items-center justify-between pt-4 mt-4 border-t border-border gap-4 flex-wrap">
           <div className="min-w-0 flex-1">

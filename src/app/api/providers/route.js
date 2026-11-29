@@ -5,10 +5,12 @@ import {
   getProviderNodeById,
   getProviderNodes,
   getProxyPoolById,
+  updateProviderNode,
 } from "@/models";
 import { APIKEY_PROVIDERS } from "@/shared/constants/config";
 import { AI_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, isCustomEmbeddingProvider, getProviderAlias } from "@/shared/constants/providers";
 import { normalizeProviderId, normalizeProviderSpecificData } from "@/lib/providerNormalization";
+import { resolveNodeBaseUrl, normalizeBaseUrls } from "@/lib/providerNodeBaseUrls";
 import { toProviderConnectionResponse } from "@/lib/providerConnectionResponse";
 import { getRequestLocale, localizedProviderMessage } from "@/lib/i18n/requestLocale";
 import { getProviderModelTests } from "@/lib/db/repos/providerModelTestRepo";
@@ -137,15 +139,45 @@ export async function POST(request) {
 
     let providerSpecificData = normalizeProviderSpecificData(provider, body, body.providerSpecificData);
 
+    const resolveConnectionBaseUrl = async (node) => {
+      const requested = typeof body.providerSpecificData?.baseUrl === "string"
+        ? body.providerSpecificData.baseUrl.trim()
+        : "";
+      const resolved = resolveNodeBaseUrl(node, requested);
+      if (!resolved.unknown) return { baseUrl: resolved.url || node.baseUrl };
+
+      const [clean] = normalizeBaseUrls({ baseUrl: requested, kind: node.type });
+      if (!clean || !/^https?:\/\//i.test(clean)) return { error: "baseUrlNotInNode" };
+
+      const declared = Array.isArray(node.baseUrls) && node.baseUrls.length
+        ? node.baseUrls
+        : (node.baseUrl ? [node.baseUrl] : []);
+      const baseUrls = normalizeBaseUrls({ baseUrls: [...declared, clean], kind: node.type });
+      try {
+        await updateProviderNode(node.id, {
+          baseUrls,
+          baseUrl: node.baseUrl || clean,
+        });
+      } catch (error) {
+        console.log("Failed to register endpoint on provider node:", error?.message || error);
+        return { error: "baseUrlNotInNode" };
+      }
+      return { baseUrl: clean };
+    };
+
     if (isOpenAICompatibleProvider(provider)) {
       const node = await getProviderNodeById(provider);
       if (!node) {
         return NextResponse.json({ error: localizedProviderMessage(locale, "providerNodeNotFound") }, { status: 404 });
       }
+      const endpoint = await resolveConnectionBaseUrl(node);
+      if (endpoint.error) {
+        return NextResponse.json({ error: localizedProviderMessage(locale, "baseUrlNotInNode") }, { status: 400 });
+      }
       providerSpecificData = {
         prefix: node.prefix,
         apiType: node.apiType,
-        baseUrl: node.baseUrl,
+        baseUrl: endpoint.baseUrl,
         nodeName: node.name,
         systemPrompt: node.systemPrompt,
       };
@@ -154,9 +186,13 @@ export async function POST(request) {
       if (!node) {
         return NextResponse.json({ error: localizedProviderMessage(locale, "providerNodeNotFound") }, { status: 404 });
       }
+      const endpoint = await resolveConnectionBaseUrl(node);
+      if (endpoint.error) {
+        return NextResponse.json({ error: localizedProviderMessage(locale, "baseUrlNotInNode") }, { status: 400 });
+      }
       providerSpecificData = {
         prefix: node.prefix,
-        baseUrl: node.baseUrl,
+        baseUrl: endpoint.baseUrl,
         nodeName: node.name,
         systemPrompt: node.systemPrompt,
       };
@@ -165,9 +201,13 @@ export async function POST(request) {
       if (!node) {
         return NextResponse.json({ error: localizedProviderMessage(locale, "providerNodeNotFound") }, { status: 404 });
       }
+      const endpoint = await resolveConnectionBaseUrl(node);
+      if (endpoint.error) {
+        return NextResponse.json({ error: localizedProviderMessage(locale, "baseUrlNotInNode") }, { status: 400 });
+      }
       providerSpecificData = {
         prefix: node.prefix,
-        baseUrl: node.baseUrl,
+        baseUrl: endpoint.baseUrl,
         nodeName: node.name,
         systemPrompt: node.systemPrompt,
       };

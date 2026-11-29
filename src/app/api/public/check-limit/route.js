@@ -33,15 +33,12 @@ export async function GET(request) {
     const minuteAgo = new Date(now.getTime() - 60 * 1000);
 
     const window = keyData.tokenLimitWindow || "24h";
-    // Same cycle calculation as enforcement and billing, including the case
-    // where the key owner disabled token resets entirely.
     const cycle = getQuotaCycle(window, {
       cycleStart: keyData.tokenCycleStart || keyData.createdAt,
       resetEnabled: keyData.tokenResetEnabled !== false,
     });
     const cycleStart = new Date(cycle.start);
 
-    // Token usage in cycle
     const tokenRow = db.get(
       `SELECT SUM(promptTokens + completionTokens) AS totalTokens
        FROM usageHistory
@@ -50,7 +47,6 @@ export async function GET(request) {
     );
     const tokensUsed = Number(tokenRow?.totalTokens) || 0;
 
-    // Spend in cycle
     const spendRow = db.get(
       `SELECT SUM(cost) AS totalCost
        FROM usageHistory
@@ -59,7 +55,6 @@ export async function GET(request) {
     );
     const spend = Number(spendRow?.totalCost) || 0;
 
-    // Daily requests
     const dailyRow = db.get(
       `SELECT COUNT(*) AS count
        FROM usageHistory
@@ -68,7 +63,6 @@ export async function GET(request) {
     );
     const dailyRequests = Number(dailyRow?.count) || 0;
 
-    // Hourly requests
     const hourRow = db.get(
       `SELECT COUNT(*) AS count
        FROM usageHistory
@@ -77,7 +71,6 @@ export async function GET(request) {
     );
     const hourRequests = Number(hourRow?.count) || 0;
 
-    // Per-minute requests
     const minuteRow = db.get(
       `SELECT COUNT(*) AS count
        FROM usageHistory
@@ -86,7 +79,6 @@ export async function GET(request) {
     );
     const minuteRequests = Number(minuteRow?.count) || 0;
 
-    // Concurrent (approximate from PENDING rows)
     const concurrentRow = db.get(
       `SELECT COUNT(*) AS count
        FROM usageHistory

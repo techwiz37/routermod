@@ -18,9 +18,9 @@ function clearDumpDir() {
   try {
     if (!fs.existsSync(DUMP_DIR)) return;
     for (const f of fs.readdirSync(DUMP_DIR)) {
-      try { fs.rmSync(path.join(DUMP_DIR, f), { recursive: true, force: true }); } catch { /* ignore */ }
+      try { fs.rmSync(path.join(DUMP_DIR, f), { recursive: true, force: true }); } catch {  }
     }
-  } catch { /* ignore */ }
+  } catch {  }
 }
 
 const EMPTY_BODY_RE = /^\s*(\{\s*\}|\[\s*\]|null)?\s*$/;
@@ -41,7 +41,7 @@ function decodeBody(buf, encoding) {
     if (enc.includes("gzip")) return zlib.gunzipSync(buf);
     if (enc.includes("br")) return zlib.brotliDecompressSync(buf);
     if (enc.includes("deflate")) return zlib.inflateSync(buf);
-  } catch { /* return raw on failure */ }
+  } catch {  }
   return buf;
 }
 
@@ -52,7 +52,7 @@ function dumpRequest(req, bodyBuffer, tag = "raw") {
     const slug = slugify((req.headers.host || "") + req.url);
     const file = path.join(DUMP_DIR, `${ts}_${tag}_${slug}.req.json`);
     let parsed = null;
-    try { parsed = JSON.parse(bodyBuffer.toString()); } catch { /* not JSON */ }
+    try { parsed = JSON.parse(bodyBuffer.toString()); } catch {  }
     fs.writeFileSync(file, JSON.stringify({
       method: req.method,
       url: req.url,
@@ -90,7 +90,7 @@ function createResponseDumper(req, tag = "raw") {
         delete cleanHeaders["Content-Encoding"];
         const out = `STATUS: ${status}\nHEADERS: ${JSON.stringify(cleanHeaders, null, 2)}\n---BODY---\n${text}`;
         fs.writeFileSync(file, out);
-      } catch { /* ignore */ }
+      } catch {  }
     },
     file
   };

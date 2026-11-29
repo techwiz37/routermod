@@ -7,7 +7,7 @@ import {
 } from "../services/auth.js";
 import { getSettings, getProviderConnectionById } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccessResolved, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessResolved, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 import { handleVideoProxyCore, getVideoConfig, sanitizeSecrets } from "open-sse/handlers/videoCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -96,6 +96,9 @@ export async function handleVideoCreate(request, action) {
   if (resolved.error) return resolved.error;
   const { provider, model } = resolved;
 
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, provider);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
+
   const keyAccessDenied = await enforceKeyAccessResolved(
     await getKeyAccessContext(request), bodyInfo.parsed?.model ? String(bodyInfo.parsed.model) : "", provider, model
   );
@@ -116,7 +119,13 @@ export async function handleVideoCreate(request, action) {
   while (true) {
     const credentials = await getProviderCredentials(provider, excludeConnectionIds, model, { preferredConnectionId });
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+      if (credentials?.endpointUnavailable) {
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
       if (credentials?.allRateLimited) {
         const errorMsg = lastError || credentials.lastError || "Unavailable";
         const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
@@ -180,8 +189,11 @@ export async function handleVideoGet(request, requestId) {
   const provider = await resolveGetProvider(request, preferredConnectionId);
 
   const credentials = await getProviderCredentials(provider, null, null, { preferredConnectionId });
-  if (!credentials || credentials.allRateLimited) {
-    return errorResponse(HTTP_STATUS.BAD_REQUEST, `No credentials for provider: ${provider}`);
+  if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+    return errorResponse(
+      HTTP_STATUS.BAD_REQUEST,
+      credentials?.lastError || `No credentials for provider: ${provider}`,
+    );
   }
 
   const refreshedCredentials = await checkAndRefreshToken(provider, credentials);

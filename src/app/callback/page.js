@@ -27,8 +27,8 @@ function CallbackContent() {
     let relayed = false;
 
     const expectedOrigins = [
-      window.location.origin, // Same origin (for most providers)
-      "http://localhost:1455", // Codex specific port
+      window.location.origin,
+      "http://localhost:1455",
     ];
 
     if (window.opener) {

@@ -145,7 +145,7 @@ export default function CheckLimitPage() {
 
         {data && (
           <div className={`check-limit-content${loading ? " is-refreshing" : ""}`} aria-busy={loading}>
-            {/* Overall Status */}
+            {}
             <AntaresPanel
               className="mb-6"
               icon="speed"
@@ -178,7 +178,7 @@ export default function CheckLimitPage() {
               </div>
             </AntaresPanel>
 
-            {/* Request Rate Limits */}
+            {}
             <AntaresPanel
               className="mb-6"
               icon="schedule"
@@ -186,7 +186,7 @@ export default function CheckLimitPage() {
               subtitle={translate("Current request counts within rate limit windows")}
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {/* Daily */}
+                {}
                 <div className="check-limit-quota-item">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-[var(--t-muted)]">{translate("Daily")}</span>
@@ -202,7 +202,7 @@ export default function CheckLimitPage() {
                   )}
                 </div>
 
-                {/* Hourly */}
+                {}
                 <div className="check-limit-quota-item">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-[var(--t-muted)]">{translate("Hourly")}</span>
@@ -218,7 +218,7 @@ export default function CheckLimitPage() {
                   )}
                 </div>
 
-                {/* Per Minute */}
+                {}
                 <div className="check-limit-quota-item">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-sm font-medium text-[var(--t-muted)]">{translate("Per Minute")}</span>
@@ -236,7 +236,7 @@ export default function CheckLimitPage() {
               </div>
             </AntaresPanel>
 
-            {/* Detailed Limits */}
+            {}
             <AntaresPanel
               icon="info"
               title={translate("Configured Limits")}

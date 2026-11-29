@@ -44,8 +44,6 @@ export default function HermesToolCard({
   const [activeProfile, setActiveProfile] = useState("default");
   const [applyingAll, setApplyingAll] = useState(false);
   const [copiedCommand, setCopiedCommand] = useState("");
-  // Audio transcription via 9router: stt.provider "openai" + base_url override points
-  // Hermes' speech-to-text at /v1/audio/transcriptions (per-profile, saved with Apply).
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [sttModel, setSttModel] = useState("");
   const hasInitializedModel = useRef(false);
@@ -213,7 +211,6 @@ export default function HermesToolCard({
               .filter(([, model]) => model?.trim())
               .map(([role, model]) => ({ role, model: model.trim() })),
           ],
-          // Always sent: Apply is also how the stt wiring gets turned off.
           audio: { enabled: audioEnabled, model: sttModel.trim() },
         }),
       });

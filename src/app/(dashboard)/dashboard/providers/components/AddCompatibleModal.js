@@ -44,14 +44,35 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
     name: "",
     prefix: "",
     ...(config.hasApiType ? { apiType: "chat" } : {}),
-    baseUrl: config.defaultBaseUrl,
+    baseUrls: [config.defaultBaseUrl],
   });
 
   const [formData, setFormData] = useState(initialFormData);
   const [submitting, setSubmitting] = useState(false);
 
+  const cleanedBaseUrls = formData.baseUrls.map((url) => url.trim()).filter(Boolean);
+  const hasBlankBaseUrl = formData.baseUrls.some((url) => !url.trim());
+
+  const updateBaseUrl = (index, value) => {
+    setFormData((prev) => ({
+      ...prev,
+      baseUrls: prev.baseUrls.map((url, i) => (i === index ? value : url)),
+    }));
+  };
+
+  const addBaseUrl = () => {
+    setFormData((prev) => ({ ...prev, baseUrls: [...prev.baseUrls, ""] }));
+  };
+
+  const removeBaseUrl = (index) => {
+    setFormData((prev) => {
+      if (prev.baseUrls.length <= 1) return prev;
+      return { ...prev, baseUrls: prev.baseUrls.filter((_, i) => i !== index) };
+    });
+  };
+
   const handleSubmit = async () => {
-    if (!formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim()) return;
+    if (!formData.name.trim() || !formData.prefix.trim() || !cleanedBaseUrls.length || hasBlankBaseUrl) return;
     setSubmitting(true);
     try {
       const res = await fetch("/api/provider-nodes", {
@@ -61,7 +82,8 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
           name: formData.name,
           prefix: formData.prefix,
           ...(config.hasApiType ? { apiType: formData.apiType } : {}),
-          baseUrl: formData.baseUrl,
+          baseUrl: cleanedBaseUrls[0],
+          baseUrls: cleanedBaseUrls,
           type: config.type,
         }),
       });
@@ -94,7 +116,7 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
     }
   };
 
-  const disabled = !formData.name.trim() || !formData.prefix.trim() || !formData.baseUrl.trim() || submitting;
+  const disabled = !formData.name.trim() || !formData.prefix.trim() || !cleanedBaseUrls.length || hasBlankBaseUrl || submitting;
 
   return (
     <AntaresModal
@@ -145,13 +167,53 @@ function AddCompatibleModal({ variant, isOpen, onClose, onCreated }) {
               />
             </div>
           )}
-          <Input
-            label={translate("Base URL")}
-            value={formData.baseUrl}
-            onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
-            placeholder={config.defaultBaseUrl}
-            hint={translate(config.baseUrlHint)}
-          />
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Base URLs")}</label>
+              <Button
+                skin="antares"
+                size="sm"
+                variant="ghost"
+                icon="add"
+                onClick={addBaseUrl}
+                disabled={submitting}
+                type="button"
+              >
+                {translate("Add URL")}
+              </Button>
+            </div>
+            <div className="flex flex-col gap-2">
+              {formData.baseUrls.map((url, index) => (
+                <div key={index} className="flex items-end gap-2">
+                  <Input
+                    value={url}
+                    onChange={(e) => updateBaseUrl(index, e.target.value)}
+                    placeholder={config.defaultBaseUrl}
+                    aria-label={`${translate("Base URL")} ${index + 1}`}
+                    className="min-w-0 flex-1"
+                  />
+                  {formData.baseUrls.length > 1 && (
+                    <Button
+                      skin="antares"
+                      size="sm"
+                      variant="ghost"
+                      icon="delete"
+                      aria-label={`${translate("Remove URL")} ${index + 1}`}
+                      onClick={() => removeBaseUrl(index)}
+                      disabled={submitting}
+                      className="!h-[42px] shrink-0"
+                      type="button"
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-[var(--t-muted)]">
+              {translate(config.baseUrlHint)}
+              {" "}
+              {translate("Add more URLs to pool several endpoints under this provider.")}
+            </p>
+          </div>
         </div>
       </SurfaceSkinContext.Provider>
     </AntaresModal>

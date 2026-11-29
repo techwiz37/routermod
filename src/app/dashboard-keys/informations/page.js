@@ -63,8 +63,6 @@ export default function KeyInformationsPage() {
     return () => controller.abort();
   }, [router, retry]);
 
-  // The popup mounted in the layout acknowledges the same items. Reflect that
-  // immediately instead of leaving stale "new" badges on this page.
   useEffect(() => {
     const refresh = () => setRetry((value) => value + 1);
     window.addEventListener(INFORMATION_READ_EVENT, refresh);

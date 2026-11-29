@@ -68,9 +68,6 @@ export default function APIPageClient({ machineId }) {
     return list.filter((m) => String(m?.id || "").toLowerCase().includes(q));
   }, [fetchedModelsData, fetchedModelsQuery]);
 
-  // Search the key list by name or by the actual key value. The dashboard
-  // already receives full key values, so matching stays client-side and
-  // instant — no extra request per keystroke.
   const filteredKeys = useMemo(() => {
     const q = keySearch.trim().toLowerCase();
     if (!q) return keys;
@@ -80,7 +77,6 @@ export default function APIPageClient({ machineId }) {
     ));
   }, [keys, keySearch]);
 
-  // One shared clock drives every key countdown and removes expired keys.
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -139,7 +135,7 @@ export default function APIPageClient({ machineId }) {
   const [tsStatus, setTsStatus] = useState(null);
   const [tsAuthUrl, setTsAuthUrl] = useState("");
   const [tsAuthLabel, setTsAuthLabel] = useState("");
-  const [tsInstalled, setTsInstalled] = useState(null); // null=checking, true/false
+  const [tsInstalled, setTsInstalled] = useState(null);
   const [tsInstalling, setTsInstalling] = useState(false);
   const [tsInstallLog, setTsInstallLog] = useState([]);
   const [tsSudoPassword, setTsSudoPassword] = useState("");
@@ -180,8 +176,6 @@ export default function APIPageClient({ machineId }) {
     loadSettings();
   }, []);
 
-  // Live per-key counters (req/min, in-flight, tokens used). Polled while the
-  // page is visible so the numbers stay close to real time without a socket.
   useEffect(() => {
     let cancelled = false;
     let timer = null;
@@ -192,7 +186,7 @@ export default function APIPageClient({ machineId }) {
         if (!res.ok) return;
         const data = await res.json();
         if (!cancelled && data?.stats) setLiveStats(data.stats);
-      } catch { /* keep the last known numbers */ }
+      } catch {  }
     };
 
     const schedule = () => {
@@ -234,9 +228,6 @@ export default function APIPageClient({ machineId }) {
     const probeBoth = async () => {
       if (document.hidden) return;
       if (tunnelEnabled && (tunnelUrl || tunnelPublicUrl)) {
-        // Only the public URL proves remote clients can reach the endpoint.
-        // The *.trycloudflare.com quick URL is local-network dependent and
-        // usually cannot be resolved — pinging it masked a dead public domain.
         const ok = await clientPingAny(tunnelPublicUrl);
         tunnelClientReachableRef.current = ok;
         if (ok) { tunnelMissRef.current = 0; setTunnelReachable(true); if (!tunnelEverReachableRef.current) { tunnelEverReachableRef.current = true; setTunnelEverReachable(true); } }
@@ -295,7 +286,7 @@ export default function APIPageClient({ machineId }) {
       setTsUrl(tsUrlVal);
       setTsEnabled(tsEn);
       updateReachable(null, tsClientReachableRef, tsMissRef, setTsReachable, tsEverReachableRef, setTsEverReachable);
-    } catch { /* ignore poll errors */ }
+    } catch {  }
   };
 
   const loadSettings = async () => {
@@ -305,7 +296,7 @@ export default function APIPageClient({ machineId }) {
         useSettingsStore.getState().fetchSettings(),
         fetch("/api/tunnel/status", { 
           cache: "no-store",
-          signal: AbortSignal.timeout(10000) // 10 second timeout
+          signal: AbortSignal.timeout(10000)
         })
       ]);
       if (settingsData) {
@@ -355,14 +346,14 @@ export default function APIPageClient({ machineId }) {
   };
 
   const refreshKeyLiveStats = useCallback(async () => {
-    try { const res = await fetch("/api/keys/live-stats", { cache: "no-store" }); if (res.ok) { const data = await res.json(); if (data?.stats) setLiveStats(data.stats); } } catch { /* retain latest stats */ }
+    try { const res = await fetch("/api/keys/live-stats", { cache: "no-store" }); if (res.ok) { const data = await res.json(); if (data?.stats) setLiveStats(data.stats); } } catch {  }
   }, []);
 
   const fetchData = async () => {
     try {
       const fetchKeys = async () => {
         const res = await fetch("/api/keys", {
-          signal: AbortSignal.timeout(10000) // 10 second timeout
+          signal: AbortSignal.timeout(10000)
         });
         if (res.status === 401) return null;
         if (!res.ok) return [];
@@ -371,9 +362,6 @@ export default function APIPageClient({ machineId }) {
       };
 
       let existing = await fetchKeys();
-      // The dashboard shell can remain visible from a cached navigation even
-      // after the auth cookie expires. Do not leave the user on an endless
-      // loading screen when its protected API calls return 401.
       if (existing === null && typeof window !== "undefined") {
         window.location.replace("/login?next=/dashboard");
         return;
@@ -384,10 +372,10 @@ export default function APIPageClient({ machineId }) {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ _autoProvision: true }),
-            signal: AbortSignal.timeout(10000) // 10 second timeout
+            signal: AbortSignal.timeout(10000)
           });
           if (createRes.ok) existing = await fetchKeys();
-        } catch { /* fall through to empty render */ }
+        } catch {  }
       }
       setKeys(existing);
     } catch (error) {
@@ -421,7 +409,7 @@ export default function APIPageClient({ machineId }) {
       if ((Date.now() - start) % 10000 < TUNNEL_PING_INTERVAL_MS) {
         try {
           const statusRes = await fetch("/api/tunnel/status", {
-            signal: AbortSignal.timeout(5000) // 5 second timeout
+            signal: AbortSignal.timeout(5000)
           });
           if (statusRes.ok) {
             const status = await statusRes.json();
@@ -432,7 +420,7 @@ export default function APIPageClient({ machineId }) {
               return false;
             }
           }
-        } catch { /* ignore */ }
+        } catch {  }
       }
     }
     addNotification({ type: "error", title: translate("Tunnel Error"), message: translate("Tunnel created but not reachable. Please try again.") });
@@ -462,7 +450,7 @@ export default function APIPageClient({ machineId }) {
               setTunnelProgress(`${translate("Creating tunnel...")} (${currentPct}%)`);
             }
           }
-        } catch { /* ignore */ }
+        } catch {  }
         await new Promise((r) => setTimeout(r, 1200));
       }
     };
@@ -528,7 +516,7 @@ export default function APIPageClient({ machineId }) {
         setTsInstalled(data.installed);
         return data;
       }
-    } catch { /* ignore */ }
+    } catch {  }
     setTsInstalled(false);
     return { installed: false };
   };
@@ -562,7 +550,7 @@ export default function APIPageClient({ machineId }) {
           for (const line of lines) {
             if (line.startsWith("event: ")) event = line.slice(7).trim();
             if (line.startsWith("data: ")) {
-              try { data = JSON.parse(line.slice(6)); } catch { /* skip */ }
+              try { data = JSON.parse(line.slice(6)); } catch {  }
             }
           }
           if (!data) continue;
@@ -595,7 +583,7 @@ export default function APIPageClient({ machineId }) {
       try {
         const ping = await fetch(healthUrl, { mode: "no-cors", cache: "no-store" });
         if (ping.ok || ping.type === "opaque") return true;
-      } catch { /* not ready yet */ }
+      } catch {  }
     }
     return false;
   };
@@ -656,7 +644,7 @@ export default function APIPageClient({ machineId }) {
                 return;
               }
             }
-          } catch { /* retry */ }
+          } catch {  }
         }
         clearUserAuth();
         setTsStatus({ type: "error", message: "Login timed out. Please try again." });
@@ -701,7 +689,7 @@ export default function APIPageClient({ machineId }) {
           setTsStatus({ type: "error", message: data.error });
           return;
         }
-      } catch { /* retry */ }
+      } catch {  }
     }
     clearUserAuth();
     setTsStatus({ type: "error", message: "Timed out waiting for Funnel to be enabled." });
@@ -788,15 +776,9 @@ export default function APIPageClient({ machineId }) {
     try {
       const res = await fetch(`${window.location.origin}/v1/models`, {
         headers: { Authorization: `Bearer ${key.key}` },
-        // /v1/models may query live provider catalogues before applying the
-        // key access filter. Ten seconds is too short for a multi-provider
-        // setup and makes a healthy endpoint look broken in the dashboard.
         signal: AbortSignal.timeout(120000),
       });
       const data = await res.json();
-      // The API `id` is the stable route identifier. For dashboard display,
-      // prefer the configured custom model label while preserving `id` for
-      // copy/request compatibility.
       if (Array.isArray(data?.data)) {
         const catalogueRes = await fetch(`/api/models?activeOnly=true&_=${Date.now()}`, { cache: "no-store" });
         const catalogue = catalogueRes.ok ? await catalogueRes.json().catch(() => ({})) : {};
@@ -893,12 +875,12 @@ export default function APIPageClient({ machineId }) {
 
   return (
     <div className="an-scope an-shell flex flex-col gap-5 sm:gap-6">
-      {/* Antares star-field backdrop — identical to the login page */}
+      {}
       <div className="an-shell-bg" aria-hidden>
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex flex-col gap-2 min-w-0">
         <p className="an-eyebrow">
           <span className="an-num">01</span>
@@ -915,18 +897,18 @@ export default function APIPageClient({ machineId }) {
         </p>
       </header>
 
-      {/* Real-time Provider Status & Lifetime Token Usage */}
+      {}
       <DashboardProviderOverview />
 
-      {/* Endpoint Card */}
+      {}
       <AntaresPanel
         icon="dns"
         title={translate("API Endpoint")}
         subtitle={translate("Access address for all OpenAI-compatible requests")}
       >
-        {/* Endpoint rows */}
+        {}
         <div className="flex flex-col gap-3">
-          {/* Local */}
+          {}
           <EndpointRow
             label={translate("Local endpoint")}
             url={currentEndpoint}
@@ -934,7 +916,7 @@ export default function APIPageClient({ machineId }) {
             copied={copied}
             onCopy={copy}
           />
-          {/* Public Domain row */}
+          {}
           <DomainRow
             tunnelEnabled={tunnelEnabled}
             tunnelLoading={tunnelLoading}
@@ -958,7 +940,7 @@ export default function APIPageClient({ machineId }) {
           />
         </div>
 
-        {/* Pre-enable security gate banner */}
+        {}
         {isLoginUnsafe && !tunnelEnabled && (
           <div className="mt-4">
             <SecurityWarning
@@ -968,7 +950,7 @@ export default function APIPageClient({ machineId }) {
           </div>
         )}
 
-        {/* Security warnings when tunnel or tailscale is active */}
+        {}
         {(tunnelEnabled || tsEnabled) && (
           <div className="mt-4 flex flex-col gap-2">
             {!requireApiKey && (
@@ -989,7 +971,7 @@ export default function APIPageClient({ machineId }) {
           </div>
         )}
 
-        {/* Tunnel dashboard access option */}
+        {}
         {(tunnelEnabled || tsEnabled) && (
           <div className="mt-4 pt-4 border-t border-[var(--t-line-soft)] flex items-center gap-3">
             <Toggle
@@ -1004,7 +986,7 @@ export default function APIPageClient({ machineId }) {
         )}
       </AntaresPanel>
 
-      {/* API Keys */}
+      {}
       <AntaresPanel
         id="require-api-key"
         icon="vpn_key"
@@ -1090,7 +1072,7 @@ export default function APIPageClient({ machineId }) {
                    className={`key-card ${key.isActive === false ? "is-paused" : ""}`}
                  >
                    <div className="key-card-head">
-                     {/* Header: identity + status + actions */}
+                     {}
                      <div className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
                        <div className="flex min-w-0 items-center gap-3">
                          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--t-line)] bg-[var(--t-field)] text-[var(--t-accent)]">
@@ -1107,9 +1089,6 @@ export default function APIPageClient({ machineId }) {
                                {translate("Created")} {new Date(key.createdAt).toLocaleDateString()}
                              </span>
                              {(() => {
-                               // Explicit expiry is deleted automatically; a fixed
-                               // quota lifetime (Reset token off) is only disabled,
-                               // so the badge must not promise removal.
                                const expiry = key.expiresAt || key.effectiveExpiresAt;
                                if (!expiry) return null;
                                const explicit = Boolean(key.expiresAt);
@@ -1212,7 +1191,7 @@ export default function APIPageClient({ machineId }) {
                    </div>
 
                    <div className="key-card-body">
-                     {/* Key value */}
+                     {}
                      <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-[var(--t-line-soft)] bg-[var(--t-field)] px-3 py-2.5 transition-colors focus-within:border-[var(--t-accent)]">
                        <span className="material-symbols-outlined shrink-0 text-[16px] text-[var(--t-muted)]">key</span>
                        <code className="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[var(--t-muted)]">
@@ -1254,7 +1233,7 @@ export default function APIPageClient({ machineId }) {
          )}
        </AntaresPanel>
 
-      {/* Add Key Modal */}
+      {}
       <AntaresModal
         isOpen={showAddModal}
         title={translate("Create API Key")}
@@ -1288,7 +1267,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Per-key request limit, quota and maintenance configuration */}
+      {}
       <KeyConfigModal
         apiKey={configKey}
         onClose={() => setConfigKey(null)}
@@ -1315,7 +1294,7 @@ export default function APIPageClient({ machineId }) {
         }}
       />
 
-      {/* Created Key Modal */}
+      {}
       <AntaresModal
         isOpen={!!createdKey}
         title={translate("API Key Created")}
@@ -1350,7 +1329,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Enable Tunnel Modal */}
+      {}
       <AntaresModal
         isOpen={showEnableTunnelModal}
         title={translate("Enable Tunnel")}
@@ -1399,7 +1378,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Disable Cloudflare Tunnel Modal */}
+      {}
       <AntaresModal
         isOpen={showDisableTunnelModal}
         title={translate("Disable Tunnel")}
@@ -1416,14 +1395,14 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Tailscale Modal */}
+      {}
       <AntaresModal
         isOpen={showTsModal}
         title={translate("Tailscale Funnel")}
         onClose={() => { if (!tsInstalling) { setShowTsModal(false); setTsSudoPassword(""); setTsStatus(null); } }}
       >
         <div className="flex flex-col gap-4">
-          {/* Checking state */}
+          {}
           {tsInstalled === null && (
             <p className="text-sm text-text-muted flex items-center gap-2">
               <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
@@ -1431,7 +1410,7 @@ export default function APIPageClient({ machineId }) {
             </p>
           )}
 
-          {/* Not installed */}
+          {}
           {tsInstalled === false && !tsInstalling && (
             <div className="flex flex-col gap-3">
               <p className="text-sm text-text-muted">{translate("Tailscale is not installed. Install it to enable Funnel.")}</p>
@@ -1444,7 +1423,7 @@ export default function APIPageClient({ machineId }) {
             </div>
           )}
 
-          {/* Installing with progress log */}
+          {}
           {tsInstalling && (
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2 text-sm text-text-muted">
@@ -1461,7 +1440,7 @@ export default function APIPageClient({ machineId }) {
             </div>
           )}
 
-          {/* Installed: show Connect button */}
+          {}
           {tsInstalled === true && !tsInstalling && (
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2 text-sm text-[var(--color-success)]">
@@ -1484,7 +1463,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Disable Tailscale Modal */}
+      {}
       <AntaresModal
         isOpen={showDisableTsModal}
         title={translate("Disable Tailscale")}
@@ -1501,7 +1480,7 @@ export default function APIPageClient({ machineId }) {
         </div>
       </AntaresModal>
 
-      {/* Confirm Modal */}
+      {}
       <ConfirmModal
         isOpen={!!confirmState}
         onClose={() => setConfirmState(null)}
@@ -1511,7 +1490,7 @@ export default function APIPageClient({ machineId }) {
         variant="danger"
       />
 
-      {/* Fetch Models Modal */}
+      {}
       <AntaresModal
         isOpen={showModelsModal}
         title={translate("Fetched Models")}

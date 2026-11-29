@@ -2,14 +2,6 @@ import { findWarpCli, warpStatus, warpProxyReachable } from "./warpRotator";
 import { getSettings, updateSettings } from "../db/repos/settingsRepo";
 import { createProxyPool, getProxyPools } from "@/models";
 
-/**
- * RouterMod "one process" WARP integration. Called once from app bootstrap.
- *
- * Mirrors openhop.cfd's keeper but lives inside RouterMod: no separate daemon,
- * no extra service, no host-routing changes. WARP only listens on 127.0.0.1.
- * It also wires the local proxy into the OpenCode Free provider automatically,
- * so starting RouterMod is enough — the proxy is already in the request path.
- */
 
 const POOL_NAME = "RouterMod WARP (auto)";
 let started = false;
@@ -22,14 +14,13 @@ async function ensureTunnel(bin, port) {
       const exec = promisify(execFile);
       for (const argv of [["--accept-tos", ...args], args]) {
         try { await exec(bin, argv, { timeout: 15000, windowsHide: true }); return true; }
-        catch { /* try next form */ }
+        catch {  }
       }
-    } catch { /* ignore */ }
+    } catch {  }
     return false;
   };
   const status = await warpStatus().catch(() => ({ connected: false, raw: "" }));
   if (status.connected && await warpProxyReachable()) return true;
-  // "Connected" with a closed port 40000 is not usable — bounce the tunnel.
   if (status.connected) await run(["disconnect"]);
   if (/registration missing|not registered/i.test(status.raw || "")) await run(["registration", "new"]);
   await run(["mode", "proxy"]);
@@ -61,8 +52,6 @@ async function ensureProviderWiring(port) {
     const settings = await getSettings();
     const strategies = { ...(settings?.providerStrategies || {}) };
     const current = strategies.opencode || {};
-    // Only auto-wire when nothing is configured. A manually chosen pool must
-    // never be overwritten by the keeper on its next tick.
     if (!current.proxyPoolId) {
       strategies.opencode = { ...current, proxyPoolId: pool.id, rotateStrategy: "none" };
       await updateSettings({ providerStrategies: strategies });
@@ -82,13 +71,12 @@ export function startWarpAutoStart() {
   const tick = async () => {
     if (process.env.ROUTERMOD_WARP_DISABLE === "1") return;
     const bin = findWarpCli();
-    if (!bin) return; // warp-cli absent: RouterMod simply runs without it.
+    if (!bin) return;
     const ok = await ensureTunnel(bin, port);
     console.log(`[WarpAutoStart] tick ok=${ok} proxy=${await warpProxyReachable()}`);
     if (ok) await ensureProviderWiring(port);
   };
 
-  // Do not block app startup; recover quickly if a hop left the tunnel down.
   const initial = setTimeout(tick, 6_000);
   initial.unref?.();
   const timer = setInterval(tick, 20_000);

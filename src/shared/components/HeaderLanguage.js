@@ -23,8 +23,6 @@ export default function HeaderLanguage() {
   useEffect(() => {
     const current = getLocaleFromCookie();
     setLocale(current);
-    // Keep the server-side language in sync so API error messages (e.g. a
-    // blocked IP) follow the language configured in the dashboard.
     try {
       if (sessionStorage.getItem("locale_synced") !== current) {
         fetch("/api/locale", {

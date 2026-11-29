@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 let _cache = null;
 let _cacheAt = 0;
-const TTL = 5 * 60 * 1000; // 5 min
+const TTL = 5 * 60 * 1000;
 
 async function fetchFromGitHub() {
   const res = await fetch(

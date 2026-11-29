@@ -1,8 +1,3 @@
-// ChatGPT Web image generation over plain HTTP (picture_v2 flow).
-//
-// No browser: sentinel.js mints the challenge headers, then prepare →
-// conversation (SSE) → conversation poll → file download run as ordinary
-// fetches with the stored cookie jar.
 
 import { randomUUID } from "node:crypto";
 import { SENTINEL_HEADERS, fetchSentinelHeaders } from "./sentinel.js";
@@ -41,7 +36,6 @@ function fetchWithTimeout(url, options, timeoutMs, outerSignal) {
   });
 }
 
-/** Strip `; chunk` noise and keep the cookie pairs a request actually needs. */
 export function cookieHeader(storageState) {
   const cookies = Array.isArray(storageState?.cookies) ? storageState.cookies : [];
   return cookies
@@ -50,7 +44,6 @@ export function cookieHeader(storageState) {
     .join("; ");
 }
 
-/** Read an SSE body up to a byte cap, stopping at the deadline. */
 async function readSse(response, limit, deadlineMs) {
   const reader = response.body?.getReader();
   if (!reader) return "";
@@ -66,7 +59,6 @@ async function readSse(response, limit, deadlineMs) {
       if (text.length > limit) break;
     }
   } catch {
-    // A deadline abort lands here — the partial text is what we want.
   } finally {
     await reader.cancel().catch(() => {});
   }
@@ -91,7 +83,6 @@ function authHeaders({ accessToken, userAgent, cookie, sentinel }) {
   };
 }
 
-/** prepare → conversation SSE. Returns the conversation id plus any ids seen. */
 async function runImageConversation(ctx, prompt, sizeHint, signal) {
   const { baseUrl } = ctx;
   const headers = authHeaders(ctx);
@@ -186,7 +177,6 @@ async function runImageConversation(ctx, prompt, sizeHint, signal) {
   return { conversationId, fileIds, sedimentIds };
 }
 
-/** Poll the conversation document until an image_gen record shows up. */
 async function pollConversationImages(ctx, conversationId, initial, { signal, log }) {
   const started = Date.now();
   const fileIds = [...initial.fileIds];
@@ -220,8 +210,6 @@ async function pollConversationImages(ctx, conversationId, initial, { signal, lo
     if (CONTENT_POLICY_RE.test(text) && /"is_error"\s*:\s*true/.test(text)) {
       throw new ChatGptWebImageError("ChatGPT refused the image request (content policy)", 400);
     }
-    // A depleted account reports a tool-level rate limit instead of an image:
-    // fail fast so the shared fallback loop can try the next connection.
     if (/ChatGPTAgentToolRateLimitException|Free plan limit for image generation/i.test(text)) {
       throw new ChatGptWebImageError(
         "ChatGPT account has hit its image generation quota — add another account or wait for the reset",
@@ -244,7 +232,6 @@ async function downloadUrl(url, signal) {
   };
 }
 
-/** Resolve one generated id into { b64, mime }. */
 async function downloadGeneratedImage(ctx, conversationId, { fileIds, sedimentIds }, signal) {
   const jsonHeaders = { ...authHeaders(ctx), Accept: "application/json" };
 
@@ -277,19 +264,6 @@ async function downloadGeneratedImage(ctx, conversationId, { fileIds, sedimentId
   throw new ChatGptWebImageError("ChatGPT image generation produced no downloadable file", 502);
 }
 
-/**
- * Generate one image and return base64 bytes. Plain HTTP — no browser.
- *
- * @param {object} options
- * @param {string} options.baseUrl - e.g. https://chatgpt.com
- * @param {string} options.accessToken - from /api/auth/session
- * @param {string} options.cookie - Cookie header from the stored credential
- * @param {string} options.userAgent
- * @param {string} options.prompt
- * @param {string} [options.sizeHint]
- * @param {AbortSignal} [options.signal]
- * @returns {Promise<{b64: string, mime: string}>}
- */
 export async function generateChatGptWebImageHttp({
   baseUrl,
   accessToken,

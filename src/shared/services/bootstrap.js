@@ -11,8 +11,6 @@ if (typeof window === "undefined" && !isBuildPhase && !global.__appBootstrapped)
   initializeApp().catch((e) => console.error("[Bootstrap] init failed:", e.message));
   startWarpAutoStart();
 
-  // Prewarm essential signed-in routes on idle time; avoid competing with the
-  // initial page/landing render on constrained self-hosted machines.
   const prewarm = async () => {
     const port = process.env.PORT || "1337";
     const base = `http://127.0.0.1:${port}`;

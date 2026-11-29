@@ -63,7 +63,7 @@ export default function FreePiConnectCard() {
 
   return (
     <Card className="freepi-card">
-      {/* Head: icon + title + status + refresh (wraps cleanly on phones) */}
+      {}
       <div className="freepi-head">
         <span className="freepi-ico" aria-hidden>
           <span className="material-symbols-outlined text-[20px]">auto_awesome</span>
@@ -137,4 +137,4 @@ export default function FreePiConnectCard() {
   );
 }
 
-FreePiConnectCard.propTypes = { /* no props needed */ };
+FreePiConnectCard.propTypes = {  };

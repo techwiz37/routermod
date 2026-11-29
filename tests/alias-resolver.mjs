@@ -1,5 +1,3 @@
-// Minimal resolver for the "@/" alias used by src/ modules so production code
-// can be imported directly from node:test without the Next.js bundler.
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

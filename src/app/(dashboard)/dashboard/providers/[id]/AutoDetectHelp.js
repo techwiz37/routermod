@@ -3,10 +3,6 @@
 import PropTypes from "prop-types";
 import { translate } from "@/i18n/runtime";
 
-/**
- * Info alert explaining how "Auto-detect Models" works — collapsed by default
- * and only shown when the user taps the info button.
- */
 export default function AutoDetectHelp({ onClose }) {
   return (
     <div className="an-notice info mb-3">

@@ -34,11 +34,6 @@ function extractText(parsed) {
   return "";
 }
 
-/**
- * Live playground for the API-key dashboard. Sends a single user prompt to the
- * requested model through this gateway, using the key from the key session
- * cookie, and returns the answer so the dashboard can show it inline.
- */
 export async function POST(request) {
   const key = request.cookies.get(KEY_SESSION_COOKIE)?.value;
   const record = await activeKey(key);

@@ -1,8 +1,3 @@
-// ChatGPT Web attachment extraction + resolution.
-//
-// 9router variant: data-URL sources only — remote URL fetching is not
-// forwarded (the caller can inline remote media as data URLs upstream).
-// Images are sniffed for format + dimensions before upload.
 
 import { sniffImageFormat, sniffImageDimensions, MAX_IMAGE_DECODE_EDGE, MAX_IMAGE_PIXELS } from "./imageSniff.js";
 
@@ -61,7 +56,6 @@ function extensionForImageRef(ref) {
       return match[1].toLowerCase().replace("jpeg", "jpg");
     }
   } catch {
-    // Data URLs and malformed URLs fall back to PNG; resolution validates the source later.
   }
   return "png";
 }

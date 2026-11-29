@@ -27,6 +27,10 @@ const DEFAULT_SETTINGS = {
   },
   requireLogin: true,
   requireApiKey: true,
+  referralGithubClientId: "",
+  referralGithubClientSecret: "",
+  referralGithubFollowTarget: "techwiz37",
+  referralDefaultRewardPercent: 50,
   tunnelDashboardAccess: true,
   authMode: "password",
   ssoType: "oidc",
@@ -66,13 +70,12 @@ const DEFAULT_SETTINGS = {
   pxpipeTimeoutMs: 15000,
   providerOverrides: {},
   providerPrefixes: {},
+  providerVisibility: {},
   providerModelSystemPrompts: {},
   promptInjectionGlobal: null,
   promptInjectionKeys: {},
   promptInjectionModels: {},
   jailbreakModels: {},
-  // OpenCode free-lane WARP rotation. Enforced by the executor to always reach
-  // at least 100 distinct exit IPs before a 429 is declared final.
   warpHopCooldownSec: 5,
   opencodeMaxHops: 100,
   opencodeHopBudgetSec: 3600,
@@ -99,8 +102,6 @@ export function mergeWithDefaults(raw) {
       }
     }
   }
-  // Stale installs may still hold the old 7-hop / 610 s / 45 s values. Keep
-  // what the dashboard shows in sync with what the executor enforces.
   const rotation = resolveOpencodeRotationSettings(merged);
   merged.opencodeMaxHops = rotation.maxHops;
   merged.warpHopCooldownSec = rotation.cooldownMs / 1000;

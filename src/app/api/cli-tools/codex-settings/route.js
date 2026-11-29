@@ -116,7 +116,7 @@ export async function POST(request) {
     try {
       const existingConfig = await fs.readFile(configPath, "utf-8");
       parsed = parsedToWritable(parseTOML(existingConfig));
-    } catch { /* No existing config */ }
+    } catch {  }
 
     parsed.model = model;
     parsed.model_provider = "9router";
@@ -189,7 +189,7 @@ export async function DELETE() {
       } else {
         await fs.writeFile(authPath, JSON.stringify(authData, null, 2));
       }
-    } catch { /* No auth file */ }
+    } catch {  }
 
     return NextResponse.json({
       success: true,

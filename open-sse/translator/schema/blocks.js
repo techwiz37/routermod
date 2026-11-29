@@ -1,6 +1,4 @@
-// Content-block "type" discriminators — fixed per format. Pure data (no logic).
 
-// OpenAI chat content blocks + tool_call wrapper.
 export const OPENAI_BLOCK = {
   TEXT: "text",
   IMAGE_URL: "image_url",
@@ -11,13 +9,11 @@ export const OPENAI_BLOCK = {
   FUNCTION: "function",
 };
 
-// CommandCode native content blocks.
 export const COMMANDCODE_BLOCK = {
   TOOL_CALL: "tool-call",
   TOOL_RESULT: "tool-result",
 };
 
-// Claude content blocks.
 export const CLAUDE_BLOCK = {
   TEXT: "text",
   IMAGE: "image",
@@ -32,7 +28,6 @@ export const CLAUDE_BLOCK = {
   WEB_SEARCH_TOOL_RESULT: "web_search_tool_result",
 };
 
-// OpenAI Responses API item types.
 export const RESPONSES_ITEM = {
   MESSAGE: "message",
   FUNCTION_CALL: "function_call",
@@ -47,7 +42,6 @@ export const RESPONSES_ITEM = {
   SUMMARY_TEXT: "summary_text",
 };
 
-// Valid OpenAI block types (used by filterToOpenAIFormat).
 export const VALID_OPENAI_CONTENT_TYPES = [
   OPENAI_BLOCK.TEXT, OPENAI_BLOCK.IMAGE_URL, OPENAI_BLOCK.IMAGE, OPENAI_BLOCK.INPUT_AUDIO, OPENAI_BLOCK.AUDIO_URL, OPENAI_BLOCK.FILE,
 ];

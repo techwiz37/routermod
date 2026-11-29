@@ -8,16 +8,20 @@ import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels"
 import { useNotificationStore } from "@/store/notificationStore";
 import { translate } from "@/i18n/runtime";
 import ModelListPagination from "./ModelListPagination";
+import ModelSearchInput from "@/shared/components/ModelSearchInput";
 import { publicModelId } from "@/shared/utils/publicModelId.js";
 import ModelTestButton from "@/shared/components/ModelTestButton";
 import { testModel } from "@/shared/utils/testModel";
 import { importedModelCaps } from "@/shared/utils/modelCapabilities";
+import { splitModelsByPrice } from "@/shared/utils/modelPricing";
 import ModelCapabilities from "@/shared/components/ModelCapabilities";
 import TestAllModelsButton from "@/shared/components/TestAllModelsButton";
 
 const MODELS_PER_PAGE = 5;
 
-function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, copied, onCopy, onDeleteAlias, onRemoveTestedModel, onEdit, onTest, testStatus, isTesting, isFree, isPaid, prefix, aliasKey, isDisabled, onDisable, onEnable, caps, canEditCaps }) {
+function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, copied, onCopy, onDeleteAlias, onRemoveTestedModel, onEdit, onTest, testStatus, isTesting, isFree, isPaid, prefix, aliasKey, isDisabled, onDisable, onEnable, caps, canEditCaps, baseUrl = "", fallbackBaseUrl = "" }) {
+  const endpointUrl = baseUrl || fallbackBaseUrl;
+  const [showEndpoint, setShowEndpoint] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draftId,   setDraftId]   = useState(modelId);
   const [draftName, setDraftName] = useState(fullModel);
@@ -46,8 +50,6 @@ function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, cop
     e?.preventDefault();
     if (!onEdit) { setEditing(false); return; }
     const payload = { modelId: draftId.trim(), name: draftName.trim(), aliasKey: aliasKey };
-    // Only send a caps patch when the user actually changed the selector; a
-    // `null` vision value removes the override (back to catalog default).
     if (canEditCaps && draftVision !== initialVision) {
       payload.caps = { vision: draftVision === "yes" ? true : draftVision === "no" ? false : null };
     }
@@ -84,11 +86,37 @@ function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, cop
             </div>
           </div>
           <code className="mt-1 block break-all text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{fullModel}</code>
+          {showEndpoint && endpointUrl ? (
+            <div className="mt-1 flex flex-wrap items-center gap-1 rounded border border-border/60 bg-bg/40 px-1.5 py-1">
+              <span className="material-symbols-outlined text-[12px] text-text-muted">link</span>
+              <a
+                href={endpointUrl}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="break-all font-mono text-[10px] text-primary underline-offset-2 hover:underline"
+                title={translate("Endpoint this model is sent to")}
+              >
+                {endpointUrl}
+              </a>
+              {!baseUrl && <span className="text-[10px] text-text-muted">({translate("provider default")})</span>}
+            </div>
+          ) : null}
         </div>
       </div>
 
       <div className="mt-2 flex min-h-7 flex-wrap items-center justify-end gap-1 border-t border-border/60 pt-1.5">
          <ModelTestButton model={fullModel} resultModel={canonicalModel || fullModel} disabled={isDisabled} hideControl={!onTest} onRemove={onRemoveTestedModel || onDeleteAlias} />
+         {endpointUrl ? (
+           <button
+             type="button"
+             onClick={() => setShowEndpoint((value) => !value)}
+             className={`rounded p-1 hover:bg-sidebar hover:text-primary ${showEndpoint ? "text-primary" : "text-text-muted"}`}
+             title={translate(showEndpoint ? "Hide endpoint" : "Show endpoint")}
+             aria-expanded={showEndpoint}
+           >
+             <span className="material-symbols-outlined text-sm">link</span>
+           </button>
+         ) : null}
          <button onClick={() => onCopy(fullModel, `model-${modelId}`)} className="rounded p-1 text-text-muted hover:bg-sidebar hover:text-primary" title={copied === `model-${modelId}` ? translate("Copied!") : translate("Copy")}><span className="material-symbols-outlined text-sm">{copied === `model-${modelId}` ? "check" : "content_copy"}</span></button>
          {onEdit && !isDisabled && <button onClick={() => editing ? setEditing(false) : startEdit()} className={`rounded p-1 ${editing ? "text-primary" : "text-text-muted hover:bg-sidebar hover:text-primary"}`} title={translate("Edit")}><span className="material-symbols-outlined text-sm">edit</span></button>}
          {isDisabled && onEnable ? (
@@ -146,14 +174,32 @@ function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, cop
   );
 }
 
-export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, modelNames, customModels, copied, onCopy, onSetAlias, onDeleteAlias, onAddCustomModel, onEditAlias, onEditCustomModel, onEditBuiltinModel, onDeleteCustomModel, onRemoveTestedModel, onDeleteAllModels, connections, isAnthropic, modelPrefix, onAdd, onImport, onImporting = false, disabledModelIds = [], onDisable, onEnable, testModels, onModelsDeleted }) {
+export default function CompatibleModelsSection({ providerStorageAlias, providerDisplayAlias, modelAliases, modelNames, customModels, copied, onCopy, onSetAlias, onDeleteAlias, onAddCustomModel, onEditAlias, onEditCustomModel, onEditBuiltinModel, onDeleteCustomModel, onRemoveTestedModel, onDeleteAllModels, connections, isAnthropic, modelPrefix, onAdd, onImport, onImporting = false, disabledModelIds = [], onDisable, onEnable, testModels, onModelsDeleted, showSearch = true, hideModelList = false, nodeBaseUrls = [] }) {
+  const defaultBaseUrl = Array.isArray(nodeBaseUrls) ? (nodeBaseUrls.find((url) => typeof url === "string" && url.trim()) || "") : "";
+  const availableEndpoints = (() => {
+    const list = [];
+    const push = (value) => {
+      const url = typeof value === "string" ? value.trim() : "";
+      if (!url) return;
+      if (list.some((entry) => entry.toLowerCase() === url.toLowerCase())) return;
+      list.push(url);
+    };
+    (Array.isArray(nodeBaseUrls) ? nodeBaseUrls : []).forEach(push);
+    (connections || []).forEach((conn) => push(conn?.providerSpecificData?.baseUrl));
+    return list;
+  })();
   const [newModel, setNewModel] = useState("");
   const [newVision, setNewVision] = useState("auto");
+  const [newModelBaseUrl, setNewModelBaseUrl] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importFlow, setImportFlow] = useState(null);
   const [testingModelId, setTestingModelId] = useState(null);
   const [modelTestResults, setModelTestResults] = useState({});
   const [modelsPage, setModelsPage] = useState(1);
+  const [modelQuery, setModelQuery] = useState("");
+  const [revealTargets, setRevealTargets] = useState(null);
+  const listRef = useRef(null);
   const addNotification = useNotificationStore((s) => s.addNotification);
 
   const handleTestModel = async (modelId, requestModel = `${providerStorageAlias}/${modelId}`) => {
@@ -196,7 +242,6 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     providerAlias: providerStorageAlias,
     type: "llm",
   }).map((row) => {
-    // A saved display name must win over the raw model id so renames persist.
     const customName =
       modelNames?.[`${providerStorageAlias}/${row.id}`] ||
       modelNames?.[`${providerDisplayAlias}/${row.id}`] ||
@@ -204,14 +249,47 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     return customName ? { ...row, name: customName } : row;
   });
 
-  const visibleModels = allModels;
+  const visibleModels = modelQuery.trim()
+    ? allModels.filter((model) => {
+        const needle = modelQuery.trim().toLowerCase();
+        return [model.id, model.name, model.alias, model.fullModel]
+          .some((value) => String(value ?? "").toLowerCase().includes(needle));
+      })
+    : allModels;
 
   const totalPages = Math.max(1, Math.ceil(visibleModels.length / MODELS_PER_PAGE));
   const safePage = Math.min(modelsPage, totalPages);
   const pagedModels = visibleModels.slice((safePage - 1) * MODELS_PER_PAGE, safePage * MODELS_PER_PAGE);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { setModelsPage(1); }, [allModels.length]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setModelsPage(1);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRevealTargets(null);
+  }, [providerStorageAlias]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setModelsPage(1);
+  }, [modelQuery]);
+
+  const modelIdSignature = visibleModels.map((model) => model.id).join("\u0000");
+  useEffect(() => {
+    if (!revealTargets?.length) return;
+    const indexes = revealTargets
+      .map((token) => visibleModels.findIndex((model) => model.id === token || model.alias === token))
+      .filter((index) => index >= 0);
+    if (indexes.length === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRevealTargets(null);
+    const targetPage = Math.floor(Math.min(...indexes) / MODELS_PER_PAGE) + 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setModelsPage(targetPage);
+    requestAnimationFrame(() => {
+      listRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealTargets, modelIdSignature]);
 
   const handleAdd = async () => {
     if (!newModel.trim() || adding) return;
@@ -222,10 +300,13 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     }
 
     const caps = newVision === "auto" ? undefined : { vision: newVision === "yes" };
+    const baseUrl = availableEndpoints.length > 1 ? (newModelBaseUrl || undefined) : undefined;
     setAdding(true);
     try {
-      const saved = await (onAdd || onAddCustomModel)(modelId, caps);
+      const saved = await (onAdd || onAddCustomModel)(modelId, caps, baseUrl);
       if (saved === false) return;
+      setModelQuery("");
+      setRevealTargets([modelId]);
       setNewModel("");
       setNewVision("auto");
     } catch (error) {
@@ -236,37 +317,128 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     }
   };
 
-  const handleImport = async () => {
-    if (importing) return;
-    const activeConnection = connections.find((conn) => conn.isActive !== false);
-    if (!activeConnection) return;
+  const canImport = connections.some((conn) => conn.isActive !== false);
+  const isCustomNode = /^(openai-compatible-|anthropic-compatible-|custom-embedding-)/.test(String(providerStorageAlias || ""));
+  const distinctConnectionEndpoints = [...new Set(
+    (connections || [])
+      .filter((conn) => conn.isActive !== false)
+      .map((conn) => (typeof conn.providerSpecificData?.baseUrl === "string"
+        ? conn.providerSpecificData.baseUrl.trim()
+        : ""))
+      .filter(Boolean),
+  )];
+
+  const fetchCatalogue = async (baseUrl) => {
+    if (isCustomNode && baseUrl) {
+      const res = await fetch(`/api/provider-nodes/${encodeURIComponent(providerStorageAlias)}/endpoints`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baseUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || translate("Failed to fetch models"));
+      return { models: data.models || [], baseUrl: data.baseUrl || baseUrl };
+    }
+    const connection = (connections || []).find((conn) => conn.isActive !== false && (conn.providerSpecificData?.baseUrl || "") === baseUrl)
+      || (connections || []).find((conn) => conn.isActive !== false);
+    if (!connection) throw new Error(translate("Add a connection first to enable import."));
+    const res = await fetch(`/api/providers/${connection.id}/models`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || translate("Failed to fetch models"));
+    return { models: data.models || [], baseUrl };
+  };
+
+  const openImportMode = async (baseUrl, endpoints = distinctConnectionEndpoints) => {
+    if (!isCustomNode) {
+      setImportFlow(null);
+      if (onImport) {
+        setImporting(true);
+        try {
+          const addedIds = await onImport(baseUrl);
+          if (Array.isArray(addedIds) && addedIds.length > 0) {
+            setModelQuery("");
+            setRevealTargets(addedIds);
+          }
+        } finally {
+          setImporting(false);
+        }
+      }
+      return;
+    }
+
+    setImportFlow({ step: "mode", endpoints, baseUrl, models: null, buckets: null, loading: true, error: "" });
+    try {
+      const data = await fetchCatalogue(baseUrl);
+      setImportFlow({
+        step: "mode",
+        endpoints,
+        baseUrl: data.baseUrl,
+        models: data.models,
+        buckets: splitModelsByPrice(data.models),
+        loading: false,
+        error: "",
+      });
+    } catch (error) {
+      setImportFlow({ step: "mode", endpoints, baseUrl, models: null, buckets: null, loading: false, error: error.message || translate("Failed to fetch models") });
+    }
+  };
+
+  const startImport = () => {
+    if (importing || onImporting || !canImport) return;
+    if (distinctConnectionEndpoints.length > 1) {
+      setImportFlow({ step: "endpoint", endpoints: distinctConnectionEndpoints, baseUrl: "", models: null, buckets: null, loading: false, error: "" });
+      return;
+    }
+    openImportMode(distinctConnectionEndpoints[0] || "");
+  };
+
+  const runImport = async (mode) => {
+    const flow = importFlow;
+    if (!flow?.models || importing) return;
+    const chosen = mode === "free" ? flow.buckets.free : mode === "paid" ? flow.buckets.paid : flow.models;
+    if (!chosen.length) {
+      addNotification({
+        type: "info",
+        title: translate("No models"),
+        message: mode === "free"
+          ? translate("This provider does not publish any free model.")
+          : translate("This provider does not publish any paid model."),
+        duration: 4000,
+      });
+      return;
+    }
 
     setImporting(true);
     try {
-      const res = await fetch(`/api/providers/${activeConnection.id}/models`);
-      const data = await res.json();
-      if (!res.ok) {
-        addNotification({ type: "error", title: translate("Error"), message: data.error || translate("Failed to import models"), duration: 5000 });
+      if (onImport) {
+        const addedIds = await onImport(flow.baseUrl, mode, flow.models);
+        if (Array.isArray(addedIds) && addedIds.length > 0) {
+          setModelQuery("");
+          setRevealTargets(addedIds);
+        }
+        setImportFlow(null);
         return;
       }
-      const models = data.models || [];
-      if (models.length === 0) {
-        addNotification({ type: "info", title: translate("No models"), message: translate("No models returned from /models."), duration: 4000 });
-        return;
-      }
+
       let importedCount = 0;
-      for (const model of models) {
+      const addedIds = [];
+      for (const model of chosen) {
         const modelId = model.id || model.name || model.model;
         if (!modelId) continue;
         if (allModels.some((entry) => entry.id === modelId)) continue;
-        await onAddCustomModel(modelId, importedModelCaps(model));
+        const saved = await onAddCustomModel(modelId, importedModelCaps(model), flow.baseUrl);
+        if (saved === false) continue;
         importedCount += 1;
+        addedIds.push(modelId);
       }
       if (importedCount === 0) {
         addNotification({ type: "info", title: translate("No new models"), message: translate("No new models were added."), duration: 4000 });
       } else {
+        setModelQuery("");
+        setRevealTargets(addedIds);
         addNotification({ type: "success", title: translate("Imported"), message: `${importedCount} ${translate("models")}`, duration: 3000 });
       }
+      setImportFlow(null);
     } catch (error) {
       console.log("Error importing models:", error);
       addNotification({ type: "error", title: translate("Error"), message: translate("Failed to import models"), duration: 5000 });
@@ -275,15 +447,12 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     }
   };
 
-  const canImport = connections.some((conn) => conn.isActive !== false);
-
   const onAddLocal = async () => {
     await handleAdd();
   };
 
   const onImportLocal = async () => {
-    if (onImport) return onImport();
-    await handleImport();
+    startImport();
   };
 
   return (
@@ -293,7 +462,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       subtitle={translate("Add, import and manage model IDs for this provider")}
     >
     <div className="flex flex-col gap-4">
-      {/* Add Model Form */}
+      {}
       <div>
         <div className="mb-3 flex items-center gap-2">
           <span className="material-symbols-outlined text-base text-primary">add</span>
@@ -320,12 +489,33 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
             {adding ? translate("Adding...") : translate("Add")}
           </button>
         </div>
+        {availableEndpoints.length > 1 && (
+          <div className="mt-2 flex flex-col gap-1.5">
+            <label htmlFor="new-compatible-model-endpoint" className="text-xs font-medium text-text-muted">
+              {translate("Endpoint")}
+            </label>
+            <select
+              id="new-compatible-model-endpoint"
+              value={newModelBaseUrl}
+              onChange={(e) => setNewModelBaseUrl(e.target.value)}
+              className="h-10 w-full rounded border border-border bg-bg px-2 font-mono text-xs text-text-main outline-none transition-colors focus:border-primary/70 focus:ring-1 focus:ring-primary/30"
+            >
+              <option value="">{translate("Primary endpoint (default)")}</option>
+              {availableEndpoints.map((url) => (
+                <option key={url} value={url}>{url}</option>
+              ))}
+            </select>
+            <p className="text-xs text-text-muted">
+              {translate("Requests for this model will be sent to the selected endpoint.")}
+            </p>
+          </div>
+        )}
         <div className="mt-2">
           <VisionSelector value={newVision} onChange={setNewVision} hint={translate("Auto keeps the catalog default.")} />
         </div>
       </div>
 
-      {/* Import Button */}
+      {}
       <div className="flex flex-col gap-2">
         <button
           onClick={onImportLocal}
@@ -354,10 +544,18 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         )}
       </div>
 
-      {allModels.length > 0 && (
-        <div className="flex flex-col">
+      {!hideModelList && allModels.length > 0 && (
+        <div className="flex flex-col gap-3" ref={listRef}>
+          {showSearch && (
+            <ModelSearchInput
+              value={modelQuery}
+              onChange={setModelQuery}
+              count={visibleModels.length}
+              total={allModels.length}
+            />
+          )}
           <div className="flex flex-col gap-3">
-            {pagedModels.map(({ id, alias, source, name, isFree, caps }) => {
+            {pagedModels.map(({ id, alias, source, name, isFree, caps, baseUrl }) => {
               const isDisabled = disabledModelIds.includes(id);
               return (
                 <CompatibleModelRow
@@ -387,6 +585,8 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
                   onEnable={() => onEnable?.(id)}
                   caps={caps}
                   canEditCaps={source === "custom"}
+                  baseUrl={baseUrl || ""}
+                  fallbackBaseUrl={defaultBaseUrl}
                 />
               );
             })}
@@ -405,6 +605,141 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
         </div>
       )}
     </div>
+
+    {importFlow && (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-flow-title"
+        onClick={(e) => { if (e.target === e.currentTarget && !importing) setImportFlow(null); }}
+      >
+        <div className="w-full max-w-md rounded-lg border border-border bg-surface p-4 shadow-xl">
+          <h2 id="import-flow-title" className="text-sm font-bold text-text-main">
+            {importFlow.step === "endpoint"
+              ? translate("Choose endpoint to import from")
+              : translate("Choose which models to import")}
+          </h2>
+          <p className="mt-1 text-xs text-text-muted">
+            {importFlow.step === "endpoint"
+              ? translate("Each endpoint has its own API key and model list.")
+              : <span className="break-all font-mono">{importFlow.baseUrl}</span>}
+          </p>
+
+          {importFlow.step === "endpoint" && (
+            <div className="mt-3 flex flex-col gap-2">
+              {importFlow.endpoints.map((url) => (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => openImportMode(url, importFlow.endpoints)}
+                  disabled={importing}
+                  className="flex w-full items-center gap-2 rounded border border-border bg-bg px-3 py-2 text-left font-mono text-xs text-text-main transition-colors hover:border-primary/60 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-[16px] text-primary">cloud_download</span>
+                  <span className="min-w-0 flex-1 break-all">{url}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {importFlow.step === "mode" && (
+            <div className="mt-3 flex flex-col gap-2">
+              {importFlow.loading && (
+                <div className="flex items-center gap-2 rounded border border-border bg-bg px-3 py-2 text-xs text-text-muted">
+                  <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
+                  {translate("Fetching model catalogue...")}
+                </div>
+              )}
+
+              {!importFlow.loading && importFlow.error && (
+                <p className="rounded border border-red-500/40 bg-red-500/5 px-3 py-2 text-xs text-red-500">
+                  {importFlow.error}
+                </p>
+              )}
+
+              {!importFlow.loading && !importFlow.error && importFlow.buckets && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => runImport("free")}
+                    disabled={importing || importFlow.buckets.free.length === 0}
+                    className="flex w-full items-start gap-2 rounded border border-emerald-500/40 bg-emerald-500/5 px-3 py-2 text-left transition-colors hover:border-emerald-500/70 hover:bg-emerald-500/10 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-emerald-500">money_off</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold text-text-main">{translate("Free models")}</span>
+                      <span className="block text-[11px] leading-snug text-text-muted">
+                        {translate("Ends with :free, or priced 0 per 1M tokens for input, output and cache.")}
+                      </span>
+                    </span>
+                    <span className="ml-auto shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-bold text-text-muted">
+                      {importFlow.buckets.free.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => runImport("paid")}
+                    disabled={importing || importFlow.buckets.paid.length === 0}
+                    className="flex w-full items-start gap-2 rounded border border-border bg-bg px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-primary">payments</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold text-text-main">{translate("Paid models")}</span>
+                      <span className="block text-[11px] leading-snug text-text-muted">
+                        {translate("Everything without a free price: billed models and catalogues without pricing.")}
+                      </span>
+                    </span>
+                    <span className="ml-auto shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-bold text-text-muted">
+                      {importFlow.buckets.paid.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => runImport("all")}
+                    disabled={importing || importFlow.buckets.all.length === 0}
+                    className="flex w-full items-start gap-2 rounded border border-border bg-bg px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span className="material-symbols-outlined text-[18px] text-text-muted">select_all</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold text-text-main">{translate("All models")}</span>
+                      <span className="block text-[11px] leading-snug text-text-muted">
+                        {translate("Import the whole catalogue, free and paid.")}
+                      </span>
+                    </span>
+                    <span className="ml-auto shrink-0 rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-bold text-text-muted">
+                      {importFlow.buckets.all.length}
+                    </span>
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          <div className="mt-3 flex justify-end gap-2">
+            {importFlow.step === "mode" && importFlow.endpoints.length > 1 && !importing && (
+              <button
+                type="button"
+                onClick={() => setImportFlow({ step: "endpoint", endpoints: importFlow.endpoints, baseUrl: "", models: null, buckets: null, loading: false, error: "" })}
+                className="rounded border border-border px-3 py-1.5 text-xs font-bold text-text-main transition-colors hover:bg-surface-2"
+              >
+                {translate("Back")}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setImportFlow(null)}
+              disabled={importing}
+              className="rounded border border-border px-3 py-1.5 text-xs font-bold text-text-main transition-colors hover:bg-surface-2 disabled:opacity-50"
+            >
+              {translate("Cancel")}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </AntaresPanel>
   );
 }
@@ -440,4 +775,6 @@ CompatibleModelsSection.propTypes = {
   disabledModelIds: PropTypes.arrayOf(PropTypes.string),
   onDisable: PropTypes.func,
   onEnable: PropTypes.func,
+  showSearch: PropTypes.bool,
+  hideModelList: PropTypes.bool,
 };

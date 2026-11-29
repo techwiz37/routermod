@@ -21,7 +21,7 @@ export default function GetStarted() {
       className="landing-section relative border-t border-[var(--l-line)] py-20 sm:py-24"
     >
       <div className="mx-auto grid landing-container grid-cols-1 gap-10 lg:grid-cols-2 lg:items-stretch lg:gap-14">
-        {/* Steps */}
+        {}
         <div>
           <p className="landing-eyebrow">
             <span className="landing-eyebrow-dot" />
@@ -45,7 +45,7 @@ export default function GetStarted() {
           </div>
         </div>
 
-        {/* Terminal */}
+        {}
         <div className="an-card flex h-full flex-col overflow-hidden">
           <div className="an-card-head">
             <div className="flex items-center gap-2.5 min-w-0">

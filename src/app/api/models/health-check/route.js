@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { getApiKeys, getSettings } from "@/lib/localDb";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 300; // 5 minutes for many models
+export const maxDuration = 300;
 
-const HEALTH_CHECK_TIMEOUT_MS = 80_000; // 80s per model — slow/first-call models get a fair chance
-const TEST_PROMPT = "Hi"; // Simple prompt for fast response
+const HEALTH_CHECK_TIMEOUT_MS = 80_000;
+const TEST_PROMPT = "Hi";
 
 function baseUrl() {
   return process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:1337";
@@ -18,11 +18,9 @@ async function resolveAuthHeader() {
     if (k.isActive === false) return false;
     if (k.maintenanceEnabled) return false;
     if (k.expiresAt && new Date(k.expiresAt).getTime() <= now) return false;
-    // getApiKeys() maps the DB `key` column — NOT `apiKey`.
     return typeof k.key === "string" && k.key.length > 0;
   });
   if (usable.length > 0) return `Bearer ${usable[0].key}`;
-  // Local mode (requireApiKey=false) needs no Authorization at all.
   if (!settings?.requireApiKey) return null;
   return null;
 }
@@ -74,8 +72,6 @@ async function pingModel(modelId, authHeader) {
         const { done, value } = await reader.read();
         if (done) break;
         const chunk = decoder.decode(value, { stream: true });
-        // Any SSE data line counts as a live token — some providers send a
-        // role-only first delta, others a comment/heartbeat.
         if (chunk.includes("data:") || chunk.trim().length > 0) {
           ttft = Date.now() - startTime;
           reader.cancel().catch(() => {});
@@ -83,7 +79,6 @@ async function pingModel(modelId, authHeader) {
         }
       }
     } catch {
-      // A stream error after the first chunk still means the model answered.
     }
 
     if (ttft === null) {
@@ -120,7 +115,6 @@ export async function POST(request) {
     const authHeader = await resolveAuthHeader();
     console.log(`[Health Check] Testing ${models.length} models (auth=${authHeader ? "key" : "none"})...`);
 
-    // Ping all models in parallel with Promise.allSettled
     const results = await Promise.allSettled(
       models.map((modelId) => pingModel(modelId, authHeader))
     );

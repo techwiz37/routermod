@@ -18,7 +18,7 @@ function ensureDir() {
 function readPid() {
   try {
     if (fs.existsSync(PID_FILE)) return parseInt(fs.readFileSync(PID_FILE, "utf8"), 10);
-  } catch { /* ignore */ }
+  } catch {  }
   return null;
 }
 
@@ -28,7 +28,7 @@ function writePid(pid) {
 }
 
 function clearPid() {
-  try { if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE); } catch { /* ignore */ }
+  try { if (fs.existsSync(PID_FILE)) fs.unlinkSync(PID_FILE); } catch {  }
 }
 
 export function isPidAlive(pid) {
@@ -109,7 +109,7 @@ export function stopHeadroomProxy() {
     process.kill(pid, "SIGTERM");
     setTimeout(() => {
       if (isPidAlive(pid)) {
-        try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+        try { process.kill(pid, "SIGKILL"); } catch {  }
       }
     }, 2000);
     clearPid();
@@ -125,12 +125,12 @@ export function stopHeadroomProxy() {
 export async function restartHeadroomProxy(opts = {}) {
   const pid = getManagedPid();
   if (pid) {
-    try { process.kill(pid, "SIGTERM"); } catch { /* already gone */ }
+    try { process.kill(pid, "SIGTERM"); } catch {  }
     for (let i = 0; i < 30 && isPidAlive(pid); i++) {
       await new Promise((r) => setTimeout(r, 100));
     }
     if (isPidAlive(pid)) {
-      try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+      try { process.kill(pid, "SIGKILL"); } catch {  }
       await new Promise((r) => setTimeout(r, 300));
     }
     clearPid();

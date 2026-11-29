@@ -1,9 +1,3 @@
-// Promo codes that grant bonus tokens to API-key owners.
-//
-// A promo stores the claim deadline in `expiresAt`; the tokens it grants use
-// the same deadline, or the key's existing topup deadline if that is later.
-// `promoClaims` records one row per (promo, key) so a code cannot be claimed
-// twice by the same key even when the button is double-clicked.
 export default {
   version: 16,
   name: "promos",

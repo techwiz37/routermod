@@ -7,8 +7,6 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 
 const execFileAsync = promisify(execFile);
-// better-sqlite3 is a native CommonJS addon: it must be loaded through
-// createRequire, a bare require() would throw in an ES module.
 const requireCjs = createRequire(import.meta.url);
 
 export const ZED_DEFAULT_CREDENTIALS_URL = "https://zed.dev";

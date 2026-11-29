@@ -71,7 +71,7 @@ export default function TranslatorPage() {
       });
       const data = await res.json();
       if (data.success) setMeta(data.result);
-    } catch { /* ignore */ }
+    } catch {  }
   };
 
   const save = (file, content) => fetch("/api/translator/save", {
@@ -185,7 +185,7 @@ export default function TranslatorPage() {
     try {
       const obj = JSON.parse(contents[id]);
       setContent(id, JSON.stringify(obj, null, 2));
-    } catch { /* not JSON, skip */ }
+    } catch {  }
   };
 
   const getAction = (stepId) => {
@@ -197,7 +197,7 @@ export default function TranslatorPage() {
 
   return (
     <div className="p-8 space-y-3">
-      {/* Header */}
+      {}
       <div className="flex items-center justify-between mb-2">
         <div>
           <h1 className="text-2xl font-bold text-text-main">Translator Debug</h1>
@@ -222,7 +222,7 @@ export default function TranslatorPage() {
         return (
           <Card key={step.id}>
             <div className="p-4 space-y-3">
-              {/* Step header */}
+              {}
               <div className="flex items-center justify-between">
                 <button onClick={() => toggle(step.id)} className="flex items-center gap-2 flex-1 text-left group">
                   <span className="material-symbols-outlined text-[20px] text-text-muted group-hover:text-primary transition-colors">
@@ -241,7 +241,7 @@ export default function TranslatorPage() {
                 )}
               </div>
 
-              {/* Expanded content */}
+              {}
               {isExpanded && (
                 <>
                   <div className="border border-border rounded-lg overflow-hidden">

@@ -5,12 +5,6 @@ export function getStatusVariant(isActive, effectiveStatus) {
   return "default";
 }
 
-/**
- * Identify providers that have connections configured, but ALL of them are deactivated (isActive === false).
- * Providers with 0 connections (e.g. keyless local nodes) are NOT considered deactivated.
- * @param {Array<{provider: string, isActive?: boolean}>} connections
- * @returns {Set<string>} Set of deactivated provider IDs
- */
 export function getDeactivatedProviderIds(connections) {
   const byProvider = {};
   for (const c of connections || []) {

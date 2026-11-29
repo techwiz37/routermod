@@ -1,24 +1,3 @@
-/**
- * QoderExecutor — sends OpenAI-format chat requests to Qoder's COSY-signed
- * inference endpoint at api3.qoder.sh, then unwraps Qoder's `{statusCodeValue,
- * body}` SSE envelope back into plain OpenAI SSE for the rest of the pipeline.
- *
- * Differences vs the previous placeholder:
- *   - URL is api3.qoder.sh/algo/api/v2/service/pro/sse/agent_chat_generation
- *     with `&Encode=1` so we can ship the body through the WAF-bypass
- *     encoder.
- *   - Authentication is COSY (RSA + AES + MD5 + ~17 Cosy-* headers), not
- *     a static HMAC.
- *   - The request shape Qoder expects is non-trivial (chat_context with
- *     mirrored modelConfig, business block with stable IDs, system text
- *     hoisted out of the messages array). All ported from the reference.
- *   - Model identifier is one of the canonical Qoder keys (auto / ultimate /
- *     performance / efficient / lite + frontier "*model" ids); the
- *     translator layer feeds us "qoder/<key>" so we strip the prefix.
- *   - Per-model `model_config` is fetched live from /algo/api/v2/model/list
- *     and cached. Sending the wrong block silently downgrades to a
- *     different model upstream, so a missing entry is a hard error.
- */
 
 import { qoderEncodeBody } from "../shared/qoder/encoding.js";
 import { v4 as uuidv4 } from "uuid";
@@ -51,11 +30,6 @@ import { createQoderSseCoalescer } from "../shared/qoder/sse.js";
 import { rewriteQoderMessageAttachments } from "../shared/qoder/attachments.js";
 import { resolveQoderContextTier, applyQoderContextTier } from "../shared/qoder/contextTier.js";
 
-/**
- * Hoist role:"system" messages out of the messages array (Qoder rejects
- * system in messages) and flatten multipart content arrays — EXCEPT image
- * blocks, which are preserved (see normalizeContent).
- */
 function normalizeMessages(messages) {
   if (!Array.isArray(messages) || messages.length === 0) {
     return { messages: [], systemText: "" };
@@ -76,22 +50,6 @@ function normalizeMessages(messages) {
   return { messages: out, systemText: systemParts.join("\n\n") };
 }
 
-/**
- * Normalize one message's content for Qoder.
- *
- * Text-only content is flattened to a plain string (Qoder's historical
- * shape). When images are present the content stays an array and image
- * blocks are kept as OpenAI-style `image_url` parts. Native qodercli
- * uploads inlined bytes to `/api/v2/image/upload` first and then sends
- * the OSS URL — `buildQoderRequestBody` does that rewrite before this
- * runs. Tiny leftover data URIs are still accepted. The legacy
- * top-level `image_urls` / `chat_context.imageUrls` slots stay null —
- * qodercli leaves them null too.
- *
- * Claude-style `{type:"image", source:{...}}` blocks are converted to
- * `image_url`. File/document blocks that survived rewrite become short
- * stubs so 30MB PDFs never land in agent_chat_generation.
- */
 function normalizeContent(content) {
   if (typeof content === "string") return content;
   if (content == null) return "";
@@ -120,7 +78,6 @@ function normalizeContent(content) {
       blocks.push({ type: OPENAI_BLOCK.IMAGE_URL, image_url: { url: imageUrl } });
       hasImage = true;
     } else if (item.type === CLAUDE_BLOCK.IMAGE && item.source) {
-      // Claude base64/url image → OpenAI image_url equivalent.
       const src = item.source;
       const url = src.type === "base64" && src.data
         ? encodeDataUri(src.media_type || "image/png", src.data)
@@ -141,7 +98,6 @@ function normalizeContent(content) {
   }
 
   if (!hasImage) return textParts.join("\n");
-  // Prepend any text collected before the first image block.
   if (textParts.length) blocks.unshift({ type: OPENAI_BLOCK.TEXT, text: textParts.join("\n") });
   return blocks;
 }
@@ -195,8 +151,6 @@ function stableChatRecordId(model, messages, tools, maxTokens) {
     if (typeof m.content === "string" && m.content) {
       h.update("\0"); h.update(m.content);
     } else if (Array.isArray(m.content)) {
-      // Include image refs so the same prompt with a different image gets
-      // a distinct chat_record_id.
       h.update("\0");
       try { h.update(JSON.stringify(m.content)); } catch {}
     }
@@ -209,10 +163,6 @@ function stableChatRecordId(model, messages, tools, maxTokens) {
   return h.digest("hex").slice(0, 16);
 }
 
-/**
- * Sleep that aborts with the caller's signal, so a client hanging up during a
- * long queue wait releases the request instead of holding it for the budget.
- */
 function sleep(ms, signal) {
   if (!(ms > 0)) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -236,27 +186,16 @@ function truncate(s, n) {
   return s && s.length > n ? `${s.slice(0, n)}...` : s || "";
 }
 
-/**
- * Map the OpenAI-style request body into the exact shape Qoder expects.
- */
 async function buildQoderRequestBody({ model, body, credentials, log, proxyOptions, signal, uploadFn = null, region = "intl" }) {
   const qoderKey = String(model || "").replace(/^qoder\//, "");
 
-  // Fetch model config from dynamic API instead of relying on static QODER_MODEL_MAP.
-  // This allows support for new Qoder models (e.g., qmodel_latest) without code changes.
   let modelConfig = await getQoderModelConfig(credentials, qoderKey, { log, proxyOptions, signal, region });
   if (!modelConfig) {
-    // Try a forced refresh once before giving up — the cache may simply
-    // not be populated yet on first ever call for this credential.
     const refreshed = await resolveQoderModels(credentials, { forceRefresh: true, log, proxyOptions, signal, region });
     const retried = refreshed?.rawConfigs.get(qoderKey);
     if (retried) {
       modelConfig = { ...retried, key: qoderKey };
     } else {
-      // Last resort: a static block for models the per-account catalog omits.
-      // Sonus (smodel) / Cantus (cmodel) are the known cases — the chat
-      // endpoint accepts them even when /model/list never mentions them, so
-      // refusing here would make an available model look broken.
       modelConfig = getQoderStaticModelConfig(qoderKey);
       if (!modelConfig) {
         throw new Error(
@@ -309,8 +248,6 @@ async function buildQoderRequestBody({ model, body, credentials, log, proxyOptio
   const sessionId = stableHash("qoder-session", psd.userId, qoderKey);
   const recordId = stableChatRecordId(qoderKey, messages, tools, maxTokens);
 
-  // Context-window tier (200K/400K/1M): the IDE picks one from model_config.context_config;
-  // qodercli-style requests default to the smallest. Escalate when the prompt no longer fits.
   const tierChoice = resolveQoderContextTier(
     modelConfig,
     { system: systemText, messages, tools },
@@ -375,39 +312,18 @@ async function buildQoderRequestBody({ model, body, credentials, log, proxyOptio
   return built;
 }
 
-/**
- * Check if a qoder error message indicates a billing/quota block.
- *
- * Signatures: code 110 (billing daily count exceeded), code 112 (quota
- * exhausted), or a `pricingUrl` field.
- *
- * Code 10605 is deliberately NOT here. It is the model-queue throttle
- * (`isQueued` / `RESOURCE_LIMIT`), a transient capacity signal: the model is
- * briefly unavailable and the very same request succeeds once it drains. The
- * billing branch turns the frame into a 403, chatCore reads 403 as
- * insufficient_quota and locks the model for minutes, so a queued request used
- * to fail permanently instead of waiting ~30s. See shared/qoder/queue.js.
- */
 function isBillingBlock(inner) {
   if (!inner || typeof inner !== "string") return false;
   const lowerMsg = inner.toLowerCase();
   if (lowerMsg.includes("pricingurl")) return true;
-  // Parsed code preferred over regex: matches numeric or string "110"/"112".
   try {
     const parsed = JSON.parse(inner);
     const code = String(parsed?.code ?? "");
     if (code === "110" || code === "112") return true;
-  } catch { /* not JSON — fall through to legacy shape match */ }
-  // Match legacy exact shape: {"code":"112",...}.
+  } catch {  }
   return /"code"\s*:\s*"112"/.test(inner);
 }
 
-/**
- * Peek the first SSE data line to detect upstream errors before piping.
- * Returns { isError, isBilling, statusVal, message, consumed } — `consumed` is every
- * byte read so far (including the peeked line) so the caller can re-process
- * it and nothing is dropped from the stream.
- */
 async function peekFirstQoderFrame(reader, decoder) {
   let consumed = "";
   let offset = 0;
@@ -433,7 +349,6 @@ async function peekFirstQoderFrame(reader, decoder) {
     let envelope;
     try { envelope = JSON.parse(data); } catch { return { isError: false, consumed, upstreamDone }; }
 
-    // statusCodeValue is documented numeric, but accept numeric strings defensively.
     const raw = Number(envelope?.statusCodeValue);
     const statusVal = Number.isNaN(raw) ? 200 : raw;
     const inner = typeof envelope?.body === "string"
@@ -447,38 +362,12 @@ async function peekFirstQoderFrame(reader, decoder) {
   }
 }
 
-/**
- * Wrap the upstream's `{statusCodeValue, body}` SSE envelope into plain
- * OpenAI SSE chunks the rest of the chatCore pipeline understands.
- *
- * Each upstream line looks like:
- *   data: {"statusCodeValue":200,"body":"{\"choices\":[{\"delta\":{...}}]}"}
- * The inner body is an OpenAI streaming chunk (or "[DONE]"). We unwrap it
- * and re-emit as `data: <inner>\n\n`. First-frame errors become HTTP errors;
- * errors after streaming starts retain the synthetic chunk + [DONE] path.
- *
- * Critical: Qoder's SSE often keeps the socket open after the terminal
- * [DONE]/error frame (agent keepalive). Non-streaming clients drain via
- * response.text() which hangs until the socket closes — so on terminal
- * events we cancel the upstream reader and close our stream immediately.
- *
- * Usage: Qoder puts finish_reason on `delta` and sends token counts on a
- * later `choices: []` frame. Downstream OpenAI/Claude clients only read
- * usage from the finish chunk, so we coalesce those two frames (see
- * createQoderSseCoalescer) before forwarding.
- *
- * Peek the first frame for errors before committing to HTTP 200. Preserve
- * upstream error statuses so chatCore can handle failures instead of recording
- * error text as a successful completion. Billing blocks retain the existing
- * 403 mapping for quota/account fallback.
- */
 async function wrapQoderSSE(response, model, log = null) {
   if (!response.ok || !response.body) return response;
 
   const decoder = new TextDecoder();
   const reader = response.body.getReader();
 
-  // Detect errors before returning a successful streaming response.
   const peek = await peekFirstQoderFrame(reader, decoder);
   if (peek.isError) {
     await reader.cancel().catch(() => {});
@@ -492,7 +381,6 @@ async function wrapQoderSSE(response, model, log = null) {
     );
   }
 
-  // Normal flow: re-process every byte the peek consumed, then continue.
   let buffer = peek.consumed || "";
   const upstreamDrained = peek.upstreamDone === true;
   const encoder = new TextEncoder();
@@ -503,7 +391,6 @@ async function wrapQoderSSE(response, model, log = null) {
     if (coalescer.doneEmitted) doneEmitted = true;
   };
 
-  // Process one already-extracted SSE line (no trailing newline).
   const processLine = (line, controller) => {
     const trimmed = line.replace(/\r$/, "").trim();
     if (!trimmed) return;
@@ -524,17 +411,10 @@ async function wrapQoderSSE(response, model, log = null) {
       ? envelope.body
       : envelope.body != null ? JSON.stringify(envelope.body) : "";
     if (statusVal !== 200) {
-      // Always visible: error envelopes are rare and worth one stderr line at
-        // any log level (response bodies carry no credentials).
       try {
         console.error(`[QODER] error envelope status=${statusVal} statusType=${typeof envelope.statusCodeValue} bodyType=${typeof envelope.body} body=${truncate(inner, 300)}`);
-      } catch { /* logging must not break the stream */ }
+      } catch {  }
       if (isBillingBlock(inner)) {
-        // Billing/quota envelope at any stream position (peek only covers the
-        // first frame): emit a structured error chunk, not fake assistant text.
-        // parseSSEToOpenAIResponse understands chunk.error and turns it into a
-        // non-200 result so chat.js locks the model and falls back. Streaming
-        // clients receive a real SSE error instead of "[qoder error ...]" text.
         const errObj = JSON.stringify({
           error: {
             message: inner || `qoder billing block (${statusVal})`,
@@ -567,11 +447,8 @@ async function wrapQoderSSE(response, model, log = null) {
   };
 
   const stream = new ReadableStream({
-    // Use start()+loop (not pull): a pull that buffers a partial line without
-    // enqueueing would never be re-invoked, hanging consumers like .text().
     async start(controller) {
       try {
-        // Drain whatever the peek already pulled off the socket first.
         let nlSeed;
         while ((nlSeed = buffer.indexOf("\n")) !== -1) {
           const line = buffer.slice(0, nlSeed);
@@ -584,7 +461,6 @@ async function wrapQoderSSE(response, model, log = null) {
           }
         }
         if (upstreamDrained) {
-          // Peek hit end-of-stream: flush any trailing partial line.
           buffer += decoder.decode();
           if (buffer.length > 0) {
             processLine(buffer, controller);
@@ -610,7 +486,6 @@ async function wrapQoderSSE(response, model, log = null) {
             buffer = buffer.slice(nl + 1);
             processLine(line, controller);
             if (doneEmitted) {
-              // Terminal frame received — drop upstream keepalive and end.
               await reader.cancel().catch(() => {});
               controller.close();
               return;
@@ -618,15 +493,14 @@ async function wrapQoderSSE(response, model, log = null) {
           }
         }
       } catch {
-        // fall through to terminal [DONE] + close
       } finally {
         if (!doneEmitted) {
           try {
             coalescer.flush(controller);
             doneEmitted = true;
-          } catch { /* already closed */ }
+          } catch {  }
         }
-        try { controller.close(); } catch { /* already closed */ }
+        try { controller.close(); } catch {  }
         await reader.cancel().catch(() => {});
       }
     },
@@ -655,15 +529,7 @@ export class QoderExecutor extends BaseExecutor {
     return `${qoderInferenceBase(credentials, this.region)}/algo${QODER_CHAT_SIG_PATH}?FetchKeys=llm_model_result&AgentId=agent_common&Encode=1`;
   }
 
-  // Override execute entirely — Qoder needs:
-  //   - body built from translated chat completion payload
-  //   - body encoded with QoderEncodeBody before signing
-  //   - COSY headers built from the *encoded* body bytes
-  //   - response stream re-wrapped from {statusCodeValue, body} to OpenAI SSE
   async execute({ model, body, stream, credentials, signal, log, proxyOptions = null }) {
-    // PAT (pt-...) → exchange for short-lived job token + resolve userId so
-    // downstream COSY signing + catalog fetch work. Device tokens (dt-...) and
-    // job tokens (jt-...) skip this and are used directly.
     const rawToken = credentials?.apiKey || credentials?.accessToken;
     if (isQoderPat(rawToken)) {
       try {
@@ -681,8 +547,6 @@ export class QoderExecutor extends BaseExecutor {
     const url = this.buildUrl(credentials);
     const psd = credentials?.providerSpecificData || {};
     if (!psd.userId) {
-      // No user id → no way to sign. Surface a 401 so the dashboard nudges
-      // the user back to OAuth.
       const fakeResp = new Response(
         JSON.stringify({ error: { message: "qoder credential is missing userId; reconnect the account" } }),
         { status: 401, headers: { "Content-Type": "application/json" } },
@@ -690,8 +554,6 @@ export class QoderExecutor extends BaseExecutor {
       return { response: fakeResp, url, headers: {}, transformedBody: body };
     }
     if (!credentials?.accessToken) {
-      // Same shape as the userId guard — clean 401 so chatCore reports
-      // "reconnect" rather than bubbling cosy.js's synchronous throw as 500.
       const fakeResp = new Response(
         JSON.stringify({ error: { message: "qoder credential is missing accessToken; reconnect the account" } }),
         { status: 401, headers: { "Content-Type": "application/json" } },
@@ -725,15 +587,10 @@ export class QoderExecutor extends BaseExecutor {
           authToken: credentials.accessToken,
           name: credentials.displayName || "",
           email: credentials.email || "",
-          // PAT connections store no machine id. A random uuid per request
-          // makes each call look like a brand-new device, and a new device
-          // rejoins the back of the model queue. Derive a stable one instead.
           machineId: psd.machineId || deriveMachineId(psd.userId),
         },
       );
     } catch (err) {
-      // cosy.js throws synchronously on missing userId/authToken — surface
-      // as 401 so chatCore prompts re-auth instead of returning a 500.
       const fakeResp = new Response(
         JSON.stringify({ error: { message: `qoder cosy signing failed: ${err.message}` } }),
         { status: 401, headers: { "Content-Type": "application/json" } },
@@ -748,18 +605,12 @@ export class QoderExecutor extends BaseExecutor {
       "Cache-Control": "no-cache",
       "X-Model-Key": qoderKey,
       "X-Model-Source": modelSource,
-      // gzip triggers signature validation on Qoder's CDN; force identity.
       "Accept-Encoding": "identity",
       ...cosyHeaders,
     };
 
     const label = `${this.provider}/${qoderKey}`;
 
-    /**
-     * One signed attempt. COSY signs the body, so every replay needs a fresh
-     * signature — reusing one reuses its requestId and upstream answers
-     * 403/code 103.
-     */
     const sendOnce = async (attemptPayload) => {
       const attemptPlain = Buffer.from(JSON.stringify(attemptPayload), "utf8");
       const attemptEncoded = Buffer.from(qoderEncodeBody(attemptPlain), "latin1");
@@ -787,12 +638,10 @@ export class QoderExecutor extends BaseExecutor {
         "Cache-Control": "no-cache",
         "X-Model-Key": qoderKey,
         "X-Model-Source": (attemptPayload.model_config && attemptPayload.model_config.source) || "system",
-        // gzip triggers signature validation on Qoder's CDN; force identity.
         "Accept-Encoding": "identity",
         ...attemptHeaders,
       };
 
-      // Abort if upstream doesn't return response headers within connect timeout.
       const timeoutMs = this.config?.timeoutMs || FETCH_CONNECT_TIMEOUT_MS;
       const connectCtrl = new AbortController();
       const connectTimer = setTimeout(() => connectCtrl.abort(new Error("fetch connect timeout")), timeoutMs);
@@ -803,13 +652,9 @@ export class QoderExecutor extends BaseExecutor {
         response = await proxyAwareFetch(
           url,
           { method: "POST", headers: attemptHeadersFull, body: attemptEncoded, signal: mergedSignal },
-          // A failed proxy request may already have reached Qoder. Replaying
-          // the same COSY signature directly reuses its requestId and returns
-          // 403/code 103. Let the caller retry through execute() with fresh signing.
           { ...proxyOptions, strictProxy: true },
         );
       } catch (err) {
-        // strictProxy wraps transport errors; retain caller cancellation semantics.
         if (mergedSignal.aborted) throw mergedSignal.reason;
         throw err;
       } finally {
@@ -819,11 +664,6 @@ export class QoderExecutor extends BaseExecutor {
       return { response, url, headers: attemptHeadersFull, transformedBody: attemptPayload };
     };
 
-    /**
-     * Poll the model-queue status endpoint qodercli uses. Returns
-     * `{ endpointOk, info }`; endpointOk=false means "fall back to timed
-     * replays" (endpoint missing, erroring, or answering an unknown shape).
-     */
     const fetchQueueStatus = async (modelKey, queueType, requestSetId, requestId, sessionId) => {
       const statusUrl = qoderQueueStatusUrl(qoderInferenceBase(credentials, this.region), {
         requestSetId,
@@ -838,7 +678,6 @@ export class QoderExecutor extends BaseExecutor {
             headers: {
               Accept: "application/json",
               "Accept-Encoding": "identity",
-              // qodercli correlates the poll with the original inference.
               "X-Request-ID": requestId,
               "X-Session-ID": sessionId || "",
               ...buildCosyHeaders(Buffer.alloc(0), statusUrl, {
@@ -862,36 +701,20 @@ export class QoderExecutor extends BaseExecutor {
       }
     };
 
-    // While a model is out of capacity the inference endpoint answers
-    // 10605/isQueued instead of a completion. qodercli does not treat that as
-    // fatal and does not replay blindly: it polls the queue-status endpoint
-    // (keyed by the request set id) and replays only once that reports
-    // isQueued:false, honouring the server's retryAfterSeconds. The poll is a
-    // cheap GET that does not consume a queue slot.
     const maxQueueWaitMs = qoderQueueMaxWaitMs();
     const waitStartedAt = Date.now();
     let lastQueueInfo = null;
     let statusPollsEnabled = true;
-    // Guards the "status says ready" fast path: one free replay, then stop
-    // believing an endpoint that has already been contradicted.
     let readyReplayUsed = false;
-    // The queue is keyed by request_set_id, and qodercli keeps ONE request_id
-    // for the whole recovery. A fresh id per replay makes the status poll look
-    // at a queue entry nobody is waiting on, so it reports queued forever.
     let attemptPayload = payload;
 
     for (;;) {
       const sent = await sendOnce(attemptPayload);
       if (sent.error) return { response: sent.error, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       if (!sent.response.ok) {
-        // Pass error response through unchanged so chatCore can capture it.
         return { response: sent.response, url: sent.url, headers: sent.headers, transformedBody: sent.transformedBody };
       }
 
-      // Peek the first frame without consuming the stream: a queued model
-      // announces itself there, and wrapQoderSSE would read the body to
-      // completion — which loses the ability to hand the same response back
-      // when it turns out to be a normal completion.
       const reader = sent.response.body.getReader();
       const decoder = new TextDecoder();
       const peek = await peekFirstQoderFrame(reader, decoder);
@@ -901,10 +724,6 @@ export class QoderExecutor extends BaseExecutor {
         : null;
 
       if (!queueInfo) {
-        // Not a queue signal. A first-frame error is a genuine failure (billing
-        // block, upstream error) — surface it so chatCore can fall back. A
-        // successful peek means we consumed the head of a real completion, so
-        // replay to get an intact stream.
         if (peek.isError) {
           const status = peek.isBilling ? HTTP_STATUS.FORBIDDEN
             : Number.isInteger(peek.statusVal) && peek.statusVal >= 400 && peek.statusVal <= 599
@@ -919,19 +738,14 @@ export class QoderExecutor extends BaseExecutor {
             transformedBody: sent.transformedBody,
           };
         }
-        // Clean stream. The peek consumed the head, so hand the already-read
-        // bytes back instead of re-sending — one upstream call per attempt.
         const reconstructed = new Response(
           new ReadableStream({
             start(controller) {
-              // The consumer may close or cancel before we finish pumping (it
-              // stops at the terminal frame), so every controller call has to
-              // be guarded — close() twice throws ERR_INVALID_STATE.
               let closed = false;
               const finish = () => {
                 if (closed) return;
                 closed = true;
-                try { controller.close(); } catch { /* already closed */ }
+                try { controller.close(); } catch {  }
               };
               const push = (chunk) => {
                 if (closed) return false;
@@ -950,7 +764,6 @@ export class QoderExecutor extends BaseExecutor {
                 finish();
                 return;
               }
-              // Forward the remainder untouched.
               const pump = () => {
                 if (closed) return;
                 reader.read().then(({ done, value }) => {
@@ -1005,13 +818,8 @@ export class QoderExecutor extends BaseExecutor {
           attemptPayload.session_id,
         );
         if (!polled.endpointOk) {
-          // No usable status endpoint — keep the old timed-replay behaviour.
           statusPollsEnabled = false;
         } else if (polled.info.isQueued === false) {
-          // The status endpoint says ready, but it has been observed saying that
-          // while the inference call is still refused. Replay once, and if that
-          // is refused too, stop trusting the endpoint and fall back to timed
-          // replays — otherwise we spin on a hint that will never be true.
           if (readyReplayUsed) {
             statusPollsEnabled = false;
             log?.info?.(
@@ -1040,9 +848,6 @@ export class QoderExecutor extends BaseExecutor {
     }
   }
 
-  // Qoder device tokens don't refresh through OAuth — the upstream returns
-  // 403 for our flow. Surfacing failure via 401-on-chat is enough; the
-  // dashboard tells users to re-login when their token expires (~30 days).
   async refreshCredentials() {
     return null;
   }
@@ -1054,8 +859,6 @@ export class QoderExecutor extends BaseExecutor {
 
 export default QoderExecutor;
 
-// Internals exposed for unit tests. Not part of the public API — callers
-// should import QoderExecutor and use its public methods.
 export const __test__ = {
   normalizeMessages,
   wrapQoderSSE,

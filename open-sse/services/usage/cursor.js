@@ -1,10 +1,3 @@
-/**
- * Cursor IDE usage — DashboardService Connect JSON on api2.cursor.sh.
- *
- * Pro / Team / Ultra: POST GetCurrentPeriodUsage (spend in USD cents).
- * Enterprise request buckets: GET /auth/usage as fallback.
- * Plan label: POST GetPlanInfo (fail-open).
- */
 
 import { proxyAwareFetch } from "../../utils/proxyFetch.js";
 import { U, parseResetTime, toFiniteNumber } from "./shared.js";

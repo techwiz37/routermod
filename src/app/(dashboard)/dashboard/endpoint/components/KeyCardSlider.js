@@ -5,11 +5,6 @@ import { translate } from "@/i18n/runtime";
 
 const PAGE_SIZE = 3;
 
-/**
- * Responsive API-key card grid, paginated 3 keys per page so the section
- * never grows into a very long scroll. Uses the Antares pager styles shared
- * with the provider pages.
- */
 export default function KeyCardSlider({ children }) {
   const cards = Children.toArray(children);
   const [page, setPage] = useState(1);

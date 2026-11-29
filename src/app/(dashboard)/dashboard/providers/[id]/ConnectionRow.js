@@ -9,7 +9,7 @@ import CooldownTimer from "./CooldownTimer";
 import { translate } from "@/i18n/runtime";
 import { useNotificationStore } from "@/store/notificationStore";
 
-export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null }) {
+export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst, isLast, onMoveUp, onMoveDown, onToggleActive, onUpdateProxy, onEdit, onDelete, oneByOneStatus = null, autoPing = null, nodeBaseUrls = [] }) {
   const [showProxyDropdown, setShowProxyDropdown] = useState(false);
   const [updatingProxy, setUpdatingProxy] = useState(false);
   const proxyDropdownRef = useRef(null);
@@ -62,8 +62,6 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
     proxyBadgeVariant = "error";
   }
 
-  // Render via portal + fixed positioning so ancestor overflow (scrollable
-  // connections list) can't clip the dropdown
   const toggleProxyDropdown = () => {
     if (showProxyDropdown) {
       setShowProxyDropdown(false);
@@ -87,7 +85,6 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
     setShowProxyDropdown(true);
   };
 
-  // Close dropdown when clicking outside, scrolling, or resizing
   useEffect(() => {
     if (!showProxyDropdown) return;
     const handleClick = (e) => {
@@ -134,8 +131,25 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
       ? connection.displayName.trim()
       : null;
 
-  // Prefer the freshest failure from a just-finished one-by-one test, then
-  // fall back to the persisted error on the connection record.
+  const endpointList = (Array.isArray(nodeBaseUrls) ? nodeBaseUrls : [])
+    .filter((url) => typeof url === "string" && url.trim());
+  const connectionBaseUrl = typeof connection.providerSpecificData?.baseUrl === "string"
+    ? connection.providerSpecificData.baseUrl.trim()
+    : "";
+  const showEndpointBadge = endpointList.length > 1 && Boolean(connectionBaseUrl);
+  const endpointIndex = showEndpointBadge
+    ? endpointList.findIndex((url) => url.replace(/\/+$/, "").toLowerCase() === connectionBaseUrl.replace(/\/+$/, "").toLowerCase())
+    : -1;
+  const endpointLabel = (() => {
+    if (!showEndpointBadge) return "";
+    try {
+      const parsed = new URL(connectionBaseUrl);
+      return parsed.host;
+    } catch {
+      return connectionBaseUrl;
+    }
+  })();
+
   const problemMessage = (oneByOneStatus?.state === "failed" && oneByOneStatus.error)
     || connection.lastError
     || translate("Connection test failed. Run Test Connections for details.");
@@ -183,10 +197,9 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   }, [modelLockUntil]);
 
   const effectiveStatus = (connection.testStatus === "unavailable" && !isCooldown)
-    ? "active"  // Cooldown expired u2192 treat as active
+    ? "active"
     : connection.testStatus;
 
-  // Antares chip style for the connection state.
   const statusLabel =
     connection.isActive === false
       ? "Off"
@@ -233,9 +246,9 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
   };
 
   return (
-    <div className={`an-conn ${connection.isActive === false ? "is-off" : ""}`}>
+    <div className={`an-conn an-conn-session ${connection.isActive === false ? "is-off" : ""}`}>
       <div className="an-conn-main">
-        {/* Priority arrows */}
+        {}
         <div className="an-conn-prio">
           <button
             onClick={onMoveUp}
@@ -274,6 +287,17 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
               {statusLabel}
             </span>
             <span className="an-chip">{authLabel}</span>
+            {showEndpointBadge && (
+              <span
+                className="an-chip accent"
+                title={`${translate("Endpoint")}: ${connectionBaseUrl}`}
+              >
+                <span className="material-symbols-outlined text-[13px] leading-none">link</span>
+                {endpointIndex >= 0 ? `URL ${endpointIndex + 1}` : translate("URL")}
+                <span className="opacity-70">·</span>
+                <span className="max-w-[9rem] truncate font-mono text-[10px]">{endpointLabel}</span>
+              </span>
+            )}
             {hasAnyProxy && (
               <span className={`an-chip ${proxyBadgeVariant === "success" ? "ok" : proxyBadgeVariant === "error" ? "danger" : ""}`}>
                 Proxy
@@ -309,7 +333,7 @@ export default function ConnectionRow({ connection, proxyPools, isOAuth, isFirst
       </div>
 
       <div className="an-conn-actions">
-        {/* Proxy button with inline dropdown */}
+        {}
         {(proxyPools || []).length > 0 && (
           <div className="relative">
             <button
@@ -431,4 +455,5 @@ ConnectionRow.propTypes = {
     scheduleSummary: PropTypes.string,
     onConfigure: PropTypes.func,
   }),
+  nodeBaseUrls: PropTypes.arrayOf(PropTypes.string),
 };

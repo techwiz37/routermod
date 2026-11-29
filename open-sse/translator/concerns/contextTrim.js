@@ -1,10 +1,3 @@
-// Context trimming — fit an outgoing prompt into the target model's real
-// context window so a long conversation never dies with the upstream
-// "prompt is too long" 400. Runs on the final (post-translate) body, so it
-// works on whatever wire shape the provider speaks.
-//
-// Fail-open by contract: an unknown shape or any error leaves the body
-// untouched — a broken trimmer must never break a chat request.
 import { FORMATS } from "../formats.js";
 import { ROLE, GEMINI_ROLE, RESPONSES_ITEM, CLAUDE_BLOCK } from "../schema/index.js";
 import { BODY_TRIM_NOTICE } from "../../config/upstreamBodyLimits.js";
@@ -17,10 +10,8 @@ import {
   TRIM_NOTICE,
 } from "../../config/contextGuard.js";
 
-// Output-token fields, in the order providers spell them.
 const OUTPUT_TOKEN_FIELDS = ["max_tokens", "max_completion_tokens", "max_output_tokens"];
 
-// Baseline framing cost for one message (role markers, separators).
 const MESSAGE_OVERHEAD_TOKENS = 4;
 
 const CJK = /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
@@ -30,14 +21,10 @@ function countStringTokens(text) {
   for (const [prefix, cost] of Object.entries(MEDIA_TOKEN_COST)) {
     if (text.startsWith(prefix)) return cost;
   }
-  // Same estimate as the old per-character loop, but the CJK count runs in
-  // native regex code. A long chat no longer blocks the event loop here.
   const wide = text.match(CJK)?.length || 0;
   return Math.ceil((text.length - wide) / CHARS_PER_TOKEN) + wide;
 }
 
-// Walk any provider-shaped value and count approximate tokens. Media payloads
-// are replaced by a fixed cost so a base64 image cannot dominate the estimate.
 export function estimateTokens(value) {
   if (value == null) return 0;
   if (typeof value === "string") return countStringTokens(value);
@@ -60,10 +47,6 @@ export function estimateTokens(value) {
   return total;
 }
 
-// Input budget of one model: the window minus reserved output headroom. The
-// output share is capped at 40% of the window so a client asking for a huge
-// max_tokens cannot starve the prompt (which would trim the history to
-// nothing on a small-context model).
 export function resolveInputBudget(caps, requestedOutputTokens = null, ratio = CONTEXT_GUARD.inputRatio) {
   const window = Number(caps?.contextWindow);
   if (!Number.isFinite(window) || window <= 0) return null;
@@ -81,8 +64,6 @@ export function resolveInputBudget(caps, requestedOutputTokens = null, ratio = C
   return Math.max(usable - output, Math.floor(window * 0.25));
 }
 
-// Upstreams word their context rejection differently, but they all mean the
-// same thing: the prompt is larger than the window this model really serves.
 const OVERFLOW_PATTERNS = [
   "context_length_exceeded",
   "context length",
@@ -99,16 +80,9 @@ const OVERFLOW_PATTERNS = [
   "reduce the length",
   "reduce your prompt",
   "too large for the model",
-  // Kiro / AWS Q Developer reject an oversized request body with this reason
-  // long before the model window is full.
   "content_length_exceeds_threshold",
   "content length exceeds",
   "input content length",
-  // FreePi (via freepi-bridge) refuses requests past its hard 250k ceiling with
-  // "This conversation is too long. Run /compact or start a new session with
-  // /new." and code context_too_long. Treat it as an overflow so chatCore and
-  // the agent route compact the oldest turns and retry instead of surfacing a
-  // dead-end 413 to the client.
   "context_too_long",
   "conversation is too long",
   "conversation too long",
@@ -138,15 +112,9 @@ function toTokenCount(raw) {
   return Number.isFinite(n) && n >= 1000 ? n : null;
 }
 
-// "maximum context length is 32768 tokens", "prompt is too long: 210000 tokens
-// > 200000 maximum": the upstream names the real window. Publishing it back
-// into the caps makes the next request fit the model instead of guessing.
 export function parseContextWindow(statusCode, message) {
   if (!isContextOverflowError(statusCode, message)) return null;
   const text = String(message || "");
-  // An output-token complaint ("max_tokens 200000 > 64000") is about the
-  // completion budget, not the window: learning it would shrink the prompt
-  // budget for no reason.
   if (/max_(?:new_)?tokens|max_completion_tokens|max_output_tokens|output tokens/i.test(text)) return null;
   const rangeMatch = text.match(/\d[\d,_]*\s*tokens?\s*>\s*(\d[\d,_]*)/i);
   if (rangeMatch) {
@@ -186,8 +154,6 @@ function writeOutputLimit(body, field, value) {
   body[field] = value;
 }
 
-// A conversation item that must stay with the message that introduced it: an
-// assistant tool call and the tool results answering it are one unit.
 function roleOf(item, format) {
   if (!item || typeof item !== "object") return null;
   if (format === FORMATS.KIRO) {
@@ -223,7 +189,6 @@ function conversationArray(body, format) {
         ? { items: body.request.contents, key: "request.contents", format }
         : null;
     case FORMATS.KIRO: {
-      // Kiro/AWS Q keeps the newest turn outside the replay history.
       const state = body?.conversationState;
       if (!state || !state.currentMessage) return null;
       const history = Array.isArray(state.history) ? state.history : [];
@@ -238,8 +203,6 @@ function conversationArray(body, format) {
   }
 }
 
-// A user-shaped entry that only answers an earlier assistant tool call. It
-// must travel with that call, so it never starts a new droppable unit.
 function carriesToolResult(item, format) {
   if (!item || typeof item !== "object") return false;
   if (format === FORMATS.KIRO) {
@@ -253,14 +216,6 @@ function carriesToolResult(item, format) {
   return false;
 }
 
-// Split into units that may be dropped from the front without orphaning a tool
-// result. System/developer preamble is returned separately and always kept.
-/**
- * Keep only the newest complete turns for providers that advertise a huge
- * window (so the generic token guard never trims) but still suffer a slow
- * prefill when the whole transcript is replayed. System preamble stays, and
- * assistant tool calls remain attached to their tool results.
- */
 export function capConversationHistory(body, format, maxTurns) {
   if (!maxTurns || maxTurns <= 0) return false;
   const responses = format === FORMATS.OPENAI_RESPONSES;
@@ -306,9 +261,6 @@ function unitTokens(unit) {
   return total;
 }
 
-// Byte guard for OpenAI chat JSON. Unlike token compaction, never shorten an
-// individual message, media block, instruction or tool schema. Work on a copy:
-// combo fallback must still receive the caller's original, complete history.
 export function fitChatBodyToBytes(body, maxBytes, options = {}) {
   const serialized = JSON.stringify(body);
   const beforeBytes = Buffer.byteLength(serialized, "utf8");
@@ -321,7 +273,6 @@ export function fitChatBodyToBytes(body, maxBytes, options = {}) {
   let maxRemove = 0;
   for (let i = 0; i < units.length - 1; i++) {
     if (remaining - units[i].length < minKeep) break;
-    // Instructions occurring mid-conversation must not disappear either.
     if (units[i].some(item => item?.role === ROLE.SYSTEM || item?.role === ROLE.DEVELOPER)) break;
     remaining -= units[i].length;
     maxRemove++;
@@ -337,8 +288,6 @@ export function fitChatBodyToBytes(body, maxBytes, options = {}) {
     return { body: nextBody, serialized: nextSerialized, beforeBytes, afterBytes, removedGroups, fits: afterBytes <= maxBytes };
   };
   if (!maxRemove) return unchanged;
-  // Fixed notice size makes candidate byte sizes monotonic. Find the smallest
-  // removable prefix in O(log turns) serializations, not a quadratic loop.
   let best = candidate(maxRemove);
   if (!best.fits) return unchanged;
   let low = 1, high = maxRemove;
@@ -363,7 +312,6 @@ function systemTokens(preamble, body, format) {
     total += estimateTokens(body?.request?.systemInstruction);
   }
   total += estimateTokens(body?.instructions);
-  // Tool schemas are part of the prompt the upstream counts.
   total += estimateTokens(body?.tools);
   return total;
 }
@@ -375,7 +323,6 @@ function setConversationArray(body, target, items) {
   }
   if (target.format === FORMATS.KIRO) {
     const next = Array.isArray(items) ? items.slice() : [];
-    // The last entry is the current turn, the rest is replay history.
     const current = next.length > 0 && next[next.length - 1]?.userInputMessage
       ? next.pop()
       : null;
@@ -412,8 +359,6 @@ function trimSystemText(body, format, overflow) {
 const SUMMARY_STRING_LIMIT = 240;
 const SUMMARY_MIN_TOKENS = 64;
 
-// Collect readable text out of any provider-shaped message so the replaced
-// turns can be condensed into a short transcript instead of vanishing.
 function collectText(value, out, budgetChars) {
   if (out.chars >= budgetChars) return;
   if (typeof value === "string") {
@@ -453,16 +398,10 @@ function summarizeUnits(units, roleOfItem, maxChars) {
   return lines.join("\n");
 }
 
-// Last resort when even the newest turns alone exceed the window: the single
-// oversized message (a pasted file, a huge tool result) is cut down instead of
-// being sent as-is and rejected upstream. Short strings — ids, tool names,
-// roles — are never touched.
 const SHRINKABLE_MIN_CHARS = 1000;
 const SHRUNK_SUFFIX = `\n${TRIM_NOTICE}`;
 const SHRINK_SKIP_KEYS = new Set(["id", "role", "type", "name", "tool_call_id"]);
 
-// Pure: returns a copy with long strings truncated, leaving the caller's
-// messages untouched (the agent route reuses its history across steps).
 function shrinkStrings(value, state, depth = 0) {
   if (state.chars <= 0 || depth > CONTEXT_SHRINK_MAX_DEPTH) return value;
   if (typeof value === "string") {
@@ -497,17 +436,6 @@ function shrinkStrings(value, state, depth = 0) {
   return changed ? out : value;
 }
 
-/**
- * Shrink an outgoing body until its prompt fits the model's context window.
- *
- * @param {object} body - final (post-translate) request body, mutated in place
- * @param {string} format - FORMATS value of the body
- * @param {object} caps - capabilities of the target model
- * @param {{ratio?: number, compact?: boolean}} [options] - smaller ratio for a
- *   retry after the upstream rejected the prompt; compact condenses the dropped
- *   turns into a short transcript instead of dropping them silently
- * @returns {{trimmed: boolean, reason?: string, before: number, after: number, budget: number|null, removed: number, clampedOutput: boolean}}
- */
 export function fitBodyToContext(body, format, caps, options = {}) {
   const result = { trimmed: false, reason: null, before: 0, after: 0, budget: null, removed: 0, clampedOutput: false };
   if (!CONTEXT_GUARD.enabled || !body || typeof body !== "object") return result;
@@ -523,9 +451,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
     }
 
     const output = readOutputLimit(body);
-    // A retry after an upstream "payload too large" rejection may need a budget
-    // tighter than the advertised model window (some upstreams accept less
-    // than they advertise). The caller passes that budget explicitly.
     const forcedBudget = Number(options.forceBudgetTokens);
     const budget = Number.isFinite(forcedBudget) && forcedBudget > 0
       ? Math.floor(forcedBudget)
@@ -545,7 +470,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
     result.before = total;
     result.after = total;
 
-    // Output cap: never ask for more tokens than the window can still hold.
     if (output && output.value >= budget) {
       const clamped = Math.max(1024, Math.floor(budget * 0.25));
       writeOutputLimit(body, output.field, clamped);
@@ -555,19 +479,12 @@ export function fitBodyToContext(body, format, caps, options = {}) {
     const overflow = total - budget;
     if (overflow <= 0) return result;
 
-    // Reserve the space the notice itself takes, so the trimmed body really
-    // ends up inside the budget instead of just short of it. When compacting,
-    // also leave room for the condensed transcript of the dropped turns.
     const minimalNotice = [{ role: ROLE.USER, content: TRIM_NOTICE }];
     const noticeTokens = unitTokens(minimalNotice);
     const summaryBudget = compact
       ? Math.min(Math.floor(CONTEXT_GUARD.anchorChars / CHARS_PER_TOKEN), Math.floor(budget * 0.25))
       : 0;
 
-    // Drop whole oldest turns, never a single message of a turn: an assistant
-    // tool call must keep its tool results or every provider rejects the body.
-    // Kiro also keeps its newest turn outside the history array, so at least
-    // one unit must survive to become `currentMessage` again.
     const keep = Math.max(
       format === FORMATS.KIRO ? Math.max(CONTEXT_GUARD.minKeepMessages, 1) : CONTEXT_GUARD.minKeepMessages,
       0,
@@ -581,10 +498,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
     }
 
     if (dropped === 0) {
-      // Every remaining turn is newer than the keep floor, so the oversized
-      // payload is inside the newest turns or the tool schemas: cut it down in
-      // place instead of sending a body the upstream will reject. Copies are
-      // used so the caller's original messages stay intact.
       const shrinkState = { chars: Math.ceil(overflow * CHARS_PER_TOKEN) };
       if (Array.isArray(body.tools)) body.tools = shrinkStrings(body.tools, shrinkState);
       const shrunkItems = shrinkStrings(target.items, shrinkState);
@@ -602,8 +515,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
       return result;
     }
 
-    // Compact: the dropped turns become a short transcript so the model keeps
-    // the thread of the task (files, errors, decisions) after the trim.
     let noticeText = TRIM_NOTICE;
     let after = total - sizeDropped + noticeTokens;
     if (compact) {
@@ -635,10 +546,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
       notice.content = [{ type: "input_text", text: noticeText }];
     }
 
-    // The newest turns can still exceed the budget on their own — a huge tool
-    // result, a pasted file, a big diff. Dropping them would drop the user's
-    // actual question, so cut their long strings instead. (Upstreams with a
-    // payload cap tighter than the advertised window, e.g. Kiro, land here.)
     if (after > budget) {
       const shrinkState = { chars: Math.ceil((after - budget) * CHARS_PER_TOKEN) };
       if (Array.isArray(body.tools)) body.tools = shrinkStrings(body.tools, shrinkState);
@@ -651,8 +558,6 @@ export function fitBodyToContext(body, format, caps, options = {}) {
       }
     }
 
-    // Gemini rejects two user turns in a row, so the summary is folded into the
-    // first kept user turn instead of being inserted as its own content entry.
     if (
       (format === FORMATS.GEMINI || format === FORMATS.GEMINI_CLI || format === FORMATS.VERTEX) &&
       kept.length > 0 &&
@@ -666,11 +571,8 @@ export function fitBodyToContext(body, format, caps, options = {}) {
       }
       setConversationArray(body, target, [...preamble, ...kept]);
     } else if (format === FORMATS.KIRO && kept.length > 0 && kept[0].userInputMessage) {
-      // Kiro requires alternating user/assistant turns; a standalone notice
-      // would create two user turns in a row, so prefix the first kept turn.
       const head = kept[0].userInputMessage;
       head.content = head.content ? `${noticeText}\n\n${head.content}` : noticeText;
-      // Ensure modelId is preserved on the head turn so Kiro schema validation passes
       if (!head.modelId && body?.conversationState?.currentMessage?.userInputMessage?.modelId) {
         head.modelId = body.conversationState.currentMessage.userInputMessage.modelId;
       }

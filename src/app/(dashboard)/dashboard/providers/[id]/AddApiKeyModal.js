@@ -12,7 +12,7 @@ import { translate } from "@/i18n/runtime";
 
 const BULK_PLACEHOLDER = `name1|sk-key1\nname2|sk-key2\nsk-key-only-auto-named`;
 
-export default function AddApiKeyModal({ isOpen, provider, providerName, isCompatible, isAnthropic, authType, authHint, website, proxyPools, error, existingNames, onSave, onBulkDone, onClose }) {
+export default function AddApiKeyModal({ isOpen, provider, providerName, isCompatible, isAnthropic, baseUrls, authType, authHint, website, proxyPools, error, existingNames, onSave, onBulkDone, onClose }) {
   const NONE_PROXY_POOL_VALUE = "__none__";
   const isOllamaLocal = provider === "ollama-local";
   const isCookie = authType === "cookie";
@@ -30,12 +30,16 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
   const providerRegions = AI_PROVIDERS?.[provider]?.regions || null;
   const defaultRegion = AI_PROVIDERS?.[provider]?.defaultRegion || providerRegions?.[0]?.id || "";
 
+  const compatibleBaseUrls = Array.isArray(baseUrls) ? baseUrls.filter((url) => typeof url === "string" && url.trim()) : [];
+  const showEndpointSelect = isCompatible && compatibleBaseUrls.length > 1;
+
   const [formData, setFormData] = useState({
     name: "",
     apiKey: "",
     priority: 1,
     proxyPoolId: NONE_PROXY_POOL_VALUE,
     ollamaHostUrl: "",
+    baseUrl: "",
   });
   const [azureData, setAzureData] = useState({
     azureEndpoint: "",
@@ -84,14 +88,21 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       ? `name1|pt-xxxxx\nname2|pt-yyyyy\npt-only-auto-named`
       : BULK_PLACEHOLDER;
 
-  const [mode, setMode] = useState("single"); // "single" | "bulk"
+  const [mode, setMode] = useState("single");
   const [bulkText, setBulkText] = useState("");
-  const [bulkProgress, setBulkProgress] = useState(null); // {done, total, success, failed}
+  const [bulkProgress, setBulkProgress] = useState(null);
   const addNotification = useNotificationStore((s) => s.addNotification);
+
+  const selectedBaseUrl = compatibleBaseUrls.includes(formData.baseUrl)
+    ? formData.baseUrl
+    : (compatibleBaseUrls[0] || "");
 
   const buildProviderSpecificData = () => {
     if (isOllamaLocal && formData.ollamaHostUrl.trim()) {
       return { baseUrl: formData.ollamaHostUrl.trim() };
+    }
+    if (isCompatible) {
+      return selectedBaseUrl ? { baseUrl: selectedBaseUrl } : undefined;
     }
     if (isAzure) {
       return {
@@ -194,7 +205,6 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
     let success = 0;
     let failed = 0;
 
-    // Validate + save in parallel with concurrency cap of 5
     const CONCURRENCY = 5;
     let idx = 0;
     const runNext = async () => {
@@ -277,8 +287,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
       }
     >
       <div className="flex flex-col gap-4">
-        {/* Mode switcher. Hidden for AWS credentials: bulk lines carry only a key, so a
-            Bedrock entry would be saved with no access key id or profile and never work. */}
+        {}
         {!usesAwsCredentialForm && (
           <div className="flex gap-2">
             <Button size="sm" variant={mode === "single" ? "primary" : "ghost"} onClick={() => { setMode("single"); setBulkProgress(null); }}>Single</Button>
@@ -391,6 +400,21 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           <p className="text-xs text-text-muted">
             Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
           </p>
+        )}
+        {showEndpointSelect && (
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Endpoint")}</label>
+            <AntaresSelect
+              value={selectedBaseUrl}
+              onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
+              ariaLabel={translate("Endpoint")}
+              buttonClassName="h-[42px] font-mono"
+              options={compatibleBaseUrls.map((url) => ({ value: url, label: url }))}
+            />
+            <p className="text-xs text-text-muted">
+              {translate("This connection will route through the selected base URL.")}
+            </p>
+          </div>
         )}
         {isCookie && authHint && (
           <p className="text-xs text-text-muted">
@@ -566,6 +590,7 @@ AddApiKeyModal.propTypes = {
   providerName: PropTypes.string,
   isCompatible: PropTypes.bool,
   isAnthropic: PropTypes.bool,
+  baseUrls: PropTypes.arrayOf(PropTypes.string),
   authType: PropTypes.string,
   authHint: PropTypes.string,
   website: PropTypes.string,

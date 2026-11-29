@@ -7,7 +7,6 @@ export default function Tooltip({ text, children, position = "top", color }) {
   const anchorRef = useRef(null);
   const [style, setStyle] = useState(null);
 
-  // Render via portal + fixed positioning so overflow/scroll ancestors can't clip the bubble
   const handleMouseEnter = () => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;

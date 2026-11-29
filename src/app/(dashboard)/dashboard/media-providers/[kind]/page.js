@@ -158,7 +158,7 @@ export default function MediaProviderKindPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">{eyebrowNum}</span>
@@ -173,7 +173,7 @@ export default function MediaProviderKindPage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid media-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Providers")}
@@ -210,7 +210,7 @@ export default function MediaProviderKindPage() {
         <ComboList combos={kindCombos} />
       )}
 
-      {/* ---- Provider list ---- */}
+      {}
       <section className="an-panel overflow-hidden">
         <header className="an-panel-head an-panel-head-stack">
           <span className="an-panel-ico" aria-hidden>

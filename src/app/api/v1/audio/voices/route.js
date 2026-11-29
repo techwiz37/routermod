@@ -30,8 +30,6 @@ export async function GET(request) {
 
     let data;
     if (provider === "edge-tts" || provider === "local-device") {
-      // The public route has API-key auth; a server self-fetch cannot use that
-      // key to enter the dashboard-protected API. Reuse its service directly.
       data = await listTtsVoices(provider, lang);
     } else {
     const baseUrl = PROVIDER_API[provider](origin);

@@ -160,7 +160,7 @@ export default function SkillsPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="skills-hero">
         <div className="min-w-0 flex-1">
           <p className="an-eyebrow">
@@ -186,7 +186,7 @@ export default function SkillsPage() {
         </a>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid skills-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Skills")}
@@ -218,7 +218,7 @@ export default function SkillsPage() {
         />
       </div>
 
-      {/* ---- Prompt to paste ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head skills-prompt-head">
           <span className="an-panel-ico" aria-hidden>
@@ -240,7 +240,7 @@ export default function SkillsPage() {
         </div>
       </section>
 
-      {/* ---- Skill library ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head an-panel-head-stack">
           <span className="an-panel-ico" aria-hidden>
@@ -292,7 +292,7 @@ export default function SkillsPage() {
         </div>
       </section>
 
-      {/* ---- GitHub ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>
@@ -400,7 +400,7 @@ export default function SkillsPage() {
         </div>
       </section>
 
-      {/* ---- More on GitHub ---- */}
+      {}
       <section className="an-panel">
         <div className="an-panel-pad flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">

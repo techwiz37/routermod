@@ -3,11 +3,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares panel — the dashboard counterpart of the login page card.
- * Thin 1px lines, soft radius, no hard shadow; the accent red is reserved
- * for icons and primary actions.
- */
 export default function AntaresPanel({
   children,
   title,

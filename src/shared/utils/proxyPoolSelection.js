@@ -4,7 +4,6 @@ export function filterProxyPools(pools, status) {
   return pools;
 }
 
-// Bulk actions must never include rows hidden by the current filter.
 export function getVisibleProxyPoolSelection(pools, selectedIds) {
   const selected = new Set(selectedIds);
   return pools.filter(pool => selected.has(pool.id)).map(pool => pool.id);

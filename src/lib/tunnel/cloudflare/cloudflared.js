@@ -112,7 +112,7 @@ function downloadFile(url, dest) {
   });
 }
 
-const MIN_BINARY_SIZE = 1024 * 1024; // 1MB - cloudflared is ~30MB+
+const MIN_BINARY_SIZE = 1024 * 1024;
 
 function isValidBinary(filePath) {
   try {
@@ -123,9 +123,9 @@ function isValidBinary(filePath) {
     fs.readSync(fd, buf, 0, 4, 0);
     fs.closeSync(fd);
     const magic = buf.toString("hex");
-    if (IS_WINDOWS) return magic.startsWith("4d5a"); // PE (MZ)
+    if (IS_WINDOWS) return magic.startsWith("4d5a");
     if (os.platform() === "darwin") return magic.startsWith("cffaedfe") || magic.startsWith("cefaedfe");
-    return magic.startsWith("7f454c46"); // ELF (Linux)
+    return magic.startsWith("7f454c46");
   } catch {
     return false;
   }
@@ -146,7 +146,7 @@ async function _ensureCloudflared() {
 
   const tmpPath = `${BIN_PATH}.tmp`;
   if (fs.existsSync(tmpPath)) {
-    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    try { fs.unlinkSync(tmpPath); } catch {  }
   }
 
   if (fs.existsSync(BIN_PATH)) {
@@ -181,7 +181,7 @@ async function _ensureCloudflared() {
 
 let cloudflaredProcess = null;
 let unexpectedExitHandler = null;
-let intentionalKill = false; // suppress unexpected-exit callback during deliberate kill
+let intentionalKill = false;
 
 export function setUnexpectedExitHandler(handler) {
   unexpectedExitHandler = handler;
@@ -235,7 +235,7 @@ export async function spawnCloudflared(tunnelToken) {
     child.on("exit", (code, signal) => {
       if (cloudflaredProcess === child) cloudflaredProcess = null;
       clearPid(child.pid);
-      const wasConnected = resolved; // true = already connected successfully
+      const wasConnected = resolved;
       if (!resolved) {
         resolved = true;
         clearTimeout(timeout);
@@ -267,11 +267,6 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
   const requestedProtocol = String(process.env.TUNNEL_TRANSPORT_PROTOCOL || process.env.CLOUDFLARED_PROTOCOL || DEFAULT_QUICK_TUNNEL_PROTOCOL).trim().toLowerCase();
   const tunnelProtocol = QUICK_TUNNEL_PROTOCOLS.has(requestedProtocol) ? requestedProtocol : DEFAULT_QUICK_TUNNEL_PROTOCOL;
 
-  // QUIC (UDP/7844) is blocked by many ISP/mobile networks, which made the
-  // public URL refuse connections for remote devices while the machine that
-  // spawned cloudflared (UDP allowed) still worked. HTTP/2 uses TCP/443.
-  // The protocol must live in the config file: `--protocol` on the CLI is
-  // only a hint for quick tunnels and the process still dials QUIC without it.
   const configBody = [
     "# managed by routermod — quick tunnel",
     `protocol: ${tunnelProtocol}`,
@@ -287,14 +282,9 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
     isCleaned = true;
     try {
       fs.rmSync(configDir, { recursive: true, force: true });
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   };
 
-  // `--dns-resolver-addrs` is not accepted in quick-tunnel mode (cloudflared
-  // exits and prints help), so edge DNS is left to the system resolver.
-  // `--no-prechecks` matters on networks that block outbound UDP/7844: the QUIC
-  // precheck failure otherwise aborts the process even though the HTTP/2
-  // connection (TCP/443) already registered successfully.
   const child = spawn(binaryPath, ["tunnel", "--url", `http://127.0.0.1:${localPort}`, "--config", configPath, "--no-autoupdate", "--retries", "99", "--protocol", tunnelProtocol, "--no-prechecks"], {
     detached: false,
     windowsHide: true,
@@ -342,9 +332,6 @@ export async function spawnQuickTunnel(localPort, onUrlUpdate) {
     let connectionCount = 0;
     let connFirstAt = 0;
 
-    // The 3s grace after the first registration must be evaluated on a timer:
-    // cloudflared stops logging once connected, so a log-driven check would wait
-    // forever and the whole enable would fail with a misleading timeout.
     const settle = setInterval(() => {
       if (resolved) { clearInterval(settle); return; }
       if (lastUrl && connectionCount >= 1 && Date.now() - connFirstAt >= 3000) {
@@ -438,7 +425,7 @@ function killCloudflaredByPort(port) {
     } else {
       execSync(`pkill -f "cloudflared.*:${port}([^0-9]|$)" 2>/dev/null || true`, { stdio: "ignore", windowsHide: true });
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) {  }
 }
 
 export function killCloudflared(localPort) {
@@ -446,7 +433,7 @@ export function killCloudflared(localPort) {
   if (cloudflaredProcess) {
     try {
       cloudflaredProcess.kill();
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
     cloudflaredProcess = null;
   }
 
@@ -454,7 +441,7 @@ export function killCloudflared(localPort) {
   if (pid) {
     try {
       process.kill(pid);
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
     clearPid();
   }
 

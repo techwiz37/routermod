@@ -1,9 +1,3 @@
-// ChatGPT Web clean-room executor adapter.
-//
-// Validates the storage state (cookies + localStorage), flattens the prompt,
-// resolves the UI model selection, and drives one browser turn through the
-// pooled headless context (Sentinel/PoW is solved in-page, so no real window
-// is needed).
 
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -83,8 +77,6 @@ export function normalizeChatGptWebStorageState(value) {
   for (const cookie of value.cookies) validateCookie(cookie);
   for (const origin of value.origins) validateOrigin(origin);
   const state = structuredClone(value);
-  // `__Host-` cookies must be host-only: no Domain attribute, Path=/, Secure.
-  // Browsers reject them when injected with a leading-dot domain.
   for (const cookie of state.cookies) {
     if (!cookie.name.startsWith("__Host-")) continue;
     cookie.domain = cookie.domain.replace(/^\./, "");
@@ -98,7 +90,6 @@ export function chatGptWebStorageStateFromCookieHeader(raw) {
   const header = raw.trim().replace(/^Cookie:\s*/i, "");
   if (!header) throw new Error("ChatGPT Web Cookie header is empty");
 
-  // Bare session-token value (JWE payload — no `name=` prefix at all).
   if (!header.includes("=")) {
     return normalizeChatGptWebStorageState({
       cookies: [
@@ -168,12 +159,6 @@ function contentText(value) {
   return parts.join("");
 }
 
-/**
- * Flatten OpenAI messages into prompt lines, rendering prior tool calls and
- * tool results as the `<tool>` text contract the prompt-side shim teaches.
- * chatgpt.com has no native function calling, so the whole agent loop is
- * replayed as text.
- */
 function flattenMessages(messages) {
   const callNameById = new Map();
   const systemLines = [];
@@ -230,8 +215,6 @@ function buildPrompt(body) {
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     throw new Error("ChatGPT Web clean-room adapter requires messages");
   }
-  // Single plain user turn (no tools, no system prompt) goes through verbatim so
-  // ordinary chat keeps its exact wording.
   const only = body.messages[0];
   const isPlainTurn =
     body.messages.length === 1 &&
@@ -245,8 +228,6 @@ function buildPrompt(body) {
   if (isPlainTurn) {
     prompt = contentText(only.content);
   } else {
-    // Tools ride the shared prompt-side shim: it appends the `<tool>` contract
-    // plus a reminder inside the latest user turn.
     const effective = prepareToolMessages(body, body.messages);
     hasTools = effective.hasTools;
     requestedTools = effective.requestedTools;
@@ -331,10 +312,6 @@ export function prepareChatGptWebBrowserRequest(model, body) {
   return { prompt, selection: resolveSelection(model, body), attachments, hasTools, requestedTools };
 }
 
-/**
- * Normalize the connection's MCP connector hints ("plugin:<app_id>"). Accepts
- * an array or a comma/newline-separated string; invalid entries are dropped.
- */
 export function resolveChatGptWebPluginHints(value) {
   if (value === undefined || value === null) return [];
   const list = Array.isArray(value)
@@ -358,7 +335,6 @@ export function readStorageState(credentials) {
   const raw = providerData?.storageState ?? credentials.apiKey;
   if (typeof raw === "string") {
     const trimmed = raw.trim();
-    // Full Playwright storage-state JSON
     if (trimmed.startsWith("{")) {
       try {
         return normalizeChatGptWebStorageState(JSON.parse(trimmed));
@@ -366,8 +342,6 @@ export function readStorageState(credentials) {
         throw new Error("ChatGPT Web browser storage state JSON is invalid");
       }
     }
-    // Cookie header ("__Secure-next-auth.session-token=…; …") or a bare
-    // session-token value — the single cookie input of the dashboard.
     return chatGptWebStorageStateFromCookieHeader(trimmed);
   }
   return normalizeChatGptWebStorageState(raw);
@@ -414,8 +388,6 @@ export async function createDefaultSession(input) {
     locale: input.locale,
     timezone: input.timezone,
     warmupUrl: CHATGPT_WEB_PAGE_URL,
-    // Headless works for the picture_v2 pipeline (verified live); a headed
-    // window buys nothing and needs an X server on Linux hosts.
     headless: true,
     executablePath: input.chromeExecutablePath,
   });
@@ -504,8 +476,6 @@ export async function executeChatGptWebCleanRoom(input) {
   if (!prepared.hasTools) {
     return buildChatGptWebOpenAiResponse(input.model, result, input.stream);
   }
-  // Tool mode: parse the `<tool>` blocks the model wrote back into OpenAI
-  // tool_calls, then replay the completion as JSON or a terminal SSE chunk.
   const buffered = buildChatGptWebOpenAiResponse(input.model, result, false);
   return buildToolModeResponse(buffered, prepared.requestedTools, input.stream, {
     idSeed: "cgpt",

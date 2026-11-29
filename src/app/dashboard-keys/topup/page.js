@@ -11,7 +11,7 @@ import StarField from "@/shared/components/StarField";
 import { SOCIAL_LINKS } from "@/shared/components/SocialIcons";
 import { PagePendingMarker, usePageReady } from "@/shared/components/PageReadyContext";
 import { getCurrentLocale, onLocaleChange, translate, translateServerMessage } from "@/i18n/runtime";
-import { TOKEN_PACKAGES, TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
+import { TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
 
 function compact(value, locale) {
   return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value || 0);
@@ -45,6 +45,7 @@ export default function TopupTokenPage() {
   const router = useRouter();
   const [data, setData] = useState(null);
   const [invoices, setInvoices] = useState([]);
+  const [plans, setPlans] = useState([]);
   const [topup, setTopup] = useState({ tokens: 0, expiresAt: null, effectiveTokenLimit: 0, keyExpiresAt: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,24 +56,22 @@ export default function TopupTokenPage() {
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [, setLocaleVersion] = useState(0);
-  const hydrated = useRef(false);
   const syncedOnce = useRef(false);
 
   usePageReady(loading);
 
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);
 
-  useEffect(() => {
-    hydrated.current = false;
-  }, []);
-
   const load = useCallback(async (signal) => {
     setLoading(true);
     setError("");
     try {
-      const [billingResponse, invoiceResponse] = await Promise.all([
+      const [billingResponse, invoiceResponse, plansData] = await Promise.all([
         fetch("/api/public/billing?period=7d", { cache: "no-store", signal }),
         fetch("/api/public/topup/invoices", { cache: "no-store", signal }),
+        fetch("/api/public/plans", { cache: "no-store", signal })
+          .then((response) => response.json())
+          .catch(() => null),
       ]);
       if (billingResponse.status === 401 || invoiceResponse.status === 401) {
         router.replace("/login-key");
@@ -84,7 +83,9 @@ export default function TopupTokenPage() {
       if (!invoiceResponse.ok) throw new Error(invoiceData.error || translate("Could not load your topup invoices."));
       setData(billing);
       setInvoices(invoiceData.invoices || []);
+      setPlans(Array.isArray(plansData?.plans) ? plansData.plans : []);
       setTopup(invoiceData.topup || { tokens: 0, expiresAt: null, effectiveTokenLimit: 0, keyExpiresAt: null });
+      setQris(invoiceData.qris || null);
     } catch (loadError) {
       if (loadError.name !== "AbortError") setError(translateServerMessage(loadError.message) || translate("Could not load your token quota."));
     } finally {
@@ -140,9 +141,6 @@ export default function TopupTokenPage() {
     }
   }, [refreshBilling, router]);
 
-  // Auto-credit: poll while at least one invoice is still waiting for money.
-  // Every 10s keeps the confirmation close to the QRIS settlement without
-  // hammering GoBiz: the route itself throttles concurrent reads.
   const hasPending = useMemo(() => invoices.some((invoice) => invoice.status === "pending"), [invoices]);
   useEffect(() => {
     if (!hasPending) return undefined;
@@ -161,7 +159,7 @@ export default function TopupTokenPage() {
   const percent = cycle?.tokenPercent;
   const remaining = tokenLimit > 0 ? Math.max(0, tokenLimit - used) : null;
   const locale = getCurrentLocale();
-  const validity = translate("Valid {days} days").replace("{days}", String(TOPUP_VALIDITY_DAYS));
+  const packValidity = (days) => (days === 1 ? translate("Valid 1 day") : translate("Valid {days} days").replace("{days}", String(days)));
   const keyExpiresAt = topup.keyExpiresAt || data?.key?.expiresAt || null;
 
   const rupiah = (value) => new Intl.NumberFormat(locale === "id" ? "id-ID" : locale, {
@@ -170,11 +168,11 @@ export default function TopupTokenPage() {
     maximumFractionDigits: 0,
   }).format(Number(value) || 0);
 
-  const createInvoice = async (packageId, { silent = false } = {}) => {
-    const pkg = TOKEN_PACKAGES.find((entry) => entry.id === packageId);
+  const createInvoice = async (packageId) => {
+    const pkg = plans.find((entry) => entry.id === packageId);
     if (!pkg) return;
     setCreating(true);
-    if (!silent) setNotice(null);
+    setNotice(null);
     try {
       const response = await fetch("/api/public/topup/invoices", {
         method: "POST",
@@ -183,43 +181,63 @@ export default function TopupTokenPage() {
       });
       if (response.status === 401) { router.replace("/login-key"); return; }
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || translate("Failed to create the topup invoice."));
+      if (!response.ok) {
+        if (result.invoice) {
+          setActiveInvoice(result.invoice);
+          setQris(result.qris || null);
+        }
+        throw new Error(result.error || translate("Failed to create the topup invoice."));
+      }
       setActiveInvoice(result.invoice);
       setQris(result.qris || null);
       if (result.topup) setTopup(result.topup);
-      if (!silent) {
-        setNotice({
-          variant: "info",
-          text: result.reused
-            ? translate("You already have a pending invoice for this package. It is shown below.")
-            : translate("Invoice created. Scan the QRIS and pay the exact amount."),
-        });
-      }
+      setNotice({
+        variant: "info",
+        text: result.reused
+          ? translate("You already have a pending invoice for this package. It is shown below.")
+          : translate("Invoice created. Scan the QRIS and pay the exact amount."),
+      });
       const list = await fetch("/api/public/topup/invoices", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
       if (list?.invoices) setInvoices(list.invoices);
     } catch (createError) {
-      if (!silent) setNotice({ variant: "danger", text: translateServerMessage(createError.message) });
+      setNotice({ variant: "danger", text: translateServerMessage(createError.message) });
     } finally {
       setCreating(false);
     }
   };
 
-  // Restore the QR for a pending invoice after a page reload. The create
-  // endpoint reuses the live pending invoice instead of making a duplicate.
-  // Restoring is silent: the reused-invoice notice belongs to an explicit
-  // click, not to every page load.
+  const cancelPending = async () => {
+    if (!activeInvoice || activeInvoice.status !== "pending") return;
+    setChecking(true);
+    try {
+      const response = await fetch(`/api/public/topup/invoices?invoiceId=${encodeURIComponent(activeInvoice.id)}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      if (response.status === 401) { router.replace("/login-key"); return; }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || translate("Could not cancel the pending topup invoice."));
+      setNotice({ variant: "info", text: translate("Pending topup invoice cancelled. You can create a new one now.") });
+      setActiveInvoice(null);
+      setQris(null);
+      const list = await fetch("/api/public/topup/invoices", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (list?.invoices) setInvoices(list.invoices);
+      if (list?.topup) setTopup(list.topup);
+    } catch (cancelError) {
+      setNotice({ variant: "danger", text: translateServerMessage(cancelError.message) });
+    } finally {
+      setChecking(false);
+    }
+  };
+
   useEffect(() => {
-    if (loading || hydrated.current || activeInvoice) return;
+    if (loading || activeInvoice) return;
     const pending = invoices.find((invoice) => invoice.status === "pending");
     if (!pending) return;
-    hydrated.current = true;
     setSelected(pending.packageId);
-    createInvoice(pending.packageId, { silent: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setActiveInvoice(pending);
   }, [loading, invoices, activeInvoice]);
 
-  // One-shot sync after the first load so a payment made while the page was
-  // closed is credited without waiting for the 20s poll.
   useEffect(() => {
     if (loading || syncedOnce.current) return;
     syncedOnce.current = true;
@@ -228,6 +246,7 @@ export default function TopupTokenPage() {
   }, [loading]);
 
   const activeMeta = activeInvoice ? (STATUS_META[activeInvoice.status] || STATUS_META.pending) : null;
+  const hasPendingTopup = invoices.some((invoice) => invoice.status === "pending");
 
   return (
     <KeyDashboardLayout onLogout={logout}>
@@ -239,7 +258,7 @@ export default function TopupTokenPage() {
             <div className="key-dashboard-title-copy">
               <p className="an-eyebrow"><span className="an-num">05</span><span className="an-rule" /><span>{translate("Token balance")}</span></p>
               <h1 className="an-h1">{translate("Topup Token")}</h1>
-              <p className="an-hint key-dashboard-intro">{translate("Pick a token package, pay the exact amount with QRIS, and your tokens are added automatically. While your key is still active, every topup also adds {days} more days to its active period.").replace("{days}", String(TOPUP_VALIDITY_DAYS))}</p>
+              <p className="an-hint key-dashboard-intro">{translate("Pick a token package, pay the exact amount with QRIS, and your tokens are added automatically. While your key is still active, every topup also extends its active period by the package's validity period.")}</p>
             </div>
             <AntaresButton type="button" variant="ghost" icon="refresh" loading={loading} onClick={() => load()}>
               {translate("Refresh status")}
@@ -303,10 +322,10 @@ export default function TopupTokenPage() {
                 className="topup-packs-panel"
                 icon="sell"
                 title={translate("Choose a token package")}
-                subtitle={translate("Tokens are valid for {days} days after payment. While your key is still active, each topup also extends its active period by {days} days.").replaceAll("{days}", String(TOPUP_VALIDITY_DAYS))}
+                subtitle={translate("Tokens are valid for the chosen package's period after payment. While your key is still active, each topup also extends its active period by the same period.")}
               >
                 <div className="topup-packs" role="radiogroup" aria-label={translate("Choose a token package")}>
-                  {TOKEN_PACKAGES.map((pkg) => {
+                  {plans.map((pkg) => {
                     const isSelected = selected === pkg.id;
                     return (
                       <button
@@ -317,22 +336,25 @@ export default function TopupTokenPage() {
                         className={`topup-pack${isSelected ? " is-selected" : ""}`}
                         onClick={() => setSelected(pkg.id)}
                       >
-                        <span className="topup-pack-tokens">{compact(pkg.tokens, locale)}<small> {translate("tokens")}</small></span>
+                        <span className="topup-pack-tokens">{pkg.tokens === 0 ? translate("Unlimited") : compact(pkg.tokens, locale)}<small> {translate("tokens")}</small></span>
                         <span className="topup-pack-price">{rupiah(pkg.price)}</span>
-                        <span className="topup-pack-note">{validity}</span>
+                        <span className="topup-pack-note">{packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}</span>
                         <span className="material-symbols-outlined topup-pack-check" aria-hidden="true">
                           {isSelected ? "check_circle" : "radio_button_unchecked"}
                         </span>
                       </button>
                     );
                   })}
+                  {plans.length === 0 && (
+                    <p className="an-hint">{translate("No packages are available right now. Please check back later.")}</p>
+                  )}
                 </div>
                 <div className="topup-pack-actions">
                   <AntaresButton
                     type="button"
                     icon="qr_code_2"
                     loading={creating}
-                    disabled={!selected}
+                    disabled={!selected || hasPendingTopup}
                     onClick={() => createInvoice(selected)}
                   >
                     {translate("Create QRIS invoice")}
@@ -376,7 +398,7 @@ export default function TopupTokenPage() {
 
                       <dl className="topup-invoice-meta">
                         <div><dt>{translate("Invoice code")}</dt><dd>{activeInvoice.code}</dd></div>
-                        <div><dt>{translate("Tokens")}</dt><dd>{compact(activeInvoice.tokens, locale)}</dd></div>
+                        <div><dt>{translate("Tokens")}</dt><dd>{activeInvoice.tokens === 0 ? translate("Unlimited") : compact(activeInvoice.tokens, locale)}</dd></div>
                         <div><dt>{translate("Created")}</dt><dd>{displayDate(activeInvoice.createdAt)}</dd></div>
                         <div><dt>{translate("Expires")}</dt><dd>{displayDate(activeInvoice.expiresAt)}</dd></div>
                       </dl>
@@ -398,7 +420,15 @@ export default function TopupTokenPage() {
                               </a>
                             )}
                           </div>
-                          <p className="pay-hint">{translate("Pay the exact amount shown. Tokens are credited automatically once the payment is detected within 10 minutes. If not detected, the invoice is marked failed.")}</p>
+                          <button
+                            type="button"
+                            className="mx-auto h-8 rounded-[8px] px-3 text-[12px] text-[var(--t-muted)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)]"
+                            onClick={cancelPending}
+                            disabled={checking}
+                          >
+                            {translate("Cancel invoice")}
+                          </button>
+                          <p className="pay-hint">{translate("Pay the exact amount shown. Tokens are credited automatically once the payment is detected within 20 minutes. If not detected, the invoice is marked failed.")}</p>
                         </>
                       )}
 
@@ -410,7 +440,7 @@ export default function TopupTokenPage() {
 
                       {activeInvoice.status === "expired" && (
                         <AntaresNotice variant="warn" icon="event_busy" className="mt-3">
-                          <p>{translate("This invoice failed because payment was not detected within 10 minutes. Create a new invoice to continue.")}</p>
+                          <p>{translate("This invoice failed because payment was not detected within 20 minutes. Create a new invoice to continue.")}</p>
                         </AntaresNotice>
                       )}
                     </div>
@@ -468,7 +498,7 @@ export default function TopupTokenPage() {
                   </div>
                 )}
                 <p className="topup-quota-note">
-                  {translate("Topup tokens are added to your quota automatically and stay usable for {days} days. If your key is still active, its active period is extended by another {days} days.").replaceAll("{days}", String(TOPUP_VALIDITY_DAYS))}
+                  {translate("Topup tokens are added to your quota automatically and stay usable for the chosen package's validity period. If your key is still active, its active period is extended by the same period.")}
                 </p>
               </AntaresPanel>
 
@@ -485,7 +515,7 @@ export default function TopupTokenPage() {
                     </li>
                     <li>
                       <span className="material-symbols-outlined" aria-hidden="true">bolt</span>
-                      <p>{translate("Tokens are credited and your key active period grows by {days} days as soon as the payment is detected.").replace("{days}", String(TOPUP_VALIDITY_DAYS))}</p>
+                      <p>{translate("Tokens are credited and your key active period grows by the package's validity period as soon as the payment is detected.")}</p>
                     </li>
                     <li>
                       <span className="material-symbols-outlined" aria-hidden="true">support_agent</span>
@@ -526,7 +556,7 @@ export default function TopupTokenPage() {
                 <ol className="topup-steps">
                   <li><span>1</span><p>{translate("Pick a token package, then create a QRIS invoice.")}</p></li>
                   <li><span>2</span><p>{translate("Scan the static QRIS and pay the exact invoice amount.")}</p></li>
-                  <li><span>3</span><p>{translate("Tokens are credited automatically once the payment is detected, stay valid for {days} days, and your key active period grows by {days} days while it is still active.").replaceAll("{days}", String(TOPUP_VALIDITY_DAYS))}</p></li>
+                  <li><span>3</span><p>{translate("Tokens are credited automatically once the payment is detected, stay valid for the package's validity period, and your key active period grows by the same period while it is still active.")}</p></li>
                 </ol>
               </AntaresPanel>
             </div>

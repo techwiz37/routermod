@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-// Hardcoded agent settings — no .env needed.
 const AGENT_ENABLED = true;
 const AGENT_ALLOW_TERMINAL = true;
 const AGENT_ROOT_MODE = "projects";
@@ -73,8 +72,6 @@ export function resolveInsideRoot(targetPath, { projectPath, mode = getRootMode(
   const base = mode === "full" ? path.parse(process.cwd()).root : projectPath || root;
   if (!base) throw new Error("No agent root configured");
 
-  // The project folder itself must live inside the projects root — otherwise a
-  // caller could point "project" at any path on the disk and read/write it.
   if (mode !== "full" && !isInside(root, base)) {
     throw new Error("Project is outside the allowed root");
   }

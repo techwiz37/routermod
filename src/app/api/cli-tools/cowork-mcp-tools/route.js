@@ -61,7 +61,7 @@ async function probeMcp(url) {
         try {
           const obj = JSON.parse(line.replace(/^data:\s*/, ""));
           if (obj?.id === 2 && obj.result) { parsed = obj; break; }
-        } catch { /* skip */ }
+        } catch {  }
       }
     } else {
       parsed = await listRes.json().catch(() => null);

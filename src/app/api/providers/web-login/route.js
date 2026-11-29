@@ -5,15 +5,7 @@ import { startWebLogin, getWebLoginStatus, cancelWebLogin, listWebLoginProfiles 
 import { getWebLoginConfig, listWebLoginProviders } from "open-sse/services/webLoginConfig.js";
 import { fetchWebIdentity } from "open-sse/services/webIdentity.js";
 
-/**
- * Interactive web login: open a headed browser at the provider's login page,
- * let the user log in by hand, harvest cookies/localStorage, auto-create the
- * connection. The cookie itself never travels back to the client — only a
- * short preview does.
- */
 
-// GET /api/providers/web-login            → supported provider list
-// GET /api/providers/web-login?provider=x → session status (saves once on success)
 export async function GET(request) {
   const provider = request.nextUrl.searchParams.get("provider");
   if (!provider) {
@@ -28,9 +20,6 @@ export async function GET(request) {
     try {
       const config = getWebLoginConfig(provider);
       const identity = await fetchWebIdentity(provider, session.credential);
-      // A login that just finished in the browser is authoritative: an
-      // "invalid" verdict here means the probe endpoint rejected the request
-      // shape, not that the user's session is stale.
       if (identity.status === "invalid") {
         session.status = "error";
         session.error = identity.error || "The captured session was rejected";
@@ -51,9 +40,6 @@ export async function GET(request) {
         ...(config?.credentialFrom === "localStorageValue" ? { tokenSource: "localStorage" } : {}),
       };
 
-      // Re-login refreshes the credential in place. Match by account email so a
-      // second Google account keeps its own row; providers that expose no email
-      // fall back to the single web-login row this button created.
       const webLoginRows = (await getProviderConnections({ provider }))
         .filter((c) => c.providerSpecificData?.authMethod === "web-login")
         .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
@@ -73,7 +59,6 @@ export async function GET(request) {
           isActive: true,
         });
         session.savedConnectionId = updated?.id || existing.id;
-        // Same account logged in twice used to leave a stale duplicate row.
         for (const duplicate of webLoginRows) {
           if (duplicate.id === existing.id || duplicate.email !== email || !email) continue;
           await deleteProviderConnection(duplicate.id);
@@ -88,13 +73,12 @@ export async function GET(request) {
           priority: 1,
           providerSpecificData,
           isActive: true,
-          // Harvested from a live logged-in session, so the credential is known good.
           testStatus: "active",
           allowOverwrite: false,
         });
         session.savedConnectionId = connection.id;
       }
-      session.credential = undefined; // drop the secret once persisted
+      session.credential = undefined;
     } catch (error) {
       session.status = "error";
       session.error = error?.code === "PROVIDER_NAME_CONFLICT"
@@ -114,7 +98,6 @@ export async function GET(request) {
   });
 }
 
-// POST /api/providers/web-login {provider, profile?} → start login window
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -130,7 +113,6 @@ export async function POST(request) {
   }
 }
 
-// DELETE /api/providers/web-login?provider=x → cancel a running session
 export async function DELETE(request) {
   const provider = request.nextUrl.searchParams.get("provider");
   if (!provider) {

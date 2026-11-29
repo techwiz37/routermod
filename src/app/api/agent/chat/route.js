@@ -24,11 +24,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_READ_BYTES = 512 * 1024;
 const UPSTREAM_TIMEOUT_MS = 180000;
-// A model that never answers must not stall the whole turn. Keep this
-// generous: some providers need 20-40s for the first token and those
-// models are perfectly alive.
 const FIRST_BYTE_TIMEOUT_MS = 45000;
-// How many alternative models we try before giving up.
 const MODEL_FALLBACK_LIMIT = 3;
 const HEARTBEAT_MS = 8000;
 const MAX_ATTACHMENTS = 6;
@@ -36,8 +32,6 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 32 * 1024 * 1024;
 const MEDIA_DIR = ".agent-media";
 const FRAME_TIMEOUT_MS = 45000;
-// Output headroom budgeted into the context fit. The agent request itself does
-// not pin max_tokens, so this only reserves room for the next answer.
 const AGENT_OUTPUT_TOKENS = 8192;
 
 function splitPromptKey(key) {
@@ -78,7 +72,6 @@ async function getConfiguredSystemPrompt(target) {
     ...matchingConnections.flatMap((connection) => [connection.provider, connection.id]),
   ].filter(Boolean);
 
-  // Legacy nested storage fallback: prompts[providerKey][modelCandidate].
   const nestedMatches = providerKeys
     .map((key) => prompts[key])
     .filter((value) => value && typeof value === "object" && !Array.isArray(value))
@@ -412,11 +405,9 @@ function runCommand(command, cwd, timeoutMs) {
   });
 }
 
-// Words that signal the agent considers the job done.
 const COMPLETION_MARKERS =
   /\b(done|completed|finished|success|successful|berhasil|selesai|sudah|fixed|implemented|updated|added|removed|diperbaiki|ditambahkan)\b/i;
 
-// A reply that only describes a plan (or asks a question) is not a result.
 const PLAN_MARKERS =
   /\b(akan saya|i will|let me|i'll|next,? i|se下一步|saya perlu|plan|rencana|langkah berikut|berpikir|mempertimbangkan)\b/i;
 
@@ -425,9 +416,7 @@ function looksUnfinished(content, toolCallCount) {
   const text = (content || "").trim();
   if (!text) return true;
   if (text.length > 900) return false;
-  // The agent claims it is done - that is a result, not a stall.
   if (COMPLETION_MARKERS.test(text)) return false;
-  // Only nudge when the reply reads like a plan that was never executed.
   return PLAN_MARKERS.test(text);
 }
 
@@ -517,10 +506,6 @@ async function executeTool(name, args, { projectPath, terminal }) {
   }
 }
 
-/**
- * Turn a noisy upstream payload (HTML error page, nested JSON) into one
- * short line the UI can show.
- */
 function summarizeUpstreamError(text) {
   let s = String(text || "").trim();
   if (!s) return "Upstream tidak merespons";
@@ -530,7 +515,6 @@ function summarizeUpstreamError(text) {
     if (typeof msg === "string" && msg.trim()) s = msg.trim();
     else if (msg) s = JSON.stringify(msg);
   } catch {
-    /* not JSON — fall through to the HTML strip */
   }
   s = s
     .replace(/<!doctype html>[\s\S]*?<\/head>/gi, "")
@@ -541,13 +525,6 @@ function summarizeUpstreamError(text) {
   return s || "Upstream tidak merespons";
 }
 
-/**
- * The model really does not exist upstream any more.
- *
- * Only these errors justify switching to another model. A timeout or a 5xx
- * is a hiccup: the model is still the one the user picked, so it is retried
- * instead of being swapped away.
- */
 function isModelGoneError(err) {
   const t = String(err?.message || "").toLowerCase();
   return [
@@ -576,8 +553,6 @@ function parseToolArgs(raw) {
   }
 }
 
-// Temporary network problems (the provider dropped the connection, the
-// machine lost the route for a moment, ...) must not kill the whole turn.
 const TRANSIENT_ERRORS = [
   "fetch failed",
   "econnreset",
@@ -608,9 +583,6 @@ function isTransientError(err) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Agent sessions grow with every tool result, so the request must be fitted to
-// the model's real window before it is sent — otherwise a long task dies with
-// an upstream "prompt is too long" and the user has to start a new chat.
 function fitAgentBody({ provider, model, messages, tools, ratio }) {
   let caps = null;
   try {
@@ -618,8 +590,6 @@ function fitAgentBody({ provider, model, messages, tools, ratio }) {
   } catch {
     caps = null;
   }
-  // The agent does not send max_tokens, so budget the prompt against a normal
-  // completion instead of the model's (often huge) declared output ceiling.
   const body = { model, messages, tools, max_tokens: AGENT_OUTPUT_TOKENS };
   const result = fitBodyToContext(body, FORMATS.OPENAI, caps, { ratio, compact: true });
   return { messages: Array.isArray(body.messages) ? body.messages : messages, result };
@@ -651,7 +621,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
   const firstByteTimer = setTimeout(() => {
     controller.abort(new Error("no-response"));
   }, FIRST_BYTE_TIMEOUT_MS);
-  // The user pressed Stop: abort the upstream call as well.
   const onStop = () => controller.abort(new Error("stopped by user"));
   if (stopSignal) {
     if (stopSignal.aborted) onStop();
@@ -670,7 +639,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
         body: JSON.stringify({ model, messages: outboundMessages, tools, tool_choice: "auto", stream: true }),
         signal: controller.signal,
       });
-      // 502/503/504 = the provider gateway is temporarily unavailable.
       if ([502, 503, 504].includes(attemptRes.status)) {
         const body = await attemptRes.text().catch(() => "");
         if (attempt < 3 && !stopSignal?.aborted) {
@@ -686,9 +654,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
         );
         break;
       }
-      // 429 = the provider (or its account pool) is rate limiting. The pool
-      // rotates accounts, so a short wait usually clears it. Retry instead of
-      // killing the turn mid-task.
       if (attemptRes.status === 429) {
         const body = await attemptRes.text().catch(() => "");
         if (attempt < 3 && !stopSignal?.aborted) {
@@ -721,7 +686,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
         cleanupSignal();
         throw err;
       }
-      // Temporary problem: wait a moment and try the very same request.
       emit({
         type: "status",
         text: `Koneksi ke provider terputus sebentar (${attempt}/3) - mencoba lagi…`,
@@ -813,8 +777,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
     }
   }
   } catch (streamErr) {
-    // The connection dropped in the middle of the answer - that is worth
-    // another attempt with the same model.
     if (stopSignal?.aborted) throw new Error("stopped by user");
     const message = streamErr?.message || String(streamErr);
     throw new Error(`Koneksi terputus di tengah jawaban: ${message}`);
@@ -823,10 +785,6 @@ async function callUpstreamOnce({ url, headers, provider, model, messages, tools
   return { content, toolCalls: pending.filter(Boolean), finish };
 }
 
-/**
- * Stream the events of a run that is already going (browser reloaded).
- * The run itself keeps working on the server.
- */
 function streamExistingRun(run) {
   const encoder = new TextEncoder();
   const sse = (obj) => `data: ${JSON.stringify(obj)}\n\n`;
@@ -859,7 +817,6 @@ function streamExistingRun(run) {
           try {
             controller.close();
           } catch {
-            /* already closed */
           }
         }
       };
@@ -897,8 +854,6 @@ export async function POST(request) {
   const model = body.model;
   const requestedRunId = typeof body.runId === "string" ? body.runId : "";
 
-  // A reload must not restart the work: re-attach to the run that is still
-  // going on and replay everything it produced so far.
   if (requestedRunId) {
     const existing = getRun(requestedRunId);
     if (existing) {
@@ -907,11 +862,6 @@ export async function POST(request) {
   }
   const userMessages = Array.isArray(body.messages) ? body.messages : [];
   const terminal = isTerminalEnabled();
-  // The step budget is only a safety net. While the model is still actively
-  // using tools the budget is extended automatically, so a long task is never
-  // cut in the middle just because it needed more steps. The run only ends on
-  // the time budget, the hard cap, or a real stall (the same action repeated
-  // without making progress).
   const STEP_EXTENSION = 20;
   const HARD_MAX_STEPS = 500;
   const RUN_TIME_BUDGET_MS = 2 * 60 * 60 * 1000;
@@ -982,13 +932,10 @@ export async function POST(request) {
   });
 
   const tools = toolDefs({ terminal });
-  // Model that answered — sticks for the rest of the turn.
   let activeModel = target.model;
   const url = `${target.baseUrl}/chat/completions`;
   const encoder = new TextEncoder();
 
-  // A background continue already prepared the run - reuse it so the
-  // browser can follow the very same run.
   const existingRun = typeof body.runId === "string" ? getRun(body.runId) : null;
   const run =
     existingRun ||
@@ -999,7 +946,6 @@ export async function POST(request) {
       model: model || "",
     });
 
-  // Server-side log so the conversation survives a client reload.
   const serverLog = [];
   serverLog.push({
     kind: "user",
@@ -1010,7 +956,6 @@ export async function POST(request) {
     async start(controller) {
       let closed = false;
       const send = (obj) => {
-        // Always record: the run must keep going even if the browser is gone.
         appendRunEvent(run, obj);
         if (closed) return;
         try {
@@ -1051,11 +996,6 @@ export async function POST(request) {
           let usedModel = target.model;
           let lastError = null;
 
-          // Candidate models: the requested one first, then the provider's
-          // other models. A model can disappear upstream at any time, so fall
-          // back instead of failing the whole turn.
-          // Prefer the provider's default model (the one that is known to
-          // answer) before the remaining catalogue entries.
           const knownGood = target.defaultModel;
           const candidates = [
             activeModel,
@@ -1097,15 +1037,12 @@ export async function POST(request) {
               } catch (err) {
                 lastError = err;
                 if (isModelGoneError(err)) {
-                  // The model does not exist upstream: use another one.
                   send({
                     type: "status",
                     text: `Model ${candidate} tidak tersedia — mencoba model lain…`,
                   });
                   break;
                 }
-                // Context overflow: the model's real window is smaller than the
-                // catalog says. Compact the older turns harder and send again.
                 if (
                   CONTEXT_GUARD.enabled &&
                   overflowAttempt < CONTEXT_GUARD.maxRetry &&
@@ -1121,8 +1058,6 @@ export async function POST(request) {
                   });
                   continue;
                 }
-                // A hiccup (timeout, 5xx, network): keep the model the user
-                // picked and try once more.
                 if (!retried) {
                   retried = true;
                   send({
@@ -1141,7 +1076,6 @@ export async function POST(request) {
           if (usedModel !== activeModel) {
             activeModel = usedModel;
             send({ type: "model_switch", model: usedModel, reason: "gone" });
-            // Remember it so the next turn starts on a working model.
             rememberWorkingModel(target.providerId, usedModel).catch(() => {});
           }
 
@@ -1156,9 +1090,6 @@ export async function POST(request) {
               send({ type: "done" });
               break;
             }
-            // The model stopped with a plan instead of a result. Push it to
-            // keep working. A single nudge was not enough for long tasks, so
-            // allow a few before giving up on this turn.
             if (nudges < 3 && looksUnfinished(content, toolCallCount)) {
               nudges += 1;
               send({
@@ -1199,10 +1130,6 @@ export async function POST(request) {
             const args = parseToolArgs(call.args);
             send({ type: "tool_call", id: call.id, name: call.name, args });
             const result = await executeTool(call.name, args, { projectPath, terminal });
-            // A command that ends with a non-zero exit code counts as failed,
-            // so the chat can hide it (the agent still sees the result).
-            // PowerShell often exits with 0 even when the command failed, so an
-            // empty output with an error message counts as a failure too.
             const failed =
               !!result?.error ||
               result?.ok === false ||
@@ -1226,10 +1153,6 @@ export async function POST(request) {
             });
           }
 
-          // Detect a runaway loop: the exact same tool call (same name and
-          // arguments) repeated step after step means the agent is stuck, not
-          // making progress. Nudge it to change approach; only stop when it
-          // really keeps repeating.
           const signature = callsWithIds
             .map((c) => `${c.name}:${c.args || ""}`)
             .join("|");
@@ -1254,10 +1177,6 @@ export async function POST(request) {
             break;
           }
 
-          // Hitting the budget while tools are still being used means the task
-          // is not finished yet. Extend the budget automatically so the agent
-          // keeps going instead of stopping and asking the user to type
-          // "lanjutkan". Only the hard cap or the time budget ends a long run.
           if (step === maxSteps - 1) {
             const withinTime = Date.now() - runStartedAt < RUN_TIME_BUDGET_MS;
             if (callsWithIds.length > 0 && withinTime && maxSteps < HARD_MAX_STEPS) {
@@ -1286,9 +1205,7 @@ export async function POST(request) {
         }
       } finally {
         clearInterval(heartbeat);
-        // Persist server-side: the conversation survives a browser reload.
         try {
-          // A background continue keeps the earlier messages.
           const logToSave =
             Array.isArray(run.baseLog) && run.baseLog.length
               ? [...run.baseLog, ...serverLog]
@@ -1301,7 +1218,6 @@ export async function POST(request) {
             model: activeModel,
           });
         } catch {
-          /* the client also saves the session */
         }
         if (run.status === "running") finishRun(run, "done");
         closed = true;

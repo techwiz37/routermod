@@ -10,8 +10,9 @@ import { resolveUsageApiKey } from "./customApiKeyRepo.js";
 function maskApiKey(key) {
   if (!key || typeof key !== "string") return null;
   const trimmed = key.trim();
-  if (trimmed.length <= 12) return trimmed.charAt(0) + "***";
-  return trimmed.slice(0, 8) + "***" + trimmed.slice(-4);
+  if (trimmed.length <= 24) return trimmed.slice(0, 3) + "•••";
+  if (trimmed.length < 20) return trimmed.slice(0, 3) + "•••";
+  return trimmed.slice(0, 8) + "••••" + trimmed.slice(-4);
 }
 
 const PENDING_TIMEOUT_MS = 60 * 1000;
@@ -126,7 +127,12 @@ async function ensureRingInitialized() {
   recentRing.initialized = true;
   try {
     const db = await getAdapter();
-    const rows = db.all(`SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens, clientIp FROM usageHistory ORDER BY id DESC LIMIT ?`, [RING_CAP]);
+    const rows = db.all(
+      `SELECT timestamp, provider, model, connectionId, apiKey, endpoint, cost, status, tokens, clientIp
+       FROM usageHistory
+       ORDER BY id DESC LIMIT ?`,
+      [RING_CAP]
+    );
     recentRing.items = rows.reverse().map((r) => ({
       timestamp: r.timestamp, provider: r.provider, model: r.model, connectionId: r.connectionId,
       apiKey: r.apiKey, endpoint: r.endpoint, cost: r.cost, status: r.status, clientIp: r.clientIp,
@@ -228,7 +234,7 @@ export async function getActiveRequests() {
     .slice(0, 40);
 
   const errorProvider = (Date.now() - lastErrorProvider.ts < 10000) ? lastErrorProvider.provider : "";
-  return { activeRequests, recentRequests, errorProvider };
+  return { activeRequests, recentRequests, errorProvider, pending: pendingRequests };
 }
 
 export async function saveRequestUsage(entry) {
@@ -236,6 +242,7 @@ export async function saveRequestUsage(entry) {
     const db = await getAdapter();
 
     if (!entry.timestamp) entry.timestamp = new Date().toISOString();
+    entry.apiKey = resolveUsageApiKey(db, entry.apiKey);
     entry.cost = await calculateCost(entry.provider, entry.model, entry.tokens);
 
     const tokens = entry.tokens || {};
@@ -245,7 +252,6 @@ export async function saveRequestUsage(entry) {
     let inserted = false;
 
     db.transaction(() => {
-      entry.apiKey = resolveUsageApiKey(db, entry.apiKey);
       const existing = db.get(
         `SELECT id, endpoint, clientIp FROM usageHistory
          WHERE timestamp = ?
@@ -365,8 +371,6 @@ export async function getUsageStats(period = "all") {
     if (k.key) apiKeyMap[k.key.trim()] = { name: k.name, id: k.id, createdAt: k.createdAt };
   }
 
-  // Keep internal routing IDs out of the overview and show the configured
-  // public/custom model name instead.
    let modelNames = {};
    let modelAliases = {};
    let customModels = [];
@@ -378,12 +382,7 @@ export async function getUsageStats(period = "all") {
       try { modelAliases = await getModelAliases(); } catch {}
       try { customModels = await getCustomModels(); } catch {}
     } catch {}
-    // Keep log formatting independent from repository/module loading. The
-    // usage adapter is already connected, so read the public names directly
-    // when an alias repository is unavailable in the standalone runtime.
     try {
-      // Always merge the persisted values. This also repairs partially loaded
-      // repository results in standalone/PM2 builds.
       for (const row of db.all(`SELECT key, value FROM kv WHERE scope = ?`, ["modelNames"])) {
         const key = row?.key ?? row?.[0];
         const value = parseJson(row?.value ?? row?.[1]);
@@ -402,10 +401,6 @@ export async function getUsageStats(period = "all") {
     } catch {}
     const publicProvider = (providerKey) =>
       providerNodePrefixes[providerKey] || providerPrefixes[providerKey] || providerKey;
-    // Usage history may contain any of these forms depending on when the
-    // request was recorded: canonical provider id (agnes), public alias
-    // (xro), or a compatible-node prefix (lrp). Resolve all of them to the
-    // configured display name used by the provider list.
     const providerNameByPublicPrefix = {};
     for (const [nodeId, nodeName] of Object.entries(providerNodeNameMap)) {
       providerNameByPublicPrefix[nodeId] = nodeName;
@@ -450,9 +445,6 @@ export async function getUsageStats(period = "all") {
       const custom = customModels.find((entry) =>
           (entry?.providerAlias === providerKey || entry?.providerAlias === provider || providerNodePrefixes[entry?.providerAlias] === publicProvider(providerKey)) && (String(entry.id) === modelId || entry.name === modelId || entry.name?.slice(entry.name.indexOf("/") + 1) === modelId)
       );
-        // Custom model names are the public IDs shown by /v1/models. The
-        // stored request can still contain the upstream path, so prefer the
-        // configured custom name when resolving historical/live log rows.
         if (custom) return publicModelId(publicProvider(providerKey), custom.id, configuredName || custom.name || custom.id);
         if (configuredName) return publicModelId(publicProvider(providerKey), modelId, configuredName);
      const alias = Object.entries(modelAliases).find(([, value]) => value === fullModel)?.[0];
@@ -622,7 +614,6 @@ export async function getUsageStats(period = "all") {
       }
     }
 
-    // ponytail: overlay scans only a recent window; entries older than that keep
     const OVERLAY_WINDOW_MS = 2 * 86400000;
     const overlayCutoff = Math.max(
       maxDays ? Date.now() - maxDays * 86400000 : 0,
@@ -854,11 +845,6 @@ function formatLogDate(date = new Date()) {
 }
 
 export async function appendRequestLog(entry = {}) {
-  // Chat requests use this lightweight logger for lifecycle entries (pending,
-  // success, and errors). Keep it backed by usageHistory so the login monitor
-  // and usage APIs read the same durable data. Token-bearing completions are
-  // also handled by saveUsageStats/saveRequestUsage; the exact timestamp and
-  // token values prevent accidental duplicate rows there.
   const tokens = entry.tokens && typeof entry.tokens === "object" ? entry.tokens : {};
   await saveRequestUsage({
     provider: entry.provider || "unknown",
@@ -874,16 +860,13 @@ export async function appendRequestLog(entry = {}) {
   });
 }
 
-export async function getRecentLogs(limit = 200) {
+export async function getRecentLogs(limit = 200, options = {}) {
   try {
     const db = await getAdapter();
     const rows = db.all(
-      // Lifecycle-only rows (pending/success bookkeeping) have no token
-      // usage and must not appear in the login request feed as duplicate
-      // `0↑ 0↓` entries. Keep only rows with actual input or output tokens.
       `SELECT timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens, clientIp, apiKey
        FROM usageHistory
-       WHERE COALESCE(promptTokens, 0) > 0 OR COALESCE(completionTokens, 0) > 0
+       WHERE (COALESCE(promptTokens, 0) > 0 OR COALESCE(completionTokens, 0) > 0)
        ORDER BY id DESC LIMIT ?`,
       [limit],
     );
@@ -896,15 +879,25 @@ export async function getRecentLogs(limit = 200) {
       for (const c of connections) connMap[c.id] = c.name || c.email || "";
     } catch {}
 
-    // The feed tells the administrator which credential spent the tokens.
-    // Resolve the stored key value to its owner-facing name so the row never
-    // has to print a secret; unnamed keys fall back to a masked suffix.
     const keyMap = {};
+    const knownKeys = [];
     try {
       for (const row of db.all(`SELECT key, name FROM apiKeys`)) {
-        if (row?.key) keyMap[row.key] = row.name || "";
+        if (row?.key) {
+          keyMap[row.key] = row.name || "";
+          knownKeys.push(row.key);
+        }
       }
     } catch {}
+
+    const scrubSecrets = (value) => {
+      let out = String(value ?? "");
+      if (!out) return out;
+      for (const secret of knownKeys) {
+        if (secret && out.includes(secret)) out = out.split(secret).join(maskApiKey(secret) || "•••");
+      }
+      return out;
+    };
 
      let modelNames = {};
      let modelAliases = {};
@@ -968,8 +961,6 @@ export async function getRecentLogs(limit = 200) {
             || providerNodePrefixes[entry?.providerAlias] === publicProvider(providerKey))
           && (String(entry.id) === modelId || entry.name === modelId || entry.name?.slice(entry.name.indexOf("/") + 1) === modelId)
         ));
-        // Custom model names are the public IDs exposed by /v1/models. The
-        // stored row may still contain the upstream/original model ID.
         if (custom) return publicModelId(publicProvider(providerKey), custom.id, configuredName || custom.name || custom.id);
         if (configuredName) return publicModelId(publicProvider(providerKey), modelId, configuredName);
        const alias = Object.entries(modelAliases).find(([, value]) => value === fullModel)?.[0];
@@ -981,15 +972,15 @@ export async function getRecentLogs(limit = 200) {
       const ts = formatLogDate(new Date(r.timestamp));
       const p = r.provider?.toUpperCase() || "-";
       const m = displayModel(r.provider, r.model) || "-";
-      const account = connMap[r.connectionId] || (r.connectionId ? r.connectionId.slice(0, 8) : "-");
+      const rawAccount = connMap[r.connectionId] || (r.connectionId ? r.connectionId.slice(0, 8) : "-");
+      const account = scrubSecrets(rawAccount);
       const tk = r.tokens ? parseJson(r.tokens, {}) : {};
       const sent = r.promptTokens ?? tk.prompt_tokens ?? "-";
       const received = r.completionTokens ?? tk.completion_tokens ?? "-";
-      // Fields 8 and 9 stay separate so the feed can show the readable key
-      // name and keep the masked value only in the tooltip.
-      const keyName = String(keyMap[r.apiKey] || "").replace(/\s*\|\s*/g, " ");
+      const keyName = scrubSecrets(String(keyMap[r.apiKey] || "").replace(/\s*\|\s*/g, " "));
       const keyMasked = maskApiKey(r.apiKey) || "";
-      return `${ts} | ${m} | ${p} | ${account} | ${sent} | ${received} | ${r.status || "-"} | ${r.clientIp || ""} | ${keyName} | ${keyMasked}`;
+      const fullKey = options.includeFullKey ? (r.apiKey || "") : "";
+      return `${ts} | ${m} | ${p} | ${account} | ${sent} | ${received} | ${r.status || "-"} | ${r.clientIp || ""} | ${keyName} | ${keyMasked} | ${fullKey}`;
     });
   } catch (e) {
     console.error("[usageRepo] getRecentLogs failed:", e.message);

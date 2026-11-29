@@ -151,9 +151,6 @@ export async function POST(request) {
     const modelsUrl = `${baseUrl.replace(/\/$/, "")}/models`;
     const res = await fetchWithTimeout(modelsUrl, {
       headers: {
-        // Send both commonly used OpenAI-compatible authentication headers.
-        // Some gateways/checkers use x-api-key even when the API itself also
-        // accepts the standard Bearer header.
         "Authorization": `Bearer ${apiKey}`,
         "x-api-key": apiKey,
       },

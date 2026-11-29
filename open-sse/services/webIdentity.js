@@ -1,10 +1,3 @@
-// Identity + liveness probes for web-cookie providers.
-//
-// Two callers share this: "Login via Browser" names the captured connection
-// after the account it belongs to, and the connection Test button needs a real
-// probe per provider (the generic API-key probe has no idea how to talk to a
-// web session). A probe answers three things — ok / rejected / unknown — so a
-// flaky network never flips a healthy connection to "error".
 import https from "node:https";
 import { extractCookieValue, normalizeSessionCookieHeader, normalizeCookieHeaderInput } from "../utils/webCookieAuth.js";
 import { normalizeGeminiValidationCookie } from "../utils/geminiCookies.js";
@@ -55,7 +48,6 @@ async function request(url, { method = "GET", headers = {}, body } = {}) {
   }
 }
 
-/** Gemini sends response headers too large for undici's default cap. */
 function geminiHttpsGet(url, headers) {
   return new Promise((resolve) => {
     const req = https.request(
@@ -79,7 +71,7 @@ const PROBES = {
     try {
       const parsed = JSON.parse(token);
       if (typeof parsed?.value === "string") token = parsed.value;
-    } catch { /* raw token */ }
+    } catch {  }
     if (!token) return REJECTED("Missing userToken");
 
     const res = await request("https://chat.deepseek.com/api/v0/users/current", {
@@ -99,7 +91,6 @@ const PROBES = {
 
     let json = null;
     try { json = JSON.parse(res.text); } catch { return UNKNOWN("DeepSeek returned invalid JSON"); }
-    // Auth failures arrive as HTTP 200 with application-level code 40003.
     if (Number(json?.code) === 40003) return REJECTED("userToken is invalid or expired");
     const biz = json?.data?.biz_data;
     if (!biz?.token) return REJECTED("DeepSeek rejected the userToken");
@@ -151,7 +142,6 @@ const PROBES = {
     if (!res.status) return UNKNOWN(res.error);
     if (res.status === 401 || res.status === 403) return REJECTED("__Secure-1PSID cookie is invalid or expired");
     if (!res.ok) return UNKNOWN(`Gemini returned HTTP ${res.status}`);
-    // A signed-out landing page also answers 200; only a real session carries SNlM0e.
     if (!/"SNlM0e"\s*:\s*"[^"]+"/.test(res.text)) return REJECTED("Gemini session is not signed in");
     return OK("");
   },
@@ -173,15 +163,12 @@ const PROBES = {
   },
 
 
-  // The identity lives inside the Supabase SSR auth cookie — no network needed.
 
   async "uc-web"(credential) {
     const jar = cookieJar(credential);
     const client = jar.get("__client");
     if (!client) return REJECTED("Missing __client cookie");
     const clerkOrigin = "https://uncensored.com";
-    // Legacy __client JWTs carry `sid`; current ones only `{id, rotating_token}`,
-    // so fall back to the client's own session list.
     let sid = decodeJwtPayload(client)?.sid;
     if (typeof sid !== "string" || !sid) {
       const list = await request("https://clerk.uncensored.com/v1/client?_clerk_js_version=5.127.1", {
@@ -220,10 +207,6 @@ export function hasWebIdentityProbe(providerId) {
   return Object.hasOwn(PROBES, providerId);
 }
 
-/**
- * Probe a web-cookie credential.
- * @returns {Promise<{ok: boolean, status: "valid"|"invalid"|"unknown", email?: string, error?: string}>}
- */
 export async function fetchWebIdentity(providerId, credential) {
   const probe = PROBES[providerId];
   if (!probe) return UNKNOWN("No identity probe for this provider");

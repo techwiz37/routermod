@@ -1,18 +1,5 @@
 "use strict";
 
-// Antigravity session-based token recovery.
-//
-// Called when the OAuth refresh token is dead (invalid_grant) but a persisted
-// browser cookie jar still exists. Two recovery strategies, cheapest first:
-//
-//   1. HTTP-only: replay the saved Google/Antigravity cookies against the
-//      Antigravity web session endpoint to mint a fresh access token.
-//   2. Browser: launch the saved cookies in headless Chrome, ride the
-//      Antigravity IDE web app's own token exchange, then persist the rotated
-//      jar back so it keeps working for the next cycle.
-//
-// Both are best-effort and fail-open: a null return simply means the caller
-// falls back to marking the account dead as before.
 
 const https = require("https");
 const http = require("http");
@@ -109,7 +96,6 @@ function extractExpiresIn(payload) {
   return null;
 }
 
-// ── Strategy 1: HTTP-only cookie replay ─────────────────────────────────────
 async function recoverViaHttp(session, log) {
   const cookieHeader = store.toCookieHeader(session.cookies);
   if (!cookieHeader) return null;
@@ -147,7 +133,6 @@ async function recoverViaHttp(session, log) {
         };
       }
 
-      // Even without a token, keep Set-Cookie rotation from a live session.
       if (res.headers["set-cookie"]) {
         session.cookies = store.mergeSetCookies(
           session.cookies,
@@ -155,7 +140,6 @@ async function recoverViaHttp(session, log) {
         );
       }
     } catch (_e) {
-      // try next candidate
     }
   }
 
@@ -163,8 +147,6 @@ async function recoverViaHttp(session, log) {
   return null;
 }
 
-// ── Strategy 2: headless browser on the Antigravity web app ─────────────────
-// Chrome/Chromium discovery is shared with ag_runner.js (cross-platform).
 const { findChrome: findChromeExecutable } = require("./find_chrome.js");
 
 async function findChrome() {
@@ -202,7 +184,6 @@ async function recoverViaBrowser(session, log) {
     const page = await browser.newPage();
     await page.setUserAgent(DEFAULT_UA);
 
-    // Seed the persisted cookie jar into the browser profile.
     const seedable = store
       .toPuppeteerCookies(session.cookies)
       .map((c) => ({ ...c, domain: c.domain.replace(/^\./, ".") }));
@@ -234,12 +215,10 @@ async function recoverViaBrowser(session, log) {
       timeout: 45000,
     }).catch(() => {});
 
-    // Give the SPA a moment to complete its own session bootstrap.
     for (let i = 0; i < 20 && !captured.token; i++) {
       await new Promise((r) => setTimeout(r, 500));
     }
 
-    // Persist any rotated cookies regardless of token outcome.
     let cookies = session.cookies;
     try {
       cookies = await page.cookies();
@@ -258,7 +237,6 @@ async function recoverViaBrowser(session, log) {
   }
 }
 
-// ── Public entry ────────────────────────────────────────────────────────────
 async function recoverAntigravityAccessToken({ connectionId, email, log } = {}) {
   const session = store.loadSession(connectionId, email);
   if (!session) {

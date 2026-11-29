@@ -102,7 +102,7 @@ export default function Header({ onMenuClick, showMenuButton = true, sessionType
 
   return (
     <header className="shrink-0 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-4 lg:px-8 py-2.5 sm:py-3 border-b-2 border-border bg-surface/95 backdrop-blur-md z-20 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
-      {/* Left side: Mobile menu + Logo brand (like login) */}
+      {}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {showMenuButton && (
           <button
@@ -114,7 +114,7 @@ export default function Header({ onMenuClick, showMenuButton = true, sessionType
           </button>
         )}
 
-        {/* Brand with 3D R Logo (matching login page) */}
+        {}
         <Link href={sessionType === "apiKey" ? "/dashboard-keys" : "/dashboard"} className="flex items-center gap-2 group shrink-0">
           <Soft3DLogo className="size-7 sm:size-8" />
           <div className="hidden min-[380px]:flex flex-col leading-none">
@@ -126,7 +126,7 @@ export default function Header({ onMenuClick, showMenuButton = true, sessionType
           </div>
         </Link>
 
-        {/* Breadcrumbs (desktop only, detail pages) */}
+        {}
         {breadcrumbs.length > 0 && (
           <>
             <div className="hidden lg:block h-5 w-[2px] bg-border mx-1" />
@@ -142,7 +142,7 @@ export default function Header({ onMenuClick, showMenuButton = true, sessionType
         )}
       </div>
 
-      {/* Right actions */}
+      {}
       <div className="flex items-center gap-1 shrink-0">
         {displayName && (loginMethod === "OIDC" || loginMethod === "SAML") && (
           <div

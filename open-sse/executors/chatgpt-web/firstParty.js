@@ -1,10 +1,3 @@
-// ChatGPT Web first-party in-page request executor.
-//
-// Lets ChatGPT's own loaded page module execute Sentinel, Turnstile,
-// proof-of-work, cookies, and conduit preparation: we discover the page's own
-// webpack exports by semantic markers (minified names are deliberately not
-// pinned), bridge them onto `window`, and drive the request path through them.
-// The hot path never touches the composer, model picker, or bearer tokens.
 
 const CHATGPT_ORIGIN = "https://chatgpt.com";
 const CHATGPT_ASSET_PATH_RE =
@@ -39,11 +32,6 @@ function exportedName(source, localName) {
   return match?.[1] ?? null;
 }
 
-/**
- * Discover the public exports used by ChatGPT's own request path from semantic
- * markers. Minified local/export names are deliberately not pinned and may
- * change on every deployment.
- */
 export function parseChatGptWebFirstPartyModuleContract(source) {
   const finalizeLocal = source.match(
     /function ([A-Za-z_$][\w$]*)\(e=!1,t=`none`(?:,n=[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)?\)\{return [A-Za-z_$][\w$]*\(`finalized`,e,t(?:,n)?\)\}/
@@ -160,7 +148,6 @@ export function collectChatGptWebFirstPartyAssetCandidates(resourceUrls, moduleP
   });
 }
 
-/** Find first-party chunks referenced by an already-loaded ChatGPT module. */
 export function extractChatGptWebFirstPartyAssetReferences(source, parentAssetUrl) {
   const references = [];
   const seen = new Set();
@@ -337,8 +324,6 @@ function buildBridgeModuleSource(assetUrl, contract) {
       `if (typeof factory !== "function") throw new Error("ChatGPT integrity module factory is unavailable");`,
       `const exports = {};`,
       `const requireShim = id => {`,
-      // "TI" and "DD" are entropy-source helpers used by the integrity
-      // resolver's fingerprint array — both boil down to a uuid call.
       `if (id === "TI" || id === "DD") return { a: () => crypto.randomUUID() };`,
       `const real = modules[id];`,
       `if (typeof real === "function") {`,
@@ -395,19 +380,11 @@ function buildBridgeModuleSource(assetUrl, contract) {
   ].join("");
 }
 
-/**
- * Collector for the reasons a bridge load can fail. `script.onerror` receives
- * a bare Event with no reason attached, so without these listeners the only
- * thing reaching the operator is "failed to load".
- */
 export function collectBridgeFailureSignals(page, assetUrl) {
   const signals = [];
 
   const onRequestFailed = (request) => {
     const url = request.url();
-    // Only the module asset and the blob wrapper matter here. The page keeps
-    // making its own requests while we wait, and an unrelated failure would be
-    // a misleading explanation rather than no explanation.
     if (url !== assetUrl && !url.startsWith("blob:")) return;
     signals.push({
       kind: "requestfailed",
@@ -433,11 +410,6 @@ export function collectBridgeFailureSignals(page, assetUrl) {
   };
 }
 
-/**
- * Compose the operator-facing reason from whatever was captured. A CSP
- * violation wins when present: it is the one cause that is a property of
- * chatgpt.com rather than of this install.
- */
 export function describeBridgeLoadFailure(signals) {
   const base = "ChatGPT Web first-party bridge module failed to load";
   if (signals.length === 0) {
@@ -469,10 +441,6 @@ export async function ensureFirstPartyBridge(page) {
             resolve();
             return;
           }
-          // A CSP `script-src` refusal is only observable inside the page: it
-          // does not surface as a failed request, and `script.onerror` carries
-          // no reason. Captured here and folded into the rejection so it
-          // survives back across the evaluate boundary.
           let cspDetail = "";
           const violationListener = new AbortController();
           document.addEventListener(
@@ -697,8 +665,6 @@ async function storeConversationDraft(page, input, requestId, registered) {
         source: "local",
         is_big_paste: false,
       }));
-      // Account-level MCP connectors join the turn via "plugin:<app_id>" hints
-      // (the same field the web composer sets when a plugin chip is toggled).
       const systemHints = [
         ...(mode.reason ? ["reason"] : []),
         ...(Array.isArray(pluginHints) ? pluginHints : []),
@@ -896,7 +862,6 @@ async function readConversationResponse(page, requestId) {
         try {
           reader.releaseLock();
         } catch {
-          // The stream can already be released after cancellation.
         }
       }
       return chunks.join("");

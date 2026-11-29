@@ -1,10 +1,3 @@
-// ChatGPT Web browser session (clean-room, direct-conversation path).
-//
-// A logged-in first-party page owns every challenge: ChatGPT's own module
-// executes Sentinel, Turnstile, proof-of-work, cookies, and conduit
-// preparation. Callers receive only the sanitized stream result. The 9router
-// port keeps just the direct `/f/conversation` path used by the clean-room
-// adapter (the shared-WebSocket handoff flow is not wired here).
 
 import { ChatGptWebDeltaV1Decoder, parseChatGptWebEncodedItem } from "./deltaV1.js";
 import { executeChatGptWebFirstPartyTurn } from "./firstParty.js";
@@ -87,7 +80,6 @@ function encodeParsedEvent(event) {
   return `${eventLine}data: ${event.data}\n\n`;
 }
 
-/** Decode the direct first-party `/f/conversation` SSE body. */
 export function parseChatGptWebDirectConversation(sseText) {
   if (typeof sseText !== "string" || !sseText.trim()) {
     throw new Error("ChatGPT Web direct conversation returned an empty stream");
@@ -120,11 +112,6 @@ export function parseChatGptWebDirectConversation(sseText) {
   return { ...result, conversationId, turnExchangeId };
 }
 
-/**
- * Playwright binding for a logged-in ChatGPT page. ChatGPT's own loaded module
- * performs auth and Sentinel inside the page; the hot path never touches the
- * composer, model picker, attachment input, cookies, or bearer tokens.
- */
 export class PlaywrightChatGptWebBrowserSession {
   constructor(page, options = {}) {
     this.page = page;
@@ -177,7 +164,6 @@ export class PlaywrightChatGptWebBrowserSession {
   }
 }
 
-/** Run one turn while the first-party browser remains the sole challenge and auth owner. */
 export async function runChatGptWebBrowserTurn(session, request) {
   if (request.signal?.aborted) throw new Error("ChatGPT Web browser turn aborted");
   const prompt = requirePrompt(request.prompt);

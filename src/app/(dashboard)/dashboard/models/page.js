@@ -145,7 +145,6 @@ export default function ModelsPage() {
 
   const displayModelName = (alias, model) => modelNames[`${alias}/${model.id}`] || model.name || model.id;
 
-  // Group providers
   const providerMap = new Map();
   for (const conn of providers) {
     const pid = conn.provider;
@@ -160,7 +159,7 @@ export default function ModelsPage() {
     providerMap.get(pid).connections.push(conn);
   }
   for (const [pid, provider] of Object.entries(AI_PROVIDERS)) {
-    if (provider.noAuth && !providerMap.has(pid)) {
+    if (provider.noAuth && !provider.hidden && !providerMap.has(pid)) {
       providerMap.set(pid, { id: pid, name: provider.name || pid, alias: getProviderAlias(pid), connections: [] });
     }
   }
@@ -182,7 +181,7 @@ export default function ModelsPage() {
 
   return (
     <div className="an-scope flex min-w-0 flex-col gap-5">
-      {/* Header */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>
@@ -229,7 +228,7 @@ export default function ModelsPage() {
         </div>
       </section>
 
-      {/* Provider cards */}
+      {}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {filteredProviders.map(([providerId, info]) => {
           const models = getProviderModels(providerId);
@@ -240,7 +239,7 @@ export default function ModelsPage() {
               key={providerId}
               className="an-panel flex min-w-0 flex-col overflow-hidden border border-[var(--t-line)] bg-[radial-gradient(circle_at_top_right,rgba(232,0,31,0.08),transparent_42%),var(--t-panel)] shadow-[0_16px_44px_rgba(0,0,0,0.12)]"
             >
-              {/* Card header */}
+              {}
               <div className="an-conn-head border-b border-[var(--t-line-soft)]">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-auto">
                   <div className="an-conn-ico !size-8 !w-8 !h-8 !rounded-[9px]">
@@ -265,7 +264,7 @@ export default function ModelsPage() {
                 </span>
               </div>
 
-              {/* Model list */}
+              {}
               {models.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-8 text-[var(--t-muted)]">
                   <span className="material-symbols-outlined text-[40px] opacity-20 mb-2">
@@ -287,12 +286,12 @@ export default function ModelsPage() {
                         key={modelId}
                         className={"an-conn-row flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors hover:bg-white/[0.015] " + (isDisabledModel ? "opacity-50" : "")}
                       >
-                        {/* Kind icon */}
+                        {}
                         <div className="an-conn-ico !size-7 !w-7 !h-7 !rounded-[7px] !text-[11px]">
                           {kind === "image" ? "image" : kind === "tts" ? "tts" : "llm"}
                         </div>
 
-                        {/* Model info */}
+                        {}
                         <div className="flex-1 min-w-0 basis-full sm:basis-auto">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[13px] font-medium text-[var(--t-ink)] truncate">
@@ -310,7 +309,7 @@ export default function ModelsPage() {
                           </div>
                         </div>
 
-                        {/* Actions */}
+                        {}
                         <div className="flex items-center gap-2 shrink-0 ml-auto">
                           <ModelTestButton model={fullModel} kind={kind || "llm"}
                             disabled={isDisabledModel || !isProviderActive}

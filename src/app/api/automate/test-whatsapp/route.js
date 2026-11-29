@@ -20,9 +20,6 @@ export async function POST(req) {
     try {
       enqueueWhatsAppMessage(jid, message);
 
-      // The bot polls the same queue every 5s. Wait briefly so the response can
-      // report a real delivery result instead of pretending a queue write is
-      // proof the message reached WhatsApp.
       let outcome = null;
       for (let attempt = 0; attempt < 12; attempt++) {
         outcome = getQueueOutcome(jid, message);

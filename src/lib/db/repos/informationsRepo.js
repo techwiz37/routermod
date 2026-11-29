@@ -1,8 +1,3 @@
-// Admin information notices for API-key owners.
-//
-// Read state lives in `informationReads` keyed by (informationId, keyId). It is
-// deliberately server-side instead of localStorage: the owner can sign in on a
-// different device and still see that a notice was acknowledged.
 import { randomUUID } from "node:crypto";
 import { getAdapter } from "../driver.js";
 
@@ -71,8 +66,6 @@ export async function updateInformation(id, body = {}) {
   const existing = await getInformation(id);
   if (!existing) return { error: "Information not found", notFound: true };
 
-  // PATCH-style: only the fields sent are replaced, so an activation toggle in
-  // the list does not need to resend the whole notice.
   let title = existing.title;
   let text = existing.body;
   if (body.title !== undefined) {
@@ -102,10 +95,6 @@ export async function deleteInformation(id) {
   return { deleted: (result?.changes ?? 0) > 0 || !(await getInformation(id)) };
 }
 
-/**
- * Active notices plus this key's read flag. Read state is keyed by the key's
- * database id so a rotated secret keeps its history with the same key row.
- */
 export async function listInformationsForKey(keyId) {
   if (!keyId) return [];
   const db = await getAdapter();
@@ -135,10 +124,6 @@ export async function countUnreadInformations(keyId) {
   return Number(row?.count) || 0;
 }
 
-/**
- * Mark the given notices (or every currently active notice) read for a key.
- * INSERT OR IGNORE + the unique index makes repeated clicks safe.
- */
 export async function markInformationsRead(keyId, ids = null) {
   if (!keyId) return { marked: 0 };
   const db = await getAdapter();

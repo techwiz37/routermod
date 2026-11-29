@@ -58,7 +58,7 @@ export async function POST(request) {
       const body = await request.json();
       const r = String(body?.region || "").toLowerCase();
       if (r === "cn" || r === "sgp" || r === "ams" || r === "ru" || r === "in") region = r;
-    } catch { /* empty body — default cn */ }
+    } catch {  }
 
     const sess = beginSession(region);
 

@@ -1,30 +1,17 @@
 import { NextResponse } from "next/server";
 import { getApiKeys } from "@/lib/localDb";
+import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { GET as getPublicModels } from "../route.js";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// Probe the entire public catalogue when the recommendations filter is used.
-// Free providers have no traffic history, so capping to the top-40 telemetry
-// models hid them permanently. Batching + caching keep repeated taps cheap.
-// Probe at most this many chat models per batch. 40s each / 8 concurrent ≈
-// a few minutes worst case; the UI shows progress while it runs.
 const MAX_MODELS = 200;
-// Low concurrency + generous timeout: free lanes (OpenCode) get overwhelmed by
-// 16 parallel probes, and each 429 triggers a WARP hop that stalls the batch.
-// Keep the probe gentle — it is a health check, not real traffic.
 const CONCURRENCY = Number(process.env.MODEL_HEALTH_CONCURRENCY) || 16;
-// Hard cap per model. A single slow provider must never keep the catalogue in
-// "Testing models…" indefinitely. Free lanes may still pass within this window
-// (WARP rotation typically answers in ~2-20s); slower ones are reported as
-// timeouts and simply excluded from recommendations.
 const TIMEOUT_MS = Number(process.env.MODEL_HEALTH_TIMEOUT_MS) || 40_000;
 const CACHE_TTL_MS = 5 * 60_000;
 const TEST_PROMPT = "Hi";
 
-// Public visitors share one cached result per candidate set, so tapping the
-// filter repeatedly cannot turn this into a free upstream traffic generator.
 let cached = { key: "", at: 0, payload: null };
 let inFlight = { key: "", promise: null };
 
@@ -40,20 +27,27 @@ async function resolveAuthHeader() {
     if (key.expiresAt && new Date(key.expiresAt).getTime() <= now) return false;
     return typeof key.key === "string" && key.key.length > 0;
   });
-  // No usable key: local mode needs no Authorization; otherwise every probe
-  // will be rejected and the UI will fall back to traffic-based recommendations.
   return usable.length > 0 ? `Bearer ${usable[0].key}` : null;
 }
 
-async function pingModel(modelId, authHeader) {
+async function resolveInternalProbeHeaders() {
+  const headers = {
+    "x-9r-cli-token": await getConsistentMachineId("9r-cli-auth"),
+    "x-routermod-model-test": "1",
+    "x-routermod-health-probe": "1",
+  };
+  const authHeader = await resolveAuthHeader();
+  if (authHeader) headers.Authorization = authHeader;
+  return headers;
+}
+
+async function pingModel(modelId, probeHeaders) {
   const startedAt = Date.now();
   const controller = new AbortController();
-  // One uniform cap for every model — no provider gets an unbounded probe.
   const budgetMs = TIMEOUT_MS;
   const timeoutId = setTimeout(() => controller.abort(), budgetMs);
   try {
-    const headers = { "Content-Type": "application/json", "x-routermod-health-probe": "1" };
-    if (authHeader) headers.Authorization = authHeader;
+    const headers = { "Content-Type": "application/json", ...(probeHeaders || {}) };
     const response = await fetch(`${baseUrl()}/v1/chat/completions`, {
       method: "POST",
       headers,
@@ -83,7 +77,6 @@ async function pingModel(modelId, authHeader) {
         }
       }
     } catch {
-      // A stream error after the first chunk still means the model answered.
     }
     return ttft === null
       ? { model: modelId, status: "no_response", ttft: null, error: "No token received" }
@@ -125,8 +118,6 @@ export async function POST(request) {
       return NextResponse.json({ error: "catalogue_unavailable" }, { status: 503 });
     }
 
-    // Only probe models that are actually in the public catalogue, and only
-    // chat models — arbitrary IDs / non-chat kinds must be ignored.
     const allowed = new Map(catalogue.models.map((model) => [model.id, model.kind]));
     const requested = Array.isArray(body?.models) ? body.models : [];
     const models = [...new Set(requested.filter(
@@ -138,9 +129,6 @@ export async function POST(request) {
     }
 
     const key = [...models].sort().join("|");
-    // Streaming progress: the catalogue probe can run for minutes, so the UI
-    // needs "n / total" plus the model currently being tested instead of one
-    // silent request. `stream: true` opts in; default stays plain JSON.
     if (body?.stream === true) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
@@ -160,7 +148,7 @@ export async function POST(request) {
               send({ type: "done", ...payload });
               return;
             }
-            const authHeader = await resolveAuthHeader();
+            const authHeader = await resolveInternalProbeHeaders();
             const run = probeModels(models, authHeader, {
               onProbe: (model, index) => send({ type: "probe", model, index, total: models.length }),
               onResult: (result, done) => send({ type: "result", result, done, total: models.length }),
@@ -205,7 +193,7 @@ export async function POST(request) {
     }
 
     const run = (async () => {
-      const authHeader = await resolveAuthHeader();
+      const authHeader = await resolveInternalProbeHeaders();
       const results = await probeModels(models, authHeader);
       const success = results.filter((result) => result.status === "ok").length;
       return {

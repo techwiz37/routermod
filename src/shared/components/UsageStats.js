@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { usePageReady } from "./PageReadyContext";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FREE_PROVIDERS, AI_PROVIDERS } from "@/shared/constants/providers";
+import { normalizeIp } from "@/shared/utils/ipBlacklist";
 import { onLocaleChange, translate } from "@/i18n/runtime";
 import Pagination from "@/shared/components/Pagination";
 import AntaresSelect from "./AntaresSelect";
@@ -124,7 +125,7 @@ function IpFlag({ geo }) {
   );
 }
 
-function RequestIp({ ip, geo }) {
+function RequestIp({ ip, geo, admin = false, blocked = false, onToggleBlock }) {
   const [copied, setCopied] = useState(false);
   if (!ip) {
     return (
@@ -165,30 +166,110 @@ function RequestIp({ ip, geo }) {
           {copied ? "check" : "content_copy"}
         </span>
       </button>
+      {admin && onToggleBlock && (
+        <button
+          type="button"
+          onClick={() => onToggleBlock(ip, blocked)}
+          aria-label={blocked ? translate("Unblock IP") : translate("Block IP")}
+          title={blocked ? translate("Unblock IP") : translate("Block IP")}
+          className={`inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors ${
+            blocked ? "text-emerald-500 hover:bg-emerald-500/10" : "text-[var(--t-danger)] hover:bg-[var(--t-danger)]/10"
+          }`}
+        >
+          <span className="material-symbols-outlined" style={{ fontSize: 13, lineHeight: 1 }}>
+            {blocked ? "lock_open" : "block"}
+          </span>
+        </button>
+      )}
     </span>
   );
 }
 
-function RequestKey({ name, masked }) {
+function RequestKey({ name, masked, fullKey }) {
+  const copyValue = String(fullKey || "").trim();
   const label = (name || masked || "").trim();
   if (!label) return null;
-  const title = [name, masked].filter(Boolean).join(" · ");
+  const [copied, setCopied] = useState(false);
+  const title = [name, masked].filter((part) => part && part !== label).join(" · ") || label;
+  const copy = async () => {
+    if (!copyValue) return;
+    try {
+      await navigator.clipboard.writeText(copyValue);
+    } catch {
+      const el = document.createElement("textarea");
+      el.value = copyValue;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      el.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
   return (
     <span
-      className="inline-flex h-6 min-w-0 max-w-[8.5rem] shrink items-center gap-1 rounded-md border border-[var(--t-line-soft)] bg-[var(--t-raised)] px-2 text-[var(--t-muted)] sm:max-w-[12rem]"
+      className="inline-flex h-6 min-w-0 max-w-[12rem] shrink items-center gap-1 rounded-md border border-[var(--t-line-soft)] bg-[var(--t-raised)] pl-2 pr-0.5 text-[var(--t-muted)] sm:max-w-[16rem]"
       title={title}
     >
       <span className="material-symbols-outlined shrink-0" style={{ fontSize: 12, lineHeight: 1 }}>key</span>
       <span className="truncate font-mono text-[10.5px] text-[var(--t-text)]">{label}</span>
+      {copyValue && (
+        <button
+          type="button"
+          onClick={copy}
+          aria-label={copied ? translate("Copied") : translate("Copy API key")}
+          title={copied ? translate("Copied") : translate("Copy API key")}
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded text-[var(--t-dim)] transition-colors hover:bg-[var(--t-line-soft)] hover:text-[var(--t-ink)]"
+        >
+          <span className={`material-symbols-outlined ${copied ? "text-[var(--t-ok)]" : ""}`} style={{ fontSize: 13, lineHeight: 1 }}>
+            {copied ? "check" : "content_copy"}
+          </span>
+        </button>
+      )}
     </span>
   );
 }
 
-function RecentRequests({ requests = [] }) {
+function RecentRequests({ requests = [], admin = false }) {
   const [, setLocaleVersion] = useState(0);
   const [liveRequests, setLiveRequests] = useState([]);
   const [feedState, setFeedState] = useState("loading");
+  const [blockedIps, setBlockedIps] = useState([]);
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);
+
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    const load = () => fetch("/api/admin/ip-blocklist", { cache: "no-store" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => { if (active && d?.entries) setBlockedIps(d.entries.map((e) => e.ip || e)); })
+      .catch(() => {});
+    load();
+    const timer = setInterval(load, 5000);
+    return () => { active = false; clearInterval(timer); };
+  }, [admin]);
+
+  const toggleBlockIp = async (ip, isBlocked) => {
+    try {
+      if (isBlocked) {
+        const res = await fetch(`/api/admin/ip-blocklist?ip=${encodeURIComponent(ip)}`, { method: "DELETE" });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setBlockedIps((data.entries || []).map((e) => e.ip || e));
+        }
+      } else {
+        const res = await fetch("/api/admin/ip-blocklist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ips: [ip], message: "Your IP has been blocked by the administrator." }),
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          setBlockedIps((data.entries || []).map((e) => e.ip || e));
+        }
+      }
+    } catch {  }
+  };
   useEffect(() => {
     let active = true;
     let inFlight = false;
@@ -196,7 +277,7 @@ function RecentRequests({ requests = [] }) {
       if (inFlight) return;
       inFlight = true;
       try {
-        const response = await fetch("/api/usage/logs", { cache: "no-store" });
+        const response = await fetch(admin ? "/api/usage/logs-admin" : "/api/usage/logs", { cache: "no-store" });
         if (!response.ok) throw new Error("Request feed unavailable");
         const logs = await response.json();
         if (!active || !Array.isArray(logs)) return;
@@ -215,6 +296,7 @@ function RecentRequests({ requests = [] }) {
             clientIp: parts[7] || null,
             apiKeyName: parts[8] || "",
             apiKeyMasked: parts[9] || "",
+            apiKeyFull: parts[10] || "",
           };
         }));
         setFeedState("live");
@@ -225,8 +307,15 @@ function RecentRequests({ requests = [] }) {
       }
     };
     load();
-    const timer = setInterval(load, 1500);
-    return () => { active = false; clearInterval(timer); };
+    const timer = setInterval(load, 3000);
+    const stream = new EventSource("/api/usage/stream");
+    stream.onmessage = () => { load(); };
+    stream.onerror = () => {};
+    return () => {
+      active = false;
+      clearInterval(timer);
+      stream.close();
+    };
   }, []);
   const feedRequests = liveRequests.length ? liveRequests : requests;
   const ips = useMemo(
@@ -285,8 +374,14 @@ function RecentRequests({ requests = [] }) {
                     </span>
                   </div>
                   <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
-                    <RequestKey name={r.apiKeyName} masked={r.apiKeyMasked} />
-                    <RequestIp ip={r.clientIp} geo={r.clientIp ? geo.get(r.clientIp) : null} />
+                    <RequestKey name={r.apiKeyName} masked={r.apiKeyMasked} fullKey={admin ? r.apiKeyFull : ""} />
+                    <RequestIp
+                      ip={r.clientIp}
+                      geo={r.clientIp ? geo.get(r.clientIp) : null}
+                      admin={admin}
+                      blocked={admin && blockedIps.some((entry) => normalizeIp(entry) === normalizeIp(r.clientIp))}
+                      onToggleBlock={toggleBlockIp}
+                    />
                   </div>
                 </div>
               </li>
@@ -356,7 +451,6 @@ function sortData(dataMap, pendingMap = {}, sortBy, sortOrder) {
     .map(([key, data]) => {
       const totalTokens = (data.promptTokens || 0) + (data.completionTokens || 0);
       const totalCost = data.cost || 0;
-      // ponytail: cost split is a token-share allocation of the (rate-accurate)
       const cachedTokens = data.cachedTokens || 0;
       const nonCachedInput = Math.max(0, (data.promptTokens || 0) - cachedTokens);
       const inputCost = totalTokens > 0 ? nonCachedInput * (totalCost / totalTokens) : 0;
@@ -463,7 +557,7 @@ const PERIODS = [
   { value: "all", label: "All" },
 ];
 
-export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, hidePeriodSelector = false } = {}) {
+export default function UsageStats({ period: periodProp, setPeriod: setPeriodProp, hidePeriodSelector = false, admin = false } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -514,7 +608,6 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       .catch(() => {});
   }, []);
 
-  // Prefetch all common periods after initial load
   useEffect(() => {
     const periodsToPreload = ["24h", "7d", "30d", "60d"];
     const preloadTimer = setTimeout(() => {
@@ -536,14 +629,12 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
     const initial = isInitialLoad.current;
     if (initial) isInitialLoad.current = false;
 
-    // Check cache first for instant display
     if (statsCache.current[period]) {
       setStats((prev) => ({ ...prev, ...statsCache.current[period] }));
       if (initial) setLoading(false);
       setFetching(false);
       hasLoadedStats.current = true;
 
-      // Refresh in background
       fetch(`/api/usage/stats?period=${period}`, { cache: "no-store" })
         .then((r) => r.ok ? r.json() : null)
         .then((data) => {
@@ -557,7 +648,6 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
       return;
     }
 
-    // No cache: normal load
     if (initial) {
       setLoading(true);
     } else {
@@ -745,7 +835,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
 
   return (
     <div className="an-scope us-page-content">
-      {/* Period selector (hidden when controlled by parent) */}
+      {}
       {!hidePeriodSelector && (
         <div className="flex w-full items-center gap-2 sm:w-auto sm:self-end">
           <AntaresSegmented
@@ -761,12 +851,12 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         </div>
       )}
 
-      {/* 01 — Overview cards */}
+      {}
       <section className="us-section">
         {loading ? spinner : <OverviewCards stats={stats} />}
       </section>
 
-      {/* 02 — Provider topology + recent requests */}
+      {}
       <section className="us-section">
         {loading ? spinner : (
           <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
@@ -776,22 +866,22 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
               lastProvider={stats.recentRequests?.[0]?.provider || ""}
               errorProvider={stats.errorProvider || ""}
             />
-            <RecentRequests requests={stats.recentRequests || []} />
+            <RecentRequests requests={stats.recentRequests || []} admin={admin} />
           </div>
         )}
       </section>
 
-      {/* 03 — Client IPs */}
+      {}
       <section className="us-section">
         <RequestIpStats />
       </section>
 
-      {/* 04 — Token / Cost chart - sync period */}
+      {}
       <section className="us-section">
         {loading ? spinner : <UsageChart period={period} />}
       </section>
 
-      {/* 05 — Provider and model breakdown charts */}
+      {}
       {!loading && (stats.byProvider || stats.byModel) && (
         <section className="us-section">
           <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
@@ -801,7 +891,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         </section>
       )}
 
-      {/* 06 — Table with dropdown selector */}
+      {}
       <section className="us-section">
         <div className="flex flex-col gap-3">
           <div className="us-table-toolbar">

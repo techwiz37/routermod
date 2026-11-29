@@ -12,8 +12,6 @@ import { PagePendingMarker, usePageReady } from "@/shared/components/PageReadyCo
 import { onLocaleChange, translate } from "@/i18n/runtime";
 import { CUSTOM_API_KEY_HELP, customApiKeyError } from "@/shared/utils/customApiKey.js";
 
-// Same Antares surfaces/type as admin. ENERGY 1 / RHYTHM 1 / MOTION 1.
-// A single form keeps the secret replacement and its consequences together.
 export default function ManageKeysPage() {
   const router = useRouter();
   const [key, setKey] = useState(null);
@@ -28,8 +26,6 @@ export default function ManageKeysPage() {
   const [success, setSuccess] = useState("");
   const [, setLocaleVersion] = useState(0);
 
-  // The app-wide preloader covers the first fetch; no inline loading panel, so
-  // the rendered key data appears in one step instead of flashing twice.
   usePageReady(loading);
 
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);

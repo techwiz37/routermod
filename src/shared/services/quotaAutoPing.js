@@ -175,7 +175,7 @@ async function sendCodexPing(connection, providerConfig, proxyOptions, deps) {
     },
   });
   if (!response.ok) {
-    try { await response.body?.cancel?.(); } catch { /* noop */ }
+    try { await response.body?.cancel?.(); } catch {  }
     return false;
   }
 
@@ -191,8 +191,6 @@ function shouldSkipAfterFailure(state, key, nowMs = Date.now()) {
 async function pingConnection(conn, provider, providerConfig, handler, deps, state = g, schedule = null, reactive = true) {
   const key = cacheKey(provider, conn.id);
 
-  // resetAt is stable for time-based windows; Codex polls every tick because inactive windows slide forward.
-  // A schedule needs a fresh look every tick, since its slots do not depend on resetAt.
   const cachedReset = state.resetCache[key];
   if (!schedule && !providerConfig.pingWhenResetAtSlides && cachedReset && Date.now() < new Date(cachedReset).getTime() - C.refreshAheadMs) return;
 
@@ -223,8 +221,6 @@ async function pingConnection(conn, provider, providerConfig, handler, deps, sta
   const now = Date.now();
   let resetKey = resetAt ? normalizeResetKey(resetAt) : null;
 
-  // Anchored schedule runs alongside the reactive path: it fires on its own wall-clock
-  // slots, whether or not the provider reported a reset.
   const dueSlot = schedule ? getDuePingSlot(schedule, now) : null;
   const slotPending = Boolean(dueSlot) && connection.lastPingedSlotKey !== dueSlot.key;
 
@@ -235,9 +231,6 @@ async function pingConnection(conn, provider, providerConfig, handler, deps, sta
 
     const lastPingedResetKey = connection.lastPingedResetKey || normalizeResetKey(connection.lastPingedResetAt);
 
-    // A tick may miss Claude's short lead window and observe the next reset.
-    // Catch up the unpinged cached deadline, without marking that next cycle
-    // as pinged. Keep the fresh reset in resetCache for subsequent ticks.
     if (!providerConfig.pingWhenResetAtSlides && cachedReset
       && lastPingedResetKey !== normalizeResetKey(cachedReset)
       && shouldPingForReset(providerConfig, cachedReset, cachedReset, now)) {
@@ -245,19 +238,15 @@ async function pingConnection(conn, provider, providerConfig, handler, deps, sta
       resetKey = normalizeResetKey(cachedReset);
     }
 
-    // Claude waits for reset. Codex pings only when resetAt slides, which means the 5h window is inactive.
     if (!shouldPingForReset(providerConfig, cachedReset, resetAt, now)) return;
     if (wasPingedRecently(connection, providerConfig.minPingIntervalMs, now)) return;
     if (lastPingedResetKey === resetKey) return;
   }
 
-  // Retain a caught-up deadline on HTTP failures or thrown transport errors so
-  // the failure cooldown delays its retry rather than discarding the cycle.
   const catchingUpReset = resetAt !== quota?.resetAt;
   if (catchingUpReset) state.resetCache[key] = resetAt;
   const ok = await handler.sendPing(connection, providerConfig, proxyOptions, deps);
   if (!ok) {
-    // Do not mark reset/slot as pinged unless upstream accepted the tiny request.
     state.failureCache[key] = Date.now();
     console.warn(`[AutoPing] ${provider}:${connection.id}: ping failed (${slotPending ? `slot ${dueSlot.key}` : `reset ${resetAt}`})`);
     return;
@@ -302,8 +291,6 @@ export async function runQuotaAutoPingTick(deps = createDefaultDeps(), state = g
       if (Object.keys(enabledMap).length === 0 && Object.keys(scheduleMap).length === 0) continue;
 
       const conns = await deps.getProviderConnections({ provider, isActive: true });
-      // A schedule stands on its own: an account can run only on its slots, with the
-      // reactive ping left off.
       const targets = conns.filter((conn) => (
         conn.authType === "oauth"
         && (enabledMap[conn.id] === true || normalizePingSchedule(scheduleMap[conn.id]) !== null)
@@ -341,7 +328,6 @@ export function stopQuotaAutoPing() {
   console.log("[AutoPing] scheduler stopped");
 }
 
-// An opted-in account or a single enabled schedule is enough to need the scheduler.
 export function hasAnyAutoPingEnabled(settings) {
   return Object.values(C.providers).some((providerConfig) => {
     const config = settings?.[providerConfig.settingsKey];

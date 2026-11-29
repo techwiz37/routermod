@@ -1,5 +1,3 @@
-// Snapshot the promo code on each claim so the owner's claim history stays
-// readable after an admin edits or deletes the promo.
 export default {
   version: 17,
   name: "promo-claim-snapshots",

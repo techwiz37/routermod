@@ -6,8 +6,6 @@ import { createHash } from "node:crypto";
 const RETIRED_SCOPE = "retired-api-key-secrets";
 const fingerprint = (key) => createHash("sha256").update(key).digest("hex");
 
-// A request that finished during rotation still belongs to the same key ID.
-// This mapping is for accounting only; authentication never accepts old keys.
 export function resolveUsageApiKey(db, key) {
   if (typeof key !== "string" || !key) return key;
   const retired = db.get("SELECT value FROM kv WHERE scope = ? AND key = ?", [RETIRED_SCOPE, fingerprint(key)]);
@@ -20,8 +18,6 @@ function fail(status, message) {
   throw error;
 }
 
-// The caller supplies only the authenticated secret, never an arbitrary key ID.
-// Keep the identity, policies, historical quota usage, and daily aggregates.
 export async function replaceOwnApiKey(currentKey, newKey) {
   const validation = customApiKeyError(newKey);
   if (validation) fail(400, validation);
@@ -37,8 +33,6 @@ export async function replaceOwnApiKey(currentKey, newKey) {
     }
     if (newKey === currentKey) fail(400, "API key baru harus berbeda dari key saat ini.");
     if (getKeyInFlight(currentKey) > 0) fail(409, "Masih ada request aktif. Tunggu sampai selesai sebelum mengganti key.");
-    // Reject historical secrets as well, so another customer's usage can never
-    // become attached to this account by choosing a previously used value.
     if (db.get("SELECT value FROM kv WHERE scope = ? AND key = ?", [RETIRED_SCOPE, fingerprint(newKey)]) ||
         db.get("SELECT id FROM apiKeys WHERE key = ?", [newKey]) ||
         db.get("SELECT id FROM usageHistory WHERE apiKey = ? LIMIT 1", [newKey])) {

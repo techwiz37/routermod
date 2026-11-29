@@ -1,15 +1,3 @@
-// ChatGPT Web chat over plain HTTP.
-//
-// Same transport the web app uses: sentinel headers → `/f/conversation/prepare`
-// → `/f/conversation` SSE. Tool calling rides the shared `<tool>` prompt
-// contract (translator/webTools.js); this module only owns the wire format.
-//
-// Two behaviours are ChatGPT-specific and live here rather than in the shared
-// helpers:
-//   - The prompt must end with an explicit "emit only <tool> blocks" order, or
-//     the model answers in prose and never calls anything.
-//   - The SSE closes before the turn is done. The conversation document must be
-//     polled until `is_complete`, otherwise a long tool batch is parsed half-way.
 
 import { randomUUID } from "node:crypto";
 import { fetchSentinelHeaders } from "./sentinel.js";
@@ -21,18 +9,11 @@ const MAX_SSE_BYTES = 16 * 1024 * 1024;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** ChatGPT ignores the shared contract unless told, in the last turn, to emit it. */
 const TOOL_ORDER =
   "Respond with ONLY <tool> blocks, one per line. No prose, no code fences, no explanation before or after the blocks.";
 
-/** The order has to lead AND trail: ChatGPT discounts a contract it only sees last. */
 const TOOL_LEAD = "Use the client tools provided below. Do not answer with prose when a tool is needed.";
 
-/**
- * The strict order is only safe while the model still has tools to call. Once
- * the conversation carries tool results the model is summarizing, and forcing
- * the order makes it call the same tool again.
- */
 function withToolOrder(prompt, hasTools, messages) {
   if (!hasTools) return prompt;
   const hasToolResults = messages.some((message) => String(message?.role || "").toLowerCase() === "tool");
@@ -50,7 +31,6 @@ function fetchWithTimeout(url, options, timeoutMs, outerSignal) {
   });
 }
 
-/** Flatten OpenAI messages into one prompt turn (the web app has no role array). */
 function flattenMessages(messages) {
   const systemLines = [];
   const lines = [];
@@ -74,7 +54,6 @@ function flattenMessages(messages) {
         try {
           args = typeof args === "string" ? JSON.parse(args) : args;
         } catch {
-          // Keep the raw string when it is not JSON.
         }
         parts.push(`<tool>${JSON.stringify({ name, arguments: args })}</tool>`);
       }
@@ -92,12 +71,9 @@ function flattenMessages(messages) {
       lines.push(text);
     }
   }
-  // System first: the client-tool contract loses authority when it trails the
-  // conversation and the model answers in prose instead.
   return [...systemLines, ...lines].join("\n\n");
 }
 
-/** Read the SSE stream, stopping at the deadline — partial text is expected. */
 async function readSse(response, limit, deadlineMs) {
   const reader = response.body?.getReader();
   if (!reader) return "";
@@ -113,17 +89,12 @@ async function readSse(response, limit, deadlineMs) {
       if (text.length > limit) break;
     }
   } catch {
-    // Deadline abort lands here; the partial text is what we want.
   } finally {
     await reader.cancel().catch(() => {});
   }
   return text;
 }
 
-/**
- * Collect the finished assistant text from a conversation document.
- * Returns null while the turn has not finished yet.
- */
 function finishedAssistantText(document) {
   const mapping = document?.mapping || {};
   let text = "";
@@ -149,17 +120,6 @@ function finishedAssistantText(document) {
   return { text, errorText };
 }
 
-/**
- * Run one chat turn over HTTP.
- *
- * @param {object} options
- * @param {string} options.baseUrl
- * @param {string} options.accessToken
- * @param {string} options.cookie - Cookie header from the stored credential
- * @param {string} options.userAgent
- * @param {object} options.body - OpenAI chat body ({ messages, tools, ... })
- * @returns {Promise<{text: string, hasTools: boolean, requestedTools: Array}>}
- */
 export async function runChatGptWebHttpTurn({ baseUrl, accessToken, cookie, userAgent, body, signal, log }) {
   if (!accessToken) throw Object.assign(new Error("ChatGPT session has no access token"), { status: 401 });
   if (signal?.aborted) throw new Error("Request aborted");
@@ -247,8 +207,6 @@ export async function runChatGptWebHttpTurn({ baseUrl, accessToken, cookie, user
     throw Object.assign(new Error("ChatGPT conversation produced no conversation id"), { status: 502 });
   }
 
-  // The stream ends long before the turn does — wait for is_complete or the
-  // tool batch gets parsed half-finished.
   const started = Date.now();
   while (Date.now() - started <= POLL_TIMEOUT_MS) {
     if (signal?.aborted) throw new Error("Request aborted");
@@ -265,8 +223,6 @@ export async function runChatGptWebHttpTurn({ baseUrl, accessToken, cookie, user
         if (!finished.text.trim() && finished.errorText) {
           throw Object.assign(new Error(`ChatGPT refused the turn: ${finished.errorText.slice(0, 200)}`), { status: 400 });
         }
-        // Return the raw text: buildToolModeResponse() strips and parses the
-        // `<tool>` blocks downstream, so parsing twice here would lose them.
         if (log && !prepared.hasTools) log.debug?.("CGPT-WEB", `chat turn complete (${finished.text.length} chars)`);
         return { text: finished.text, hasTools: prepared.hasTools, requestedTools: prepared.requestedTools };
       }

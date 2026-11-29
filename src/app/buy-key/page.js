@@ -12,7 +12,7 @@ import AntaresPanel from "@/shared/components/AntaresPanel";
 import { SOCIAL_LINKS } from "@/shared/components/SocialIcons";
 import { DEFAULT_LOCALE, LOCALE_COOKIE, normalizeLocale } from "@/i18n/config";
 import { onLocaleChange } from "@/i18n/runtime";
-import { TOKEN_PACKAGES, TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
+import { TOPUP_VALIDITY_DAYS } from "@/shared/constants/tokenPackages.js";
 
 const COPY = {
   en: {
@@ -26,10 +26,13 @@ const COPY = {
     chipInstant: "Instant delivery",
     chipNoReset: "Token reset off",
     chipValidity: "Valid {days} days",
+    chipValidityOne: "Valid 1 day",
+    chipValidityRange: "Valid {min}–{max} days",
+    chipValidityAny: "Validity per package",
 
     packagesTitle: "Choose a key package",
     packagesSubtitle:
-      "Your new key gets exactly the token limit of the package you pick. The quota never resets, and the key is valid for {days} days.",
+      "Your new key gets exactly the token limit of the package you pick. The quota never resets, and the key stays valid for that package's own validity period.",
     nameLabel: "Key name",
     namePlaceholder: "e.g. Production key",
     nameHelp: "Optional. This name helps you recognise the key in the dashboard later.",
@@ -45,16 +48,20 @@ const COPY = {
     exactAmount: "Exact amount",
     invoiceCode: "Invoice code",
     tokens: "Tokens",
+    unlimited: "Unlimited",
     keyName: "Key name",
     created: "Created",
     expires: "Expires",
     check: "Check payment",
     checking: "Checking…",
     download: "Download QR",
+    cancelInvoice: "Cancel invoice",
+    cancelError: "Could not cancel the pending order.",
+    cancelledNotice: "Pending order cancelled. You can create a new one now.",
     payHint:
-      "Pay the exact amount shown. Your API key is issued automatically once the payment is detected within 10 minutes. Keep this browser session open until it appears.",
+      "Pay the exact amount shown. Your API key is issued automatically once the payment is detected within 20 minutes. Keep this browser session open until it appears.",
     expiredNote:
-      "This invoice failed because payment was not detected within 10 minutes. Create a new invoice to continue.",
+      "This invoice failed because payment was not detected within 20 minutes. Create a new invoice to continue.",
     preparing: "Payment received. Your API key is being prepared.",
 
     keyReady: "Your new API key",
@@ -74,7 +81,7 @@ const COPY = {
     whatTitle: "What you get",
     what1: "A fresh API key with the package's token limit.",
     what2: "Token reset is off, so the quota never refills.",
-    what3: "The key stays valid for {days} days.",
+    what3: "The key stays valid for its package's validity period.",
     what4: "Works with every OpenAI-compatible client.",
 
     howTitle: "How it works",
@@ -96,7 +103,9 @@ const COPY = {
     statusCancelled: "Cancelled",
     loading: "Loading…",
     loadError: "The key invoices could not be loaded. Please try again.",
+    plansError: "The key packages could not be loaded. Please refresh the page.",
     createError: "Failed to create the key invoice.",
+    pendingNotice: "You already have a pending key order. Pay or cancel it before creating another.",
     checkError: "Could not check the payment status.",
     invalidKeyName: "",
     notConnected:
@@ -117,10 +126,13 @@ const COPY = {
     chipInstant: "Langsung jadi",
     chipNoReset: "Reset token off",
     chipValidity: "Berlaku {days} hari",
+    chipValidityOne: "Berlaku 1 hari",
+    chipValidityRange: "Berlaku {min}–{max} hari",
+    chipValidityAny: "Masa berlaku sesuai paket",
 
     packagesTitle: "Pilih paket key",
     packagesSubtitle:
-      "Key baru kamu mendapat limit token persis seperti paket yang dipilih. Kuota tidak pernah di-reset, dan key berlaku {days} hari.",
+      "Key baru kamu mendapat limit token persis seperti paket yang dipilih. Kuota tidak pernah di-reset, dan key berlaku sesuai masa berlaku paket tersebut.",
     nameLabel: "Nama key",
     namePlaceholder: "mis. Key produksi",
     nameHelp: "Opsional. Nama ini memudahkan kamu mengenali key di dashboard nanti.",
@@ -136,16 +148,20 @@ const COPY = {
     exactAmount: "Nominal tepat",
     invoiceCode: "Kode invoice",
     tokens: "Token",
+    unlimited: "Unlimited",
     keyName: "Nama key",
     created: "Dibuat",
     expires: "Kedaluwarsa",
     check: "Cek pembayaran",
     checking: "Mengecek…",
     download: "Unduh QR",
+    cancelInvoice: "Batalkan invoice",
+    cancelError: "Invoice menunggu tidak dapat dibatalkan.",
+    cancelledNotice: "Invoice menunggu dibatalkan. Kamu bisa membuat pesanan baru sekarang.",
     payHint:
-      "Bayar sesuai nominal yang tampil. API key dibuat otomatis begitu pembayaran terdeteksi dalam 10 menit. Biarkan sesi browser ini terbuka sampai key muncul.",
+      "Bayar sesuai nominal yang tampil. API key dibuat otomatis begitu pembayaran terdeteksi dalam 20 menit. Biarkan sesi browser ini terbuka sampai key muncul.",
     expiredNote:
-      "Invoice ini gagal karena pembayaran tidak terdeteksi dalam 10 menit. Buat invoice baru untuk melanjutkan.",
+      "Invoice ini gagal karena pembayaran tidak terdeteksi dalam 20 menit. Buat invoice baru untuk melanjutkan.",
     preparing: "Pembayaran diterima. API key kamu sedang disiapkan.",
 
     keyReady: "API key baru kamu",
@@ -165,7 +181,7 @@ const COPY = {
     whatTitle: "Yang kamu dapat",
     what1: "API key baru dengan limit token sesuai paket.",
     what2: "Reset token off, jadi kuota tidak pernah terisi ulang.",
-    what3: "Key berlaku {days} hari.",
+    what3: "Key berlaku sesuai masa berlaku paketnya.",
     what4: "Bisa dipakai di semua klien yang kompatibel OpenAI.",
 
     howTitle: "Cara kerja",
@@ -187,7 +203,9 @@ const COPY = {
     statusCancelled: "Dibatalkan",
     loading: "Memuat…",
     loadError: "Invoice key tidak dapat dimuat. Silakan coba lagi.",
+    plansError: "Paket key tidak dapat dimuat. Silakan muat ulang halaman.",
     createError: "Gagal membuat invoice key.",
+    pendingNotice: "Kamu sudah punya pesanan key yang menunggu. Bayar atau batalkan dulu sebelum membuat yang baru.",
     checkError: "Status pembayaran tidak dapat dicek.",
     notConnected:
       "Pengecekan pembayaran otomatis belum terhubung. Bayar nominal tepat, lalu hubungi admin dengan kode invoice kamu.",
@@ -235,6 +253,8 @@ export default function BuyKeyPage() {
   const [locale, setLocale] = useState(DEFAULT_LOCALE);
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState([]);
+  const [plans, setPlans] = useState([]);
+  const [plansLoading, setPlansLoading] = useState(true);
   const [selected, setSelected] = useState("");
   const [keyName, setKeyName] = useState("");
   const [activeInvoice, setActiveInvoice] = useState(null);
@@ -243,11 +263,17 @@ export default function BuyKeyPage() {
   const [creating, setCreating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [copied, setCopied] = useState(false);
-  const restored = useRef(false);
   const syncedOnce = useRef(false);
   const nameRef = useRef("");
   const t = COPY[locale === "id" ? "id" : "en"];
-  const fill = (text) => text.replaceAll("{days}", String(TOPUP_VALIDITY_DAYS));
+  const fill = (text, days) => text.replaceAll("{days}", String(days));
+  const validityDaysList = [...new Set(plans.map((plan) => Number(plan.validityDays)).filter((days) => days > 0))].sort((a, b) => a - b);
+  const validity = validityDaysList.length === 0
+    ? t.chipValidityAny
+    : validityDaysList.length === 1
+      ? fill(t.chipValidity, validityDaysList[0])
+      : t.chipValidityRange.replace("{min}", String(validityDaysList[0])).replace("{max}", String(validityDaysList[validityDaysList.length - 1]));
+  const packValidity = (days) => (days === 1 ? t.chipValidityOne : fill(t.chipValidity, days));
 
   useEffect(() => {
     const timer = window.setTimeout(() => setLocale(getLocaleFromPreference()), 0);
@@ -262,16 +288,34 @@ export default function BuyKeyPage() {
     nameRef.current = keyName;
   }, [keyName]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setPlansLoading(true);
+    fetch("/api/public/plans", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || t.plansError);
+        setPlans(Array.isArray(data.plans) ? data.plans : []);
+      })
+      .catch((error) => {
+        if (error.name !== "AbortError") setNotice({ variant: "danger", text: error.message || t.plansError });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPlansLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
   const rupiah = useCallback((value) => new Intl.NumberFormat(locale === "id" ? "id-ID" : locale, {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(Number(value) || 0), [locale]);
 
-  const createInvoice = useCallback(async (packageId, { silent = false } = {}) => {
+  const createInvoice = useCallback(async (packageId) => {
     if (!packageId) return null;
     setCreating(true);
-    if (!silent) setNotice(null);
+    setNotice(null);
     try {
       const response = await fetch("/api/public/buy-key/invoices", {
         method: "POST",
@@ -279,21 +323,28 @@ export default function BuyKeyPage() {
         body: JSON.stringify({ packageId, name: nameRef.current }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || t.createError);
+      if (!response.ok) {
+        if (result.invoice) {
+          setActiveInvoice(result.invoice);
+          setQris(result.qris || null);
+        }
+        const message = result.code === "pending_invoice"
+          ? t.pendingNotice
+          : (result.error || t.createError);
+        throw new Error(message);
+      }
       setActiveInvoice(result.invoice);
       setQris(result.qris || null);
-      if (!silent) {
-        setNotice({
-          variant: "info",
-          text: result.reused ? t.reusedNotice : t.createdNotice,
-        });
-      }
+      setNotice({
+        variant: "info",
+        text: result.reused ? t.reusedNotice : t.createdNotice,
+      });
       const listResponse = await fetch("/api/public/buy-key/invoices", { cache: "no-store" });
       const list = await listResponse.json().catch(() => null);
       if (list?.invoices) setInvoices(list.invoices);
       return result.invoice;
     } catch (createError) {
-      if (!silent) setNotice({ variant: "danger", text: createError.message || t.createError });
+      setNotice({ variant: "danger", text: createError.message || t.createError });
       return null;
     } finally {
       setCreating(false);
@@ -308,16 +359,11 @@ export default function BuyKeyPage() {
       if (!response.ok) throw new Error(result.error || t.loadError);
       const list = Array.isArray(result.invoices) ? result.invoices : [];
       setInvoices(list);
+      setQris(result.qris || null);
       const preferred = list.find((invoice) => invoice.status === "pending") || list[0] || null;
       if (preferred) {
         setActiveInvoice(preferred);
         setSelected(preferred.packageId || "");
-        if (preferred.status === "pending" && !restored.current) {
-          restored.current = true;
-          // Re-create silently: the server reuses the live pending invoice and
-          // returns the merchant QR again instead of duplicating it.
-          createInvoice(preferred.packageId, { silent: true });
-        }
       }
     } catch (loadError) {
       if (loadError.name !== "AbortError") {
@@ -334,6 +380,28 @@ export default function BuyKeyPage() {
     return () => controller.abort();
   }, [load]);
 
+  const cancelPending = async () => {
+    if (!activeInvoice || activeInvoice.status !== "pending") return;
+    setChecking(true);
+    try {
+      const response = await fetch(`/api/public/buy-key/invoices?invoiceId=${encodeURIComponent(activeInvoice.id)}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || t.cancelError);
+      setNotice({ variant: "info", text: t.cancelledNotice });
+      setActiveInvoice(null);
+      setQris(null);
+      const list = await fetch("/api/public/buy-key/invoices", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+      if (list?.invoices) setInvoices(list.invoices);
+    } catch (cancelError) {
+      setNotice({ variant: "danger", text: cancelError.message || t.cancelError });
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const syncNow = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setChecking(true);
     try {
@@ -347,8 +415,6 @@ export default function BuyKeyPage() {
           const fresh = result.invoices.find((invoice) => invoice.id === current.id);
           return fresh ? { ...current, ...fresh } : current;
         });
-        // A newly delivered key is the whole point of the page, so bring that
-        // invoice to the front even when the user was looking at an old one.
         const delivered = result.invoices.find((invoice) => invoice.status === "paid" && invoice.apiKey);
         if (delivered) setActiveInvoice(delivered);
       }
@@ -369,14 +435,10 @@ export default function BuyKeyPage() {
   const hasPending = invoices.some((invoice) => invoice.status === "pending");
   useEffect(() => {
     if (loading || !hasPending) return undefined;
-    // Check the merchant mutations every 10s while a QRIS payment is still
-    // waiting, so the delivered key appears right after the money lands.
     const timer = window.setInterval(() => { syncNow({ silent: true }); }, 10_000);
     return () => window.clearInterval(timer);
   }, [hasPending, loading, syncNow]);
 
-  // One-shot sync after the first load so a payment made while the page was
-  // closed is delivered without waiting for the poll.
   useEffect(() => {
     if (loading || syncedOnce.current) return;
     syncedOnce.current = true;
@@ -411,7 +473,7 @@ export default function BuyKeyPage() {
   };
 
   const activeMeta = activeInvoice ? (STATUS_META[activeInvoice.status] || STATUS_META.pending) : null;
-  const validity = fill(t.chipValidity);
+  const hasPendingOrder = invoices.some((invoice) => invoice.status === "pending");
 
   return (
     <div className="buy-key-page login-key-page an-scope login-skin lf-root min-h-screen" data-i18n-skip="true">
@@ -468,7 +530,7 @@ export default function BuyKeyPage() {
                 subtitle={fill(t.packagesSubtitle)}
               >
                 <div className="topup-packs" role="radiogroup" aria-label={t.packagesTitle}>
-                  {TOKEN_PACKAGES.map((pkg) => {
+                  {plans.map((pkg) => {
                     const isSelected = selected === pkg.id;
                     return (
                       <button
@@ -479,15 +541,17 @@ export default function BuyKeyPage() {
                         className={`topup-pack${isSelected ? " is-selected" : ""}`}
                         onClick={() => setSelected(pkg.id)}
                       >
-                        <span className="topup-pack-tokens">{compact(pkg.tokens, locale)}<small> {t.tokens}</small></span>
+                        <span className="topup-pack-tokens">{pkg.tokens === 0 ? t.unlimited : compact(pkg.tokens, locale)}<small> {t.tokens}</small></span>
                         <span className="topup-pack-price">{rupiah(pkg.price)}</span>
-                        <span className="topup-pack-note">{validity}</span>
+                        <span className="topup-pack-note">{packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}</span>
                         <span className="material-symbols-outlined topup-pack-check" aria-hidden="true">
                           {isSelected ? "check_circle" : "radio_button_unchecked"}
                         </span>
                       </button>
                     );
                   })}
+                  {plansLoading && plans.length === 0 && <p className="an-hint">{t.loading}</p>}
+                  {!plansLoading && plans.length === 0 && <p className="an-hint">{t.plansError}</p>}
                 </div>
 
                 <div className="buy-key-name">
@@ -510,7 +574,7 @@ export default function BuyKeyPage() {
                     type="button"
                     icon="qr_code_2"
                     loading={creating}
-                    disabled={!selected}
+                    disabled={!selected || hasPendingOrder}
                     onClick={() => createInvoice(selected)}
                   >
                     {creating ? t.creating : t.create}
@@ -554,7 +618,7 @@ export default function BuyKeyPage() {
 
                       <dl className="topup-invoice-meta">
                         <div><dt>{t.invoiceCode}</dt><dd>{activeInvoice.code}</dd></div>
-                        <div><dt>{t.tokens}</dt><dd>{compact(activeInvoice.tokens, locale)}</dd></div>
+                        <div><dt>{t.tokens}</dt><dd>{activeInvoice.tokens === 0 ? t.unlimited : compact(activeInvoice.tokens, locale)}</dd></div>
                         <div><dt>{t.keyName}</dt><dd>{activeInvoice.name || "—"}</dd></div>
                         <div><dt>{t.expires}</dt><dd>{displayDate(activeInvoice.expiresAt, locale)}</dd></div>
                       </dl>
@@ -576,6 +640,14 @@ export default function BuyKeyPage() {
                               </a>
                             )}
                           </div>
+                          <button
+                            type="button"
+                            className="mx-auto h-8 rounded-[8px] px-3 text-[12px] text-[var(--t-muted)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)]"
+                            onClick={cancelPending}
+                            disabled={checking}
+                          >
+                            {t.cancelInvoice}
+                          </button>
                           <p className="pay-hint">{t.payHint}</p>
                         </>
                       )}
@@ -596,9 +668,9 @@ export default function BuyKeyPage() {
                             </AntaresButton>
                           </div>
                           <dl className="buy-key-keymeta">
-                            <div><dt>{t.tokenLimit}</dt><dd>{compact(activeInvoice.tokens, locale)}</dd></div>
+                            <div><dt>{t.tokenLimit}</dt><dd>{activeInvoice.tokens === 0 ? t.unlimited : compact(activeInvoice.tokens, locale)}</dd></div>
                             <div><dt>{t.tokenReset}</dt><dd>{t.resetOff}</dd></div>
-                            <div><dt>{t.validUntil}</dt><dd>{displayDate(activeInvoice.deliveredAt ? new Date(Date.parse(activeInvoice.deliveredAt) + TOPUP_VALIDITY_DAYS * 86400000).toISOString() : null, locale, true)}</dd></div>
+                            <div><dt>{t.validUntil}</dt><dd>{displayDate(activeInvoice.deliveredAt ? new Date(Date.parse(activeInvoice.deliveredAt) + (activeInvoice.validityDays || TOPUP_VALIDITY_DAYS) * 86400000).toISOString() : null, locale, true)}</dd></div>
                           </dl>
                           <p className="buy-key-warning">{t.saveWarning}</p>
                         </div>
@@ -629,7 +701,7 @@ export default function BuyKeyPage() {
                         <li key={invoice.id} className={activeInvoice?.id === invoice.id ? "is-active" : ""}>
                           <div className="topup-history-main">
                             <span className="topup-history-code">{invoice.code}</span>
-                            <span className="topup-history-tokens">{compact(invoice.tokens, locale)} {t.tokens} · {invoice.name || "—"}</span>
+                            <span className="topup-history-tokens">{invoice.tokens === 0 ? t.unlimited : compact(invoice.tokens, locale)} {t.tokens} · {invoice.name || "—"}</span>
                           </div>
                           <div className="topup-history-side">
                             <span className="topup-history-amount">{rupiah(invoice.amount)}</span>

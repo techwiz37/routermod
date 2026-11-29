@@ -11,7 +11,7 @@ export async function POST() {
 
   try {
     await killAppProcesses();
-  } catch { /* best effort */ }
+  } catch {  }
 
   spawnUpdaterAndExit();
 

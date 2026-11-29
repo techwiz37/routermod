@@ -28,7 +28,6 @@ export default function ModelAvailabilityBadge() {
       const res = await fetch("/api/models/availability");
       if (res.ok) setData(await res.json());
     } catch {
-      /* keep the last known status */
     } finally {
       setLoading(false);
     }
@@ -95,11 +94,9 @@ export default function ModelAvailabilityBadge() {
           if (next && triggerRef.current) {
             const rect = triggerRef.current.getBoundingClientRect();
             const gap = 12;
-            const headerH = 74; // header + card padding
+            const headerH = 74;
             const roomAbove = rect.top - gap;
             const roomBelow = window.innerHeight - rect.bottom - gap;
-            // Open upward when there is not enough room below but more room
-            // above, so the panel never spills past the screen edge.
             const up = roomBelow < headerH + 180 && roomAbove > roomBelow;
             setDropUp(up);
             setMaxListH(Math.max(120, Math.min(300, (up ? roomAbove : roomBelow) - headerH)));

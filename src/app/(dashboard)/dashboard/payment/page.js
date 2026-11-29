@@ -130,8 +130,6 @@ export default function PaymentMutasiPage() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (gopayConnected) loadMutasi(range);
-    // Only react to the connection or the selected range; loadMutasi also
-    // changes when `data` changes, which must not re-trigger a fetch loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gopayConnected, range]);
 
@@ -344,7 +342,7 @@ export default function PaymentMutasiPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="flex min-w-0 flex-col gap-2">
         <p className="an-eyebrow">
           <span className="an-num">03</span>
@@ -359,7 +357,7 @@ export default function PaymentMutasiPage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid media-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label="QRIS"

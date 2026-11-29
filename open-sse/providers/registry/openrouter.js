@@ -46,7 +46,6 @@ export default {
     { id: "typesafe/jev-1.13", name: "Jev 1.13", kind: "systemone" },
   ],
   serviceKinds: ["llm","embedding","tts","imageToText","video","systemone"],
-  // System One decision API (TypeSafe-compatible): https://openrouter.ai/docs/guides/community/typesafe-sdk
   systemoneConfig: {
     baseUrl: "https://openrouter.ai/api/v1/systemone",
     headers: {"HTTP-Referer":"https://endpoint-proxy.local","X-Title":"Endpoint Proxy"},
@@ -66,8 +65,6 @@ export default {
     baseUrl: "https://openrouter.ai/api/v1/images/generations",
     headers: {"HTTP-Referer":"https://endpoint-proxy.local","X-Title":"Endpoint Proxy"},
   },
-  // Async video jobs (POST /videos → { id, status }, GET /videos/{id} polls).
-  // Docs: https://openrouter.ai/docs/api/api-reference/videos
   videoConfig: {
     baseUrl: "https://openrouter.ai/api/v1/videos",
     headers: {"HTTP-Referer":"https://endpoint-proxy.local","X-Title":"Endpoint Proxy"},

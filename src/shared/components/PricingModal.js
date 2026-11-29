@@ -94,7 +94,7 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-bg-base border border-border rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
+        {}
         <div className="p-4 border-b border-border flex items-center justify-between">
           <h2 className="text-xl font-semibold">Pricing Configuration</h2>
           <button
@@ -105,13 +105,13 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
           </button>
         </div>
 
-        {/* Content */}
+        {}
         <div className="flex-1 overflow-auto p-4">
           {loading ? (
             <div className="text-center py-8 text-text-muted">Loading pricing data...</div>
           ) : (
             <div className="space-y-6">
-              {/* Instructions */}
+              {}
               <div className="bg-bg-subtle border border-border rounded-lg p-3 text-sm">
                 <p className="font-medium mb-1">Pricing Rates Format</p>
                 <p className="text-text-muted">
@@ -120,7 +120,7 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
                 </p>
               </div>
 
-              {/* Pricing Tables */}
+              {}
               {allProviders.map(provider => {
                 const models = Object.keys(pricingData[provider]).sort();
                 return (
@@ -174,7 +174,7 @@ export default function PricingModal({ isOpen, onClose, onSave }) {
           )}
         </div>
 
-        {/* Footer */}
+        {}
         <div className="p-4 border-t border-border flex items-center justify-between gap-2">
           <button
             onClick={handleReset}

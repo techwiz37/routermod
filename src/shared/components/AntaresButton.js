@@ -3,10 +3,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares button — login-page button shape (1px border, 10px radius,
- * 44px touch target on mobile) instead of the neobrutalism hard shadow.
- */
 export default function AntaresButton({
   children,
   variant = "primary",

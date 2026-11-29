@@ -8,7 +8,6 @@ import { translate } from "@/i18n/runtime";
 import { readJailbreakMarkdown } from "@/shared/utils/jailbreakMarkdown";
 
 const PAGE_SIZE = 5;
-// Keep the existing panel styling, but resolve its surfaces/text in the active theme.
 const PANEL_THEME = {
   "--t-bg": "var(--color-bg)",
   "--t-card": "var(--color-surface)",
@@ -131,7 +130,7 @@ export default function JailbreakCard({
 
   const handleUpload = async (event) => {
     const file = event.target.files?.[0];
-    event.target.value = ""; // Allow selecting the same file again after editing it.
+    event.target.value = "";
     if (!file || !model) return;
     const version = ++editorVersion.current;
     setReadingFile(true);
@@ -225,7 +224,7 @@ export default function JailbreakCard({
     <div className="an-panel an-scope mb-3" style={PANEL_THEME}>
       <div className="an-panel-pad">
 
-        {/* ── Header ── */}
+        {}
         <div className="mb-4 flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="an-panel-ico" aria-hidden>
@@ -250,7 +249,7 @@ export default function JailbreakCard({
           </div>
         </div>
 
-        {/* ── How it works ── */}
+        {}
         <details className="mb-4 group rounded-xl border border-border/60 bg-bg/50">
           <summary className="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted hover:text-text-base">
             <span className="material-symbols-outlined text-[14px]">help_outline</span>
@@ -270,7 +269,7 @@ export default function JailbreakCard({
           </div>
         </details>
 
-        {/* ── Model picker ── */}
+        {}
         <label className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted" htmlFor={`${fieldId}-model`}>
           {translate("Target model")}
         </label>
@@ -292,7 +291,7 @@ export default function JailbreakCard({
           />
         </div>
 
-        {/* ── Template browser ── */}
+        {}
         <p className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">
           {translate("Instruction source")}
           {loadingTemplates && (
@@ -303,7 +302,7 @@ export default function JailbreakCard({
           )}
         </p>
 
-        {/* Template toggle button */}
+        {}
         <div className="mb-2 grid min-w-0 grid-cols-1 gap-2 min-[360px]:grid-cols-2">
         <button
           type="button"
@@ -355,7 +354,7 @@ export default function JailbreakCard({
         )}
         {error && <p role="alert" className="mb-3 text-sm text-text-base">{translate(error)}</p>}
 
-        {/* Template list panel */}
+        {}
         {showTemplateList && (
           <div id={`${fieldId}-templates`} className="mb-4 rounded-xl border border-border/70 bg-bg overflow-hidden">
             {templatesError && (
@@ -366,7 +365,7 @@ export default function JailbreakCard({
                 </button>
               </div>
             )}
-            {/* Search */}
+            {}
             <div className="border-b border-border/50 px-3 py-2">
               <label htmlFor={`${fieldId}-search`} className="mb-1 block text-xs text-text-muted">{translate("Search templates")}</label>
               <div className="relative">
@@ -385,7 +384,7 @@ export default function JailbreakCard({
               </div>
             </div>
 
-            {/* Items */}
+            {}
             <div className="divide-y divide-border/40">
               {pagedTemplates.length === 0 ? (
                 <p className="px-3 py-4 text-center text-xs text-text-muted">{translate("No templates found.")}</p>
@@ -419,7 +418,7 @@ export default function JailbreakCard({
               ))}
             </div>
 
-            {/* Pagination */}
+            {}
             {totalPages > 1 && (
               <div className="border-t border-border/50 flex items-center justify-between px-3 py-2">
                 <button
@@ -449,7 +448,7 @@ export default function JailbreakCard({
           </div>
         )}
 
-        {/* ── Text editor ── */}
+        {}
         <label htmlFor={`${fieldId}-instructions`} className="mb-2 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">
           <span>{translate("Jailbreak instructions")}</span>
           <span className="font-normal normal-case tracking-normal text-text-muted">{customText.length} {translate("characters")}</span>
@@ -464,7 +463,7 @@ export default function JailbreakCard({
           className="an-input system-prompt-textarea min-h-[132px] w-full resize-y !rounded-xl !border-border/80 !bg-bg text-sm leading-6 placeholder:text-text-muted/45 focus:!border-primary/70 disabled:opacity-50"
         />
 
-        {/* Status line */}
+        {}
         {model && (
           <div className="mt-2 flex items-center gap-2">
             {isActive && !dirty && (
@@ -482,7 +481,7 @@ export default function JailbreakCard({
           </div>
         )}
 
-        {/* ── Actions ── */}
+        {}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -509,7 +508,7 @@ export default function JailbreakCard({
         </div>
       </div>
 
-      {/* ── Preview modal ── */}
+      {}
       {previewOpen && createPortal(
         <dialog
           ref={previewRef}

@@ -5,10 +5,18 @@ import { maskApiKey } from "@/shared/utils/customApiKey.js";
 import { KEY_SESSION_COOKIE } from "@/lib/auth/keySession.js";
 
 const TOP_LIMIT = 10;
-// The administrator key must never appear in the public leaderboard.
-const ADMIN_KEY = "rmod-b77h6hsn";
 
 export const dynamic = "force-dynamic";
+
+async function getAdminKey() {
+  try {
+    const db = await getAdapter();
+    const row = db.get(`SELECT key FROM apiKeys ORDER BY createdAt ASC, id ASC LIMIT 1`);
+    return row?.key || null;
+  } catch {
+    return null;
+  }
+}
 
 function json(body, status = 200) {
   return NextResponse.json(body, {
@@ -32,13 +40,10 @@ export async function GET(request) {
     if (!(await activeKey(sessionKey))) {
       return json({ error: "Sesi key tidak valid. Masukkan API key kembali." }, 401);
     }
-    // Key owner names are not public. Only the administrator gets them; every
-    // other session sees the mask only, so the leaderboard can't be used to
-    // enumerate customers.
-    const isAdmin = sessionKey === ADMIN_KEY;
+    const adminKey = await getAdminKey();
+    const isAdmin = !!adminKey && sessionKey === adminKey;
 
     const db = await getAdapter();
-    // All-time totals: every request ever recorded, not a rolling window.
     const models = db.all(
       `SELECT model,
               COUNT(*) AS requests,
@@ -66,7 +71,7 @@ export async function GET(request) {
        GROUP BY u.apiKey, k.name
        ORDER BY requests DESC, tokens DESC, u.apiKey ASC
        LIMIT ?`,
-      [ADMIN_KEY, TOP_LIMIT]
+      [adminKey || "", TOP_LIMIT]
     );
 
     const totals = db.get(

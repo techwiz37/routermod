@@ -20,7 +20,6 @@ export default function Navigation() {
     { label: t("navStart"), href: "#get-started", icon: "rocket_launch" },
   ];
 
-  // Lock body scroll while the sidebar is open.
   useEffect(() => {
     if (!open) return undefined;
     const prev = document.body.style.overflow;
@@ -30,7 +29,6 @@ export default function Navigation() {
     };
   }, [open]);
 
-  // Close on Escape.
   useEffect(() => {
     if (!open && !langOpen) return undefined;
     const onKey = (e) => {
@@ -57,7 +55,7 @@ export default function Navigation() {
     <>
       <nav className="landing-topbar fixed top-0 z-50 w-full border-b border-[var(--l-line)] bg-[var(--l-bg-veil)] backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-none items-center justify-between gap-3 px-5 sm:px-8">
-          {/* Brand */}
+          {}
           <button
             type="button"
             onClick={() => router.push("/landing")}
@@ -77,7 +75,7 @@ export default function Navigation() {
             </span>
           </button>
 
-          {/* Desktop links */}
+          {}
           <div className="hidden items-center gap-7 md:flex">
             {LINKS.map((l) => (
               <a
@@ -90,9 +88,9 @@ export default function Navigation() {
             ))}
           </div>
 
-          {/* Actions */}
+          {}
           <div className="flex items-center gap-2">
-            {/* Language selector */}
+            {}
             <div className="relative">
               <button
                 type="button"
@@ -202,7 +200,7 @@ export default function Navigation() {
         </div>
       </nav>
 
-      {/* Mobile sidebar */}
+      {}
       <div
         className={`fixed inset-0 z-[60] md:hidden ${open ? "" : "pointer-events-none"}`}
         aria-hidden={!open}
@@ -223,7 +221,7 @@ export default function Navigation() {
             open ? "translate-x-0" : "translate-x-full"
           }`}
         >
-          {/* Sidebar header */}
+          {}
           <div className="flex items-center justify-between border-b border-[var(--l-line)] px-4 py-3.5">
             <div className="flex items-center gap-2.5">
               <span className="an-ic !size-8 !w-8 !h-8" aria-hidden>
@@ -248,7 +246,7 @@ export default function Navigation() {
             </button>
           </div>
 
-          {/* Sidebar nav */}
+          {}
           <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
             <p className="px-2 pb-1.5 pt-1 font-mono text-[9.5px] uppercase tracking-[0.16em] text-[var(--l-dim)]">
               {t("navSection")}
@@ -349,7 +347,7 @@ export default function Navigation() {
             </div>
           </nav>
 
-          {/* Sidebar footer */}
+          {}
           <div className="border-t border-[var(--l-line)] p-3">
             <button
               type="button"

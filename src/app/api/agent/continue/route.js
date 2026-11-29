@@ -1,6 +1,3 @@
-// "Lanjutkan" should keep working in the background: the server picks the
-// session up, sends the continue prompt to the model by itself and keeps the
-// run alive - the browser only follows along.
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { createRun } from "@/lib/agent/runs";
@@ -25,7 +22,6 @@ export async function POST(request) {
       return NextResponse.json({ error: "Project belum dipilih" }, { status: 400 });
     }
 
-    // The history of the session is the context for the continue run.
     let baseLog = [];
     if (sessionId) {
       try {
@@ -49,10 +45,8 @@ export async function POST(request) {
     messages.push({ role: "user", content: CONTINUE_PROMPT });
 
     const run = createRun({ project, sessionId, providerId, model });
-    // The session log is kept: the continue turn is appended, not replacing it.
     run.baseLog = baseLog;
 
-    // Hand the work to the agent - in the background.
     const port = process.env.PORT || "1337";
     const cookie = request.headers.get("cookie") || "";
     const headers = { "Content-Type": "application/json" };

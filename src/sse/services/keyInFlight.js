@@ -1,13 +1,6 @@
 import { trackKeyInFlight } from "@/lib/db/repos/keyUsageRepo.js";
 import { extractClientApiKey } from "./keyAccess.js";
 
-/**
- * Counts a request as "in flight" for its API key until the response body is
- * fully consumed (or cancelled). Streaming responses stay counted for their
- * whole lifetime, which is what the dashboard's "in flight" number means.
- *
- * Returns the original response untouched when the request carries no key.
- */
 export function trackKeyInFlightResponse(request, response) {
   const apiKey = extractClientApiKey(request);
   if (!apiKey || !response) return response;

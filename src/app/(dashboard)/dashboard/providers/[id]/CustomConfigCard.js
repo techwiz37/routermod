@@ -80,9 +80,6 @@ export default function CustomConfigCard({ providerId, showWhenEmpty = false }) 
     setRows(Object.entries(builtin).map(([name, value]) => ({ name, value })));
   };
 
-  // Providers without registry headers still get the card when it is used as
-  // one of the three config cards on the provider page: the user can add their
-  // own headers from an empty list.
   if (!showWhenEmpty && Object.keys(builtin).length === 0 && !hasOverride) return null;
 
   return (

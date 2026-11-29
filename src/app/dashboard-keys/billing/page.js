@@ -28,7 +28,6 @@ function usd4(value) {
   return `$${new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value || 0)}`;
 }
 
-// Compact label for the daily bars so narrow columns never overlap.
 function usdShort(value) {
   const amount = value || 0;
   if (amount >= 100) return `$${Math.round(amount)}`;
@@ -86,8 +85,6 @@ export default function BillingPage() {
   const [error, setError] = useState("");
   const [, setLocaleVersion] = useState(0);
 
-  // Keep the app-wide preloader up until the first payload arrives; there is no
-  // second inline loading state (it only flashed between preloader and content).
   usePageReady(loading);
 
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);

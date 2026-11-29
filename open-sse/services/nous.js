@@ -8,10 +8,6 @@ export const NOUS_AGENT_KEY_URL = `${NOUS_PORTAL_BASE_URL}/api/oauth/agent-key`;
 export const NOUS_OAUTH_CLIENT_ID = "hermes-cli";
 export const NOUS_OAUTH_SCOPE = "inference:invoke inference:mint_agent_key";
 
-// Use a current free-tier text model for the one-token credential probe so
-// validating a Portal key or OAuth token never consumes paid credits. Only
-// successful inference proves the Bearer credential was accepted; Nous can
-// return 4xx responses before authentication (e.g. 402 when Authorization is absent).
 export const NOUS_VALIDATION_MODEL = "poolside/laguna-xs-2.1:free";
 
 const asPositiveInteger = (value) => {
@@ -36,11 +32,6 @@ const getRawModels = (payload) => {
 const isZeroPrice = (value) =>
   value !== null && value !== undefined && Number(value) === 0;
 
-/**
- * Normalize the OpenAI-style Nous catalogue for 9router model selectors.
- * The live endpoint also returns embedding and image-only entries, which are
- * not valid chat models and must not be offered by the LLM route.
- */
 export function normalizeNousModels(payload) {
   return getRawModels(payload)
     .filter(isTextCapable)
@@ -64,15 +55,9 @@ export function normalizeNousModels(payload) {
       };
     })
     .filter(Boolean)
-    // Keep first-party Nous models prominent while preserving upstream order
-    // within both first-party and third-party groups (Array#sort is stable).
     .sort((a, b) => Number(!a.id.startsWith("nousresearch/")) - Number(!b.id.startsWith("nousresearch/")));
 }
 
-/**
- * Return the live zero-cost text catalogue used by the provider detail page,
- * sorted by contextLength descending so the largest windows appear first.
- */
 export function normalizeNousFreeModels(payload) {
   const freeModels = getRawModels(payload).filter((model) => {
     const contextLength = asPositiveInteger(
@@ -89,11 +74,6 @@ export function normalizeNousFreeModels(payload) {
   );
 }
 
-/**
- * Build the credential probe shared by initial validation and saved-connection
- * tests. Nous exposes /models publicly, so only an authenticated inference
- * request can prove that a Portal API key or OAuth token is accepted.
- */
 export function createNousApiKeyProbe(apiKey) {
   return {
     url: NOUS_CHAT_COMPLETIONS_URL,

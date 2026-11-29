@@ -1,19 +1,3 @@
-/**
- * Kiro-specific constants and helpers.
- *
- * Mirrors the behaviour of `internal/translator/kiro/common/constants.go` and
- * `internal/translator/kiro/claude/kiro_claude_request.go` from the
- * CLIProxyAPIPlus reference implementation, scoped down to what 9router needs:
- *
- *   - `-agentic` model suffix detection + chunked-write system prompt
- *   - reasoning / thinking trigger detection (Anthropic-Beta header,
- *     Claude `thinking`, OpenAI `reasoning_effort`, AMP/Cursor magic tag)
- *   - schema-specific native effort fields for supported GPT and Claude models
- *   - legacy `<thinking_mode>` system-prompt injection for other models
- *
- * Kiro upstream does not advertise `-agentic` model IDs; they are a 9router
- * fiction. The suffix is stripped before the request leaves this process.
- */
 
 import { extractThinking, parseSuffix } from "../translator/concerns/thinkingUnified.js";
 import { effortToBudget } from "../translator/concerns/thinking.js";
@@ -25,59 +9,37 @@ export const KIRO_TOOL_DESCRIPTION_MAX_LENGTH = 10237;
 export const KIRO_TOOL_ID_MAX_LENGTH = 64;
 export const KIRO_CODEWHISPERER_TARGET =
   "AmazonCodeWhispererStreamingService.GenerateAssistantResponse";
-// 400 is included: a malformed body on one surface (e.g. a missing/absent
-// profileArn on runtime legacy) is often accepted on the CodeWhisperer/Q
-// surface, which adds the AWS JSON target header. Without this, a single 400
-// was terminal and surfaced as "Improperly formed request" to the client.
 export const KIRO_ENDPOINT_FALLBACK_STATUSES = new Set([400, 401, 403, 404]);
-// Kiro's runtime occasionally reports an over-limit / deeply nested transcript
-// as a generic REQUEST_BODY_INVALID instead of CONTENT_LENGTH_EXCEEDS_THRESHOLD.
-// Only retry-with-compaction when there is a real history to shrink: a short,
-// genuinely malformed request must not spend two more upstream calls.
-// parseUpstreamError() keeps only `message`, so match both the reason code and
-// the human-readable text Kiro sends.
 export const KIRO_BODY_INVALID_RETRY_PATTERNS = Object.freeze([
   /REQUEST_BODY_INVALID/i,
   /improperly formed request/i,
 ]);
 export const KIRO_BODY_INVALID_MIN_TURNS = 8;
 export const KIRO_MACHINE_ID = "kiro-desktop";
-// Regions the Kiro runtime data plane serves. Only one of these may be spliced
-// into the hostname that receives the bearer token.
 export const KIRO_RUNTIME_REGIONS = new Set(["us-east-1", "eu-central-1"]);
 
-// Generic reasoning fields are not members of GenerateAssistantResponse.
-// Kiro thinking intent is carried in content or additionalModelRequestFields.
 export const KIRO_UNSUPPORTED_THINKING_FIELDS = Object.freeze([
   "thinking", "reasoning", "reasoning_effort", "thinkingConfig",
   "enable_thinking", "thinking_budget", "output_config", "think",
 ]);
 
-// Public default CodeWhisperer profile ARNs (us-east-1), keyed by auth method.
-// Used when an account cannot resolve its own profileArn. Builder ID and social
-// (Google/GitHub) sign-ins map to different shared profiles.
 export const KIRO_DEFAULT_PROFILE_ARNS = {
   "builder-id": "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX",
   social: "arn:aws:codewhisperer:us-east-1:699475941385:profile/EHGA3GRVQMUK",
 };
 
-// Back-compat single default (Builder ID).
 export const KIRO_DEFAULT_PROFILE_ARN = KIRO_DEFAULT_PROFILE_ARNS["builder-id"];
 
-/** Resolve the shared default profileArn for a given auth method. */
 export function resolveDefaultProfileArn(authMethod) {
   const social = authMethod === "google" || authMethod === "github";
   return social ? KIRO_DEFAULT_PROFILE_ARNS.social : KIRO_DEFAULT_PROFILE_ARNS["builder-id"];
 }
 
-// Client fingerprint of the Kiro IDE build this proxy mirrors. AWS rejects
-// older client versions with "This version of Kiro is no longer supported".
 export const KIRO_IDE_VERSION = process.env.KIRO_IDE_VERSION || "1.5.11";
 export const KIRO_STREAMING_SDK_VERSION = "1.0.39";
 export const KIRO_UA_OS = "win32#10.0.26200";
 export const KIRO_UA_NODE = "22.21.1";
 
-/** Kiro IDE-shaped User-Agent pair, with a stable per-account machine id. */
 export function buildKiroUserAgentHeaders(machineId) {
   const ide = `KiroIDE-${KIRO_IDE_VERSION}-${machineId}`;
   return {
@@ -88,37 +50,11 @@ export function buildKiroUserAgentHeaders(machineId) {
 
 export const KIRO_THINKING_BUDGET_DEFAULT = 16000;
 
-/**
- * Anthropic date-suffixed snapshot id, e.g. `claude-sonnet-4-5-20250929`.
- * Kiro's data plane only accepts the dotted alias (`claude-sonnet-4.5`).
- */
 const ANTHROPIC_SNAPSHOT_SUFFIX = /-\d{8}$/;
 
-/**
- * Fold an Anthropic model id onto the Kiro upstream alias.
- *
- * Anthropic and Kiro disagree on id spelling: Anthropic ships
- * `claude-sonnet-4-5-20250929` / `claude-opus-4-5`, while Kiro's
- * `GenerateAssistantResponse` only accepts `claude-sonnet-4.5` and answers
- * anything else with `400 INVALID_MODEL_ID`.
- *
- * Clients that speak the Anthropic Messages API (Claude Code, cc-switch, …)
- * send the Anthropic spelling, so the raw id has to be folded onto the Kiro
- * alias before the request leaves this process. Matching is keyword-based
- * rather than an exact-id table: snapshot suffixes and future minor revisions
- * would otherwise fall through and 400 upstream.
- *
- * Unknown ids are returned untouched so operators can still pass through
- * models Kiro adds ahead of this list.
- *
- * @param {string} model
- * @returns {string}
- */
 export function normalizeKiroUpstreamModelId(model) {
   if (typeof model !== "string" || model === "") return model;
 
-  // Live catalog IDs are already wire IDs. Do not fold new model versions
-  // onto older defaults just because they belong to a known family.
   if (/^(?:(?:deepseek|glm|kimi|gpt|grok|minimax)[-/]?[a-z-]*\d|qwen\d)/i.test(model)) return model;
 
   const id = model.toLowerCase().replace(ANTHROPIC_SNAPSHOT_SUFFIX, "");
@@ -160,10 +96,6 @@ export function normalizeKiroUpstreamModelId(model) {
   return model;
 }
 
-/**
- * Resolve a Kiro model after consuming the generic model(level) suffix.
- * The suffix is a 9router request override, not part of Kiro's upstream model id.
- */
 export function resolveKiroModelIntent(model) {
   const { cleanModel, override } = parseSuffix(model);
   return {
@@ -173,7 +105,6 @@ export function resolveKiroModelIntent(model) {
   };
 }
 
-/** Apply a parsed model(level) override without mutating the caller's body. */
 export function applyKiroThinkingOverride(body, override) {
   if (!override) return body;
 
@@ -193,11 +124,6 @@ export function applyKiroThinkingOverride(body, override) {
   return next;
 }
 
-// Optional prompt decoration. Off by default: a request with no configured
-// system prompt must reach Kiro with only the client's own turns. The Kiro
-// client-version gate needs no synthetic context/persona block, and the old
-// always-on `[Context: Current time is …]` / chunked-write protocol made plain
-// models behave as if a system prompt had been configured.
 function kiroEnvFlag(name) {
   return /^(1|on|true|yes)$/i.test(String(process.env[name] || ""));
 }
@@ -259,20 +185,6 @@ WRONG: Generating massive code blocks without chunking -> TIMEOUT
 REMEMBER: When in doubt, write LESS per operation. Multiple small operations > one large operation.
 `.trim();
 
-/**
- * Resolve the Kiro thinking budget requested by a client.
- *
- * Reuses the shared thinkingUnified parser (extractThinking) so every client
- * shape (Claude output_config.effort / thinking.budget_tokens, OpenAI
- * reasoning_effort / reasoning.effort, Gemini, Qwen) maps consistently. Explicit
- * `none`/`off`/disabled wins and returns null (no prefix injected).
- * buildThinkingSystemPrefix performs Kiro's final 1..32000 clamp.
- *
- * @param {object} body OpenAI/Claude-shaped request body
- * @param {object} [headers] Original inbound HTTP headers (case-insensitive)
- * @param {string} [model] Model id the caller asked for
- * @returns {number|null} budget to inject, or null when thinking is disabled
- */
 export function resolveKiroThinkingBudget(body, headers, model) {
   const cfg = extractThinking(body);
   if (cfg) {
@@ -308,8 +220,6 @@ function parseClaudeVersion(model) {
   return { major: Number(match[1]), minor: match[2] === undefined ? null : Number(match[2]) };
 }
 
-// Kiro effort tiers per model (kiro.dev docs + live additionalModelRequestFieldsSchema):
-// 4.6 Claude models cap at low|medium|high|max; 4.7+ add xhigh. Unknown models stay conservative.
 function kiroModelLacksXhigh(model) {
   const v = parseClaudeVersion(model);
   return !v || (v.major === 4 && v.minor !== null && v.minor <= 6);
@@ -337,7 +247,6 @@ function extractKiroGptEffortLevel(body) {
   if (typeof effort !== "string") return null;
   const normalized = effort.toLowerCase();
   if (normalized === "max") return "xhigh";
-  // Kiro CLI does not advertise an explicit GPT "none" wire value; omit it.
   if (["low", "medium", "high", "xhigh"].includes(normalized)) {
     return normalized;
   }
@@ -350,10 +259,8 @@ export function buildKiroAdditionalModelRequestFields(body, effortPath = "output
     : extractKiroEffortLevel(body, model);
   if (!effort) return undefined;
   if (effortPath === "reasoning") {
-    // Mirrors Kiro CLI/KAS buildEffortRequestFields("reasoning") for GPT.
     return { reasoning: { effort } };
   }
-  // Mirrors Kiro CLI/KAS buildEffortRequestFields("output_config").
   return {
     thinking: { type: "adaptive", display: "summarized" },
     output_config: { effort },
@@ -371,9 +278,6 @@ export function resolveKiroEffortPath(model) {
   if (!v) return null;
   const { major, minor } = v;
   const dateSuffixMinor = minor !== null && minor >= 1000;
-  // Kiro rejected additionalModelRequestFields on legacy 4.5 models in live smoke.
-  // Default future Claude/Kiro models to supported so new model releases do not
-  // need a code allowlist update.
   return major < 4 || (major === 4 && (minor === null || minor <= 5 || dateSuffixMinor))
     ? null
     : "output_config";
@@ -394,85 +298,28 @@ export function buildKiroAdditionalModelRequestFieldsForModel(body, model) {
   return buildKiroAdditionalModelRequestFields(body, effortPath, model);
 }
 
-/**
- * Detect whether an inbound request is asking for reasoning / thinking output.
- * Thin wrapper over resolveKiroThinkingBudget (single source of truth).
- *
- * @param {object} body OpenAI-shaped request body (post-translation)
- * @param {object} [headers] Original inbound HTTP headers (case-insensitive)
- * @param {string} [model] Model id the caller asked for (post-strip ok)
- * @returns {boolean}
- */
 export function isThinkingEnabled(body, headers, model) {
   return resolveKiroThinkingBudget(body, headers, model) !== null;
 }
 
-/**
- * Detect whether a model id refers to a 9router synthetic agentic variant.
- * Agentic variants share the same upstream model as the base; the only
- * difference is the chunked-write system prompt this module injects.
- *
- * @param {string} model
- * @returns {boolean}
- */
 export function isAgenticModel(model) {
   return typeof model === "string" && model.endsWith(KIRO_AGENTIC_SUFFIX);
 }
 
-/**
- * Strip the `-agentic` suffix from a model id, leaving the upstream-real id.
- *
- * @param {string} model
- * @returns {string}
- */
 export function stripAgenticSuffix(model) {
   if (!isAgenticModel(model)) return model;
   return model.slice(0, -KIRO_AGENTIC_SUFFIX.length);
 }
 
-/**
- * Detect whether a model id is a 9router synthetic thinking variant
- * (e.g. `claude-sonnet-4.5-thinking`). Same upstream model as the base; the
- * only difference is `<thinking_mode>enabled</thinking_mode>` injection.
- *
- * Note: real Kiro thinking-capable variants exist (e.g. `kimi-k2-thinking` in
- * other providers), but for the `kr/` namespace there is no `-thinking`
- * model on Kiro upstream. Treat the suffix as a synthetic alias.
- *
- * @param {string} model Model id with `-agentic` already stripped
- * @returns {boolean}
- */
 export function isThinkingModel(model) {
   return typeof model === "string" && model.endsWith(KIRO_THINKING_SUFFIX);
 }
 
-/**
- * Strip the `-thinking` suffix from a model id.
- *
- * @param {string} model
- * @returns {string}
- */
 export function stripThinkingSuffix(model) {
   if (!isThinkingModel(model)) return model;
   return model.slice(0, -KIRO_THINKING_SUFFIX.length);
 }
 
-/**
- * Resolve a 9router model id to the real upstream Kiro model id, plus flags
- * describing which behaviours the suffixes implied.
- *
- *   resolveKiroModel("claude-sonnet-4.5-thinking-agentic")
- *     => { upstream: "claude-sonnet-4.5", agentic: true, thinking: true }
- *   resolveKiroModel("claude-sonnet-4.5-thinking")
- *     => { upstream: "claude-sonnet-4.5", agentic: false, thinking: true }
- *   resolveKiroModel("claude-sonnet-4.5-agentic")
- *     => { upstream: "claude-sonnet-4.5", agentic: true, thinking: false }
- *   resolveKiroModel("claude-sonnet-4.5")
- *     => { upstream: "claude-sonnet-4.5", agentic: false, thinking: false }
- *
- * @param {string} model
- * @returns {{ upstream: string, agentic: boolean, thinking: boolean }}
- */
 export function resolveKiroModel(model) {
   let upstream = model;
   let agentic = false;
@@ -488,12 +335,6 @@ export function resolveKiroModel(model) {
   return { upstream: normalizeKiroUpstreamModelId(upstream), agentic, thinking };
 }
 
-/**
- * Build the magic system-prompt prefix that turns Kiro reasoning on.
- * Same shape as CLIProxyAPIPlus.
- *
- * @param {number} [budget=KIRO_THINKING_BUDGET_DEFAULT]
- */
 export function buildThinkingSystemPrefix(budget = KIRO_THINKING_BUDGET_DEFAULT) {
   const safeBudget = Math.max(1, Math.min(32000, Number(budget) || KIRO_THINKING_BUDGET_DEFAULT));
   return `<thinking_mode>enabled</thinking_mode>\n<max_thinking_length>${safeBudget}</max_thinking_length>`;

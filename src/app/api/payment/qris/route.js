@@ -44,7 +44,7 @@ export async function POST(request) {
       qrisUpdatedAt: new Date().toISOString(),
     });
     let previewDataUrl = "";
-    try { previewDataUrl = await renderQrDataUrl(template); } catch { /* preview is optional */ }
+    try { previewDataUrl = await renderQrDataUrl(template); } catch {  }
     return NextResponse.json({
       ok: true,
       qris: {

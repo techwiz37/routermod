@@ -15,8 +15,6 @@ const SOCKET = join(BASE, "control.sock");
 const DB_PATH = process.env.ROUTERMOD_WA_DB || "/root/.routermod/db/whatsapp.sqlite";
 const PAIRING_INTERVAL_MS = 150 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 20 * 60 * 1000;
-// After a restart, alerts queued while the bot was down are already stale.
-// Drop anything older than this so reconnecting does not spam the recipient.
 const STALE_NOTIFICATION_MS = 3 * 60 * 1000;
 
 let sock = null;
@@ -28,10 +26,6 @@ let pairingInFlight = false;
 let resetting = false;
 let rateLimitedUntil = 0;
 let nextPairingAt = 0;
-// Rich HTML via botForwardedMessage/GenAI primitives is not reliably rendered
-// by WhatsApp clients: Android shows a Download prompt and iOS refuses to
-// display it at all. Keep the builder for experimentation, but use plain
-// WhatsApp-formatted text by default because it works on every platform.
 const USE_RICH_MESSAGES = true;
 let richModelsDisabled = false;
 let queueTimer = null;
@@ -160,8 +154,6 @@ async function processQueue() {
       } catch (error) {
         if (sock !== active) break;
         const attempts = (row.attempts || 0) + 1;
-        // Keep failed rows so the dashboard can report a real delivery failure
-        // instead of silently dropping the alert after three attempts.
         db.prepare("UPDATE message_queue SET attempts = ?, last_error = ? WHERE id = ?")
           .run(attempts, error.message, row.id);
         log.error(`send failed for queue #${row.id}: ${error.message}`);
@@ -203,11 +195,11 @@ async function startBot() {
   pairingReady = false;
   stopQueue();
   if (sock) {
-    try { await sock.disconnect(); } catch (e) { /* best effort */ }
+    try { await sock.disconnect(); } catch (e) {  }
     sock = null;
   }
   if (store) {
-    try { await store.destroy(); } catch (e) { /* best effort */ }
+    try { await store.destroy(); } catch (e) {  }
     store = null;
   }
   if (generation !== activeGeneration) return;
@@ -255,7 +247,6 @@ async function startBot() {
     const parts = messageText(event.message).split(/\s+/);
     const command = parts[0]?.toLowerCase();
     if (command !== ".models" && command !== ".keys") return;
-    // ".models kr" filters to models whose provider/id contains "kr".
     const query = parts.slice(1).join(" ").trim().toLowerCase();
     const chatJid = event.key?.remoteJid;
     if (!chatJid) return;
@@ -280,7 +271,6 @@ async function startBot() {
           return;
         }
       } else if (command === ".models") {
-        // .models accessible to all group members
       }
 
       await sendText(chatJid, command === ".models"
@@ -299,10 +289,8 @@ async function startBot() {
         }
       } catch (error) {
         log.error(`${command} failed: ${error.message}`);
-        // Best effort only: if the session dropped mid-command the error report
-        // itself cannot be delivered, and must not become an unhandled reject.
         try { await sendText(chatJid, `Gagal mengambil data: ${error.message}`); }
-        catch { /* session unavailable */ }
+        catch {  }
       }
     } finally {
       commandInFlight.delete(commandKey);
@@ -353,8 +341,8 @@ async function requestPairing(number, fresh) {
       pairingInFlight = false;
       rateLimitedUntil = 0;
       nextPairingAt = 0;
-      if (sock) { try { await sock.disconnect(); } catch (e) { /* best effort */ } sock = null; }
-      if (store) { try { await store.destroy(); } catch (e) { /* best effort */ } store = null; }
+      if (sock) { try { await sock.disconnect(); } catch (e) {  } sock = null; }
+      if (store) { try { await store.destroy(); } catch (e) {  } store = null; }
       rmSync(SESSION, { recursive: true, force: true });
       mkdirSync(SESSION, { recursive: true, mode: 0o700 });
       mkdirSync(dirname(NUMBER_FILE), { recursive: true, mode: 0o700 });
@@ -453,9 +441,6 @@ async function probeModel(id) {
       signal: controller.signal,
     });
     const data = await response.json().catch(() => ({}));
-    // Only a real generated answer counts. The test endpoint also returns
-    // latencyMs on HTTP 429/503/400 failures - treating those as "responding"
-    // is exactly why .models listed models that fail in OpenCode CLI.
     if (data?.ok === true && response.ok && Number.isFinite(data.latencyMs)) {
       return { ms: Math.round(data.latencyMs) };
     }
@@ -475,8 +460,6 @@ function formatLatency(value) {
 }
 
 async function buildModelsReport(query = "") {
-  // Source IDs from the public OpenAI-compatible endpoint so the IDs shown in
-  // .models are exactly the ones clients can actually use with /v1/models.
   const response = await fetch(`http://127.0.0.1:${ROUTER_PORT}/v1/models`, {
     signal: AbortSignal.timeout(20000),
   });
@@ -492,8 +475,6 @@ async function buildModelsReport(query = "") {
     entries.push({ prefix, id });
   }
 
-  // Every .models call re-probes all active models. A probe that does not
-  // answer within 10s is a timeout and is excluded from the report.
   let cursor = 0;
   async function worker() {
     while (true) {
@@ -510,18 +491,12 @@ async function buildModelsReport(query = "") {
   }
   await Promise.all(Array.from({ length: Math.min(20, entries.length) }, worker));
 
-  // Only models that produced a real generated answer (ms measured). Entries
-  // with an HTTP error code (429/503/400...) must never appear as available -
-  // those are exactly the ones that fail when used from OpenCode CLI.
   const reachable = entries.filter((entry) => Number.isFinite(entry.value?.ms));
   const groups = new Map();
   for (const entry of reachable) {
     if (!groups.has(entry.prefix)) groups.set(entry.prefix, []);
     groups.get(entry.prefix).push(entry);
   }
-  // Keep every responding model, but sort each provider's list by latency so
-  // the fastest one sits at the top. Providers are ordered by their fastest
-  // entry as well.
   const latency = (entry) => (Number.isFinite(entry.value?.ms) ? entry.value.ms : Infinity);
   const ordered = [];
   for (const [prefix, list] of groups) {
@@ -554,8 +529,6 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => entities[char]);
 }
 
-// Builds a compact, RouterMod-themed HTML card from the probed model rows.
-// WhatsApp renders a safe subset of HTML inline in an AI-rich response.
 function buildModelsHtml(rows) {
   const groups = new Map();
   for (const [prefix, id, latency] of rows) {
@@ -563,8 +536,6 @@ function buildModelsHtml(rows) {
     groups.get(prefix).push({ id, latency });
   }
 
-  // All behaviour is inline: WhatsApp's renderer may strip <script> tags but
-  // keeps inline event handlers, so the search and Copy buttons stay useful.
   const copyHandler =
     "var t=this.getAttribute('data-id');try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t);}else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');document.body.removeChild(a);}var s=this;s.textContent='Copied';setTimeout(function(){s.textContent='Copy';},1200);}catch(e){}";
   const filterHandler =
@@ -605,9 +576,6 @@ function buildModelsHtml(rows) {
   );
 }
 
-// Rich HTML payload. The HTML itself lives inside a GenAIaeacdsnwHtmlPrimitive
-// in the unifiedResponse - a bare `primitive.text` section makes WhatsApp show
-// an empty forwarded message with a Download button instead of rendering it.
 function buildHtmlApp(html, title) {
   const plainText = html
     .replace(/<[^>]+>/g, " ")
@@ -633,8 +601,6 @@ function buildHtmlApp(html, title) {
       },
     ],
   };
-  // Escape non-ASCII exactly like the known-good builders. Raw UTF-8 in this
-  // JSON makes some clients treat the payload as unverifiable media.
   const encoded = JSON.stringify(unifiedResponse).replace(
     /[\u007f-\uffff]/g,
     (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")
@@ -648,8 +614,6 @@ function buildHtmlApp(html, title) {
       deviceListMetadata: {},
       deviceListMetadataVersion: 2,
       botMetadata: {
-        // Required for the client to recognise this as an AI rich response.
-        // Removing it makes WhatsApp show "versi Anda tidak mendukungnya".
         messageDisclaimerText: title,
         botResponseId: randomUUID(),
         richResponseSourcesMetadata: { sources: [] },
@@ -669,16 +633,11 @@ function buildHtmlApp(html, title) {
       message: {
         richResponseMessage: {
           messageType: 1,
-          // A submessage is REQUIRED: an empty array makes the server ack the
-          // send but silently drop it on the client. Keep it short so it does
-          // not duplicate the card header.
           submessages: [{ messageType: 2, messageText: "Model tersedia · realtime probe" }],
           unifiedResponse: {
             data: Buffer.from(encoded).toString("base64"),
           },
           contextInfo: {
-            // All four fields are required for the rich renderer. Dropping the
-            // forwarding flags makes WhatsApp reject the message as unsupported.
             forwardingScore: 1,
             isForwarded: true,
             forwardedAiBotMessageInfo: { botJid: "0@bot" },
@@ -692,9 +651,6 @@ function buildHtmlApp(html, title) {
 
 async function sendHtmlApp(jid, html, title) {
   if (!sock || !isSockReady) throw new Error("WhatsApp is not connected.");
-  // The <biz><interactive native_flow> companion node is what tells WhatsApp
-  // to render this as an inline AI-rich response. Without it the client shows
-  // a blank forwarded card with a Download button.
   const nativeFlowNode = {
     tag: "biz",
     attrs: {},
@@ -710,9 +666,6 @@ async function sendHtmlApp(jid, html, title) {
   const sent = await sock.message.send(jid, content, {
     customNodes: [nativeFlowNode],
   });
-  // Bypass the Download prompt: resend the identical payload as an edit after
-  // 300ms. WhatsApp then renders the card inline instead of as an attachment.
-  // Failure is non-fatal - the original card is already delivered.
   try {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await sock.message.send(jid, content, {
@@ -724,9 +677,6 @@ async function sendHtmlApp(jid, html, title) {
   }
 }
 
-// Rich first, plain text always as a safety net. If the rich payload is ever
-// rejected we switch to plain text permanently for this process and never
-// retry, so a bad payload cannot loop into reconnect/unlink behaviour.
 async function sendModelsResult(jid, result) {
   if (USE_RICH_MESSAGES && !richModelsDisabled) {
     try {
@@ -895,8 +845,6 @@ function svgText(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => entities[char]);
 }
 
-// Card images are the only rich presentation that renders on both Android and
-// iOS. A plain text message follows it so every ID stays copyable.
 function buildModelsSvg(rows) {
   const groups = new Map();
   for (const [prefix, id, latency] of rows) {
@@ -964,9 +912,6 @@ function buildKeysSvg(items) {
   return svg;
 }
 
-// Native WhatsApp interactive buttons. zapo automatically adds the required
-// <biz><interactive native_flow> companion node for interactiveMessage - adding
-// our own would duplicate it and the server rejects the stanza with error 479.
 async function sendInteractive(jid, content) {
   await sock.message.send(jid, content);
 }
@@ -1233,8 +1178,6 @@ function createControlServer() {
 
 newControllerReady();
 createControlServer();
-// Startup cleanup: a fresh process must not replay alerts that accumulated
-// while the previous one was down.
 {
   const db = getQueueDb();
   try { discardStaleQueue(db); } finally { db.close(); }

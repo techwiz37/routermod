@@ -42,7 +42,7 @@ export default function Footer() {
     <footer className="landing-section relative border-t border-[var(--l-line)] bg-[var(--l-bg-veil-strong)] pb-8 pt-16">
       <div className="mx-auto landing-container">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-5 lg:gap-12">
-          {/* Brand */}
+          {}
           <div className="lg:col-span-2">
             <div className="flex items-center gap-2.5">
               <span className="an-ic !size-8 !w-8 !h-8" aria-hidden>
@@ -79,7 +79,7 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Link columns */}
+          {}
           {COLUMNS.map((col) => (
             <div key={col.title}>
               <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--l-dim)]">
@@ -112,7 +112,7 @@ export default function Footer() {
           ))}
         </div>
 
-        {/* Bottom */}
+        {}
         <div className="mt-12 flex flex-col items-center justify-between gap-3 border-t border-[var(--l-line)] pt-6 sm:flex-row">
           <p className="font-mono text-[11px] text-[var(--l-dim)]">
             © {new Date().getFullYear()} {APP_CONFIG.name} · v{APP_CONFIG.version}

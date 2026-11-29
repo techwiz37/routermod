@@ -54,7 +54,7 @@ export default function CLIToolsPageClient({ machineId }) {
 
   return (
     <div className="an-scope flex min-w-0 flex-col gap-5">
-      {/* Hero */}
+      {}
       <section className="an-panel an-hero">
         <div className="an-hero-main">
           <span className="an-hero-eyebrow">Tool CLI</span>
@@ -100,7 +100,7 @@ export default function CLIToolsPageClient({ machineId }) {
         </div>
       </section>
 
-      {/* Tool grid */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>
@@ -128,7 +128,7 @@ export default function CLIToolsPageClient({ machineId }) {
         </div>
       </section>
 
-      {/* MITM tools */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>

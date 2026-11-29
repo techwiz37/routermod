@@ -1,10 +1,3 @@
-// Live Claude Code CLI version for the claude-cli/x.y.z fingerprint.
-// Anthropic gates new models on a minimum CLI version (error_code
-// "claude_code_version_too_old"), so a hardcoded version goes stale with every
-// model launch. We resolve the latest published @anthropic-ai/claude-code from
-// npm, cache it, and never go below the bundled fallback.
-//
-// Override: CLAUDE_CLI_VERSION env pins a version and disables the lookup.
 
 const NPM_URL = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
 const TTL_MS = 6 * 60 * 60 * 1000;
@@ -12,8 +5,6 @@ const RETRY_MS = 10 * 60 * 1000;
 const TIMEOUT_MS = 3000;
 const VERSION_RE = /^\d+\.\d+\.\d+$/;
 
-// Sanity floor: a module that loads before shared.js must still send a real
-// version, never a placeholder Anthropic would reject as too old.
 let fallback = "2.1.322";
 let current = null;
 let nextCheckAt = 0;
@@ -57,7 +48,6 @@ async function lookup(fetchImpl) {
   }
 }
 
-// Refresh if stale. Awaits at most TIMEOUT_MS; failures keep the last known value.
 export async function ensureClaudeCliVersion(fetchImpl) {
   if (pinned || Date.now() < nextCheckAt) return getClaudeCliVersion();
   if (!inflight) inflight = lookup(fetchImpl);
@@ -66,11 +56,9 @@ export async function ensureClaudeCliVersion(fetchImpl) {
 }
 
 const UA_RE = /claude-cli\/\d+\.\d+\.\d+/g;
-// Rewrite claude-cli/x.y.z in header values to the live version (object or Headers).
 export function applyClaudeCliVersion(headers) {
   if (!headers) return headers;
   const v = getClaudeCliVersion();
-  // Never downgrade a fingerprint to an invalid/placeholder version.
   if (!VERSION_RE.test(v) || cmp(v, "1.0.0") < 0) return headers;
   const fix = (val) => (typeof val === "string" ? val.replace(UA_RE, `claude-cli/${v}`) : val);
   if (typeof Headers !== "undefined" && headers instanceof Headers) {

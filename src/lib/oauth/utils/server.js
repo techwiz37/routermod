@@ -6,7 +6,7 @@ import { CODEX_CONFIG, TRAE_CONFIG, WINDSURF_CONFIG, ZED_HOSTED_CONFIG } from ".
 const requireCjs = createRequire(import.meta.url);
 
 function isLoopbackOrigin(origin) {
-  if (!origin) return true; // navigation redirect — allow
+  if (!origin) return true;
   return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin);
 }
 
@@ -112,7 +112,7 @@ export function waitForCallback(timeoutMs = 300000) {
 let codexProxyServer = null;
 let codexProxyTimeout = null;
 
-const CODEX_PROXY_TIMEOUT_MS = 300000; // 5 minutes
+const CODEX_PROXY_TIMEOUT_MS = 300000;
 const CODEX_PORT = CODEX_CONFIG.fixedPort;
 
 const pendingExchanges = new Map();
@@ -259,7 +259,7 @@ export function stopCodexProxy() {
 
 let xaiProxyServer = null;
 let xaiProxyTimeout = null;
-const XAI_PROXY_TIMEOUT_MS = 300000; // 5 minutes
+const XAI_PROXY_TIMEOUT_MS = 300000;
 const XAI_PROXY_PORT = 56121;
 const xaiPendingExchanges = new Map();
 
@@ -871,11 +871,6 @@ export function stopXiaomiMimoProxy() {
 }
 
 
-// ── Antigravity localhost OAuth proxy ────────────────────────────────────────
-// Antigravity's Google OAuth client is an installed/desktop app client, so
-// Google rejects `${window.location.origin}/callback` as a redirect_uri.
-// We spin up a loopback callback server on 127.0.0.1:<random port>/callback,
-// exchange the code there, persist the connection, and seed the cookie jar.
 let antigravityProxyServer = null;
 let antigravityProxyTimeout = null;
 let antigravityProxyPort = null;
@@ -973,8 +968,6 @@ export function startAntigravityProxy(requestOrigin = null) {
         session.connectionId = connection.id;
         session.email = connection.email;
 
-        // Seed the cookie jar from the fresh OAuth grant (best-effort,
-        // fire-and-forget so the login response isn't blocked by Chrome).
         (async () => {
           try {
             const { seedCookieFromOAuth } = requireCjs("@/bot/cookie_refresher.js");
@@ -1026,7 +1019,6 @@ export function stopAntigravityProxy() {
   antigravityProxyPort = null;
 }
 
-// Styled popup page matching the Routermod dark theme.
 function renderAntigravityResultPage(success, message, email) {
   const color = success ? "#22c55e" : "#ef4444";
   const icon = success ? "&#10003;" : "&#10007;";

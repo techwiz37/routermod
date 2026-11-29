@@ -55,7 +55,7 @@ export async function resolveWhatsAppDestination(value) {
   if (phone) return `${phone}@s.whatsapp.net`;
   let url;
   if (typeof value === "string" && value.length <= 256) {
-    try { url = new URL(value); } catch { /* Invalid destination below. */ }
+    try { url = new URL(value); } catch {  }
   }
   const invite = url?.pathname.match(/^\/([A-Za-z0-9]{16,64})\/?$/)?.[1];
   if (url?.origin === "https://chat.whatsapp.com" && !url.username && !url.password && invite) {

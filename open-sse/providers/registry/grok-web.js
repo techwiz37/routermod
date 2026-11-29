@@ -15,7 +15,6 @@ export default {
   },
   category: "webCookie",
   authType: "cookie",
-  // Image + video only: Grok's web chat is rate-gated, but Imagine works.
   serviceKinds: ["image", "video"],
   videoConfig: { executorDriven: true },
   authHint: "Paste your full grok.com Cookie header (sso + cf_clearance — needed for image/video generation)",

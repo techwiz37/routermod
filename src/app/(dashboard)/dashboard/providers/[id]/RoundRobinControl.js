@@ -5,10 +5,6 @@ import PropTypes from "prop-types";
 import AntaresSwitch from "@/shared/components/AntaresSwitch";
 import { translate } from "@/i18n/runtime";
 
-/**
- * Isolated so typing in the sticky field never re-renders the parent's
- * connection list (hundreds of rows) — the lag users saw on large providers.
- */
 export default function RoundRobinControl({ providerId, initialStrategy, initialSticky }) {
   const [enabled, setEnabled] = useState(initialStrategy === "round-robin");
   const [sticky, setSticky] = useState(
@@ -42,7 +38,6 @@ export default function RoundRobinControl({ providerId, initialStrategy, initial
   const handleSticky = (value) => {
     setSticky(value);
     const n = Number(value);
-    // Ignore empty/invalid intermediate values while the field is being edited.
     if (Number.isInteger(n) && n > 0) {
       persist({ strategy: "round-robin", stickyRoundRobinLimit: n });
     }

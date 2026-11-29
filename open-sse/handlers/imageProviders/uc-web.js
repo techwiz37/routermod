@@ -1,12 +1,9 @@
-// UC image adapter — delegates to the executor (persona web path, un-metered:
-// Clerk JWT minted from the pasted __client cookie).
 import { nowSec } from "./_base.js";
 import { getExecutor } from "../../executors/index.js";
 
 export default {
   useExecutor: true,
 
-  // Stubs - required by imageGenerationCore interface but unused with useExecutor
   buildUrl: () => "",
   buildHeaders: () => ({}),
   buildBody: () => ({}),

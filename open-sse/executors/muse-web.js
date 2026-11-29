@@ -1,15 +1,3 @@
-// MuseWebExecutor — muse.ai Hatch (muse.ai) session provider
-//
-// Routes requests through muse.ai's Hatch web client using browser cookies +
-// Playwright DOM automation. The Hatch agent runs in a cloud VM: chat replies
-// stream into the agent bubble, and image/video requests finish as inline
-// attachments that are downloaded in-page as base64.
-//
-// Auth: cookie-based (hatch_sess + rotating hatch_gw/hatch_vml/...) from muse.ai
-// Method: /api/session renewal (plain HTTP) + Playwright DOM automation
-//
-// Session renewal rotates the cookie jar via Set-Cookie on every request; the
-// rotated jar is re-seeded into the pooled browser context each time.
 
 import { createHash } from "node:crypto";
 import { normalizeCookieHeaderInput } from "../utils/webCookieAuth.js";
@@ -32,28 +20,18 @@ import * as dom from "./muse-web/dom.js";
 
 export { isMissingBrowserExecutable } from "./browserExecutableCheck.js";
 
-// ─── Constants ──────────────────────────────────────────────────────────────
 
 const DEFAULT_MODEL_ID = "muse-chat";
 
 const PAGE_READY_TIMEOUT_MS = 45000;
 const POLL_INTERVAL_MS = 300;
-// Polls with unchanged text before the reply counts as finished. FORCE fires
-// even while the stop button is still up (the UI occasionally leaves it stuck).
 const STABLE_POLLS_DONE = 4;
 const STABLE_POLLS_FORCE = 12;
 const STALL_AFTER_MS = 15000;
 const FIRST_TOKEN_TIMEOUT_MS = 45000;
 const CHAT_TIMEOUT_MS = 300000;
 
-// muse.ai posts a completion sentence ("Here's your video…") a few seconds
-// before the media attachment's blob src is ready, so a reply that is "text
-// only" right now may still be finalising. Keep waiting this long for the
-// attachment to appear/load before treating the reply as a refusal.
 const MEDIA_GRACE = { video: 90000, image: 8000 };
-// The timeout is soft while muse.ai is visibly still working (stop button
-// shown or attachment loading): giving up then threw away images that landed
-// a minute later, and the failover started the whole generation over.
 const OVERRUN_FACTOR = 2.5;
 const MEDIA_POLL_MS = 600;
 const IMAGE_TIMEOUT_MS = 240000;
@@ -62,7 +40,6 @@ const MAX_CHAT_IMAGES = 8;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
 
 function formatChatCompletion(content, model, finishReason = "stop") {
   return {
@@ -111,7 +88,6 @@ function resolveMuseCookie(credentials) {
   }
 }
 
-/** Map a flow error to the HTTP status the fallback layer should see. */
 function statusForError(error) {
   if (error instanceof MuseWebAuthError) return 401;
   if (error instanceof MuseWebQuotaError) return 429;
@@ -126,12 +102,10 @@ async function waitForThreadReady(page) {
   let state = {};
   while (Date.now() < deadline) {
     await sleep(250);
-    // A busy page can leave evaluate unanswered while it loads; poll again.
     try {
       state = (await page.evaluate(dom.PAGE_STATE)) || {};
       if (state.ready) return state;
     } catch {
-      /* page navigating — poll again */
     }
   }
   const head = (state.head || "").toLowerCase();
@@ -149,9 +123,6 @@ async function readChatState(page) {
   if (hit) {
     const i = low.indexOf(hit);
     const snippet = tail.slice(Math.max(0, i - 120), i + 120).trim().split(/\s+/).join(" ");
-    // The page tail also holds the prompt and the thread-history sidebar, and
-    // matching it cooled down accounts whose images muse.ai went on to deliver.
-    // Only a finished agent reply that says so counts.
     const reply = state.lastText || "";
     if (!state.generating && reply.toLowerCase().includes(hit)) {
       throw new MuseWebQuotaError(`muse.ai reports the account is out of quota: …${snippet}…`);
@@ -183,7 +154,6 @@ async function resolveImageRef(ref) {
   const dataUri = String(ref).match(/^data:(image\/[^;]+);base64,(.+)$/);
   if (dataUri) return { b64: dataUri[2], mime: dataUri[1] };
   if (/^https?:/i.test(ref)) {
-    // Some hosts (CDNs, wikimedia) reject the default undici UA with 4xx.
     const r = await fetch(ref, {
       headers: {
         "User-Agent":
@@ -215,9 +185,6 @@ async function attachImages(page, images) {
     if (!res?.ok) throw new MuseWebUpstreamError(`failed to attach image: ${res?.err}`);
     attached++;
   }
-  // Every ref failed to resolve — the caller asked for images that never
-  // arrived. Fail fast instead of sending a text-only prompt the agent
-  // answers with "which image?" (which burns a multi-minute video turn).
   if (!attached && failed > 0) {
     throw new MuseWebUpstreamError(
       `could not download any input image (${failed} failed — check the URLs)`
@@ -227,13 +194,6 @@ async function attachImages(page, images) {
   return attached;
 }
 
-/**
- * Poll the agent bubble and emit text deltas until the reply is stable.
- *
- * Completion is text-stability based (the stop button sticks): unchanged text
- * for STABLE_POLLS_DONE polls while not generating, or STABLE_POLLS_FORCE
- * polls regardless. `onDelta` (when given) receives each incremental chunk.
- */
 async function pollChat({ page, base, signal, onDelta }) {
   const baseCount = base.agentCount || 0;
   const baseText = base.lastText || "";
@@ -313,7 +273,6 @@ const MEDIA_HOSTS = [
 ];
 const MEDIA_PATHS = ["/media/", "/download", "/dl/", "/video", "/attachment", "/files/"];
 
-/** Best media URL from a reply bubble, or null if nothing looks like one. */
 function pickMediaUrl(links, kind) {
   const exts = kind === "video" ? VIDEO_EXT : IMAGE_EXT;
   const score = (u) => {
@@ -329,11 +288,6 @@ function pickMediaUrl(links, kind) {
   return cands.length && score(cands[0]) > 0 ? cands[0] : null;
 }
 
-/**
- * Wait for the generated media to land as an inline attachment. Falls back, in
- * order, to asking the agent to attach the file (it often leaves the final
- * file only in its workspace), then to a media link inside the reply bubble.
- */
 async function waitForMedia({ page, base, kind, timeoutMs, signal, log }) {
   const baseAtts = (base.attachments || []).length;
   let baseCount = base.agentCount || 0;
@@ -363,14 +317,10 @@ async function waitForMedia({ page, base, kind, timeoutMs, signal, log }) {
     if (fresh.length) return fresh[fresh.length - 1];
 
     busy = Boolean(st.generating) || newAtts.some((a) => (a.tid || "").includes(kind));
-    // An attachment node for this kind is on the page but its (blob) src has
-    // not loaded yet -> media is still finalising, keep waiting.
     if (newAtts.some((a) => (a.tid || "").includes(kind))) {
       textDoneAt = null;
       continue;
     }
-    // No attachment yet. The reply may be genuinely text-only (a refusal), or
-    // the attachment may simply lag the completion sentence.
     const text = st.lastText || "";
     if ((st.agentCount || 0) > baseCount && text && !st.generating) {
       if (textDoneAt === null) {
@@ -415,18 +365,12 @@ async function downloadMedia(page, att, kind) {
   return { b64: res.b64, mime: res.mime || (kind === "video" ? "video/mp4" : "image/png") };
 }
 
-// ─── Executor ───────────────────────────────────────────────────────────────
 
 export class MuseWebExecutor extends BaseExecutor {
   constructor() {
     super("muse-web", { id: "muse-web", baseUrl: "https://muse.ai" });
   }
 
-  /**
-   * testConnection — validates the cookie format without a network call or a
-   * browser launch. hatch_sess is the only long-lived identifying cookie (the
-   * others rotate via /api/session), so it must be present.
-   */
   async testConnection(credentials) {
     try {
       const raw = resolveMuseCookie(credentials);
@@ -438,10 +382,6 @@ export class MuseWebExecutor extends BaseExecutor {
     }
   }
 
-  /**
-   * Renew the session over plain HTTP, acquire the pooled browser context
-   * seeded with the rotated cookies, and open a ready /thread/new page.
-   */
   async _openThreadPage(credentials, { signal, log }) {
     const rawCookie = resolveMuseCookie(credentials);
     if (!rawCookie) throw new MuseWebAuthError("Missing muse.ai cookies");
@@ -459,8 +399,6 @@ export class MuseWebExecutor extends BaseExecutor {
       cookieString: session.cookieHeader,
       ...(executablePath ? { executablePath } : {}),
     });
-    // Re-seed the pooled context with the freshly rotated cookies every
-    // request; seeding at creation alone would go stale as muse.ai rotates.
     try {
       await pooled.context.addCookies(toMuseCookies(session.cookieHeader));
     } catch {
@@ -483,10 +421,6 @@ export class MuseWebExecutor extends BaseExecutor {
     const messages = requestBody.messages || [];
     const modelId = model || DEFAULT_MODEL_ID;
 
-    // The muse.ai Hatch agent only uses its own built-in tools (web search,
-    // image generation) and explicitly ignores prompt-level tool contracts —
-    // verified live: it answers around them instead of emitting calls. Fail
-    // fast with a clean 400 rather than a doomed emulation.
     const requestedTools = requestBody.tools;
     const requestedFunctions = requestBody.functions;
     if (requestedTools != null && (!Array.isArray(requestedTools) || requestedTools.length > 0)) {
@@ -524,8 +458,6 @@ export class MuseWebExecutor extends BaseExecutor {
     signal?.addEventListener("abort", onAbort, { once: true });
 
     try {
-      // Setup phase runs eagerly so auth/ready failures return a real HTTP
-      // status instead of a stream that errors on first read.
       const opened = await this._openThreadPage(credentials, { signal, log });
       page = opened.page;
 
@@ -541,7 +473,7 @@ export class MuseWebExecutor extends BaseExecutor {
       if (stream) {
         const encoder = new TextEncoder();
         const streamPage = page;
-        page = null; // ownership moves into the stream
+        page = null;
         const readable = new ReadableStream(
           {
             async start(controller) {
@@ -601,9 +533,6 @@ export class MuseWebExecutor extends BaseExecutor {
       await page?.close().catch(() => {});
       const message = error instanceof Error ? error.message : "Unknown error";
 
-      // A missing Playwright browser is a host/config problem, not a transient
-      // upstream fault. Actionable error + cooldown hint so accountFallback
-      // applies a short cooldown instead of looping on a retryable 500.
       if (isMissingBrowserExecutable(message)) {
         return {
           response: errorResponse(
@@ -616,9 +545,6 @@ export class MuseWebExecutor extends BaseExecutor {
           transformedBody: body,
         };
       }
-      // DOM/selector timeouts are terminal — muse.ai shipped a UI change or the
-      // session is so stale the page is somewhere else entirely. 400 keeps the
-      // fallback layer from retrying it as a transient 5xx.
       if (
         error instanceof Error &&
         (error.name === "TimeoutError" || message.includes("waitForSelector") || message.includes("actionability"))
@@ -639,12 +565,6 @@ export class MuseWebExecutor extends BaseExecutor {
     }
   }
 
-  /**
-   * Generate image (or video) media. Media always starts a fresh thread.
-   * Used by the /v1/images/generations adapter (handlers/imageProviders/muse-web.js).
-   *
-   * @returns {Promise<Array<{ b64: string, mime: string, width?: number, height?: number }>>}
-   */
   async generateMedia({ prompt, kind = "image", size, duration, n = 1, images, credentials, signal, log }) {
     if (!prompt) throw new MuseWebUpstreamError("prompt is required for media generation");
     const mediaPrompt = buildMediaPrompt(prompt, kind, size, duration, Boolean(images?.length));

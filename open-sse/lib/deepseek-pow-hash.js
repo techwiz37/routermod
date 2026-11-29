@@ -1,5 +1,3 @@
-// DeepSeekHashV1: SHA3-256 (Keccak-f[1600]) with round 0 skipped.
-// Ported from noble-hashes keccak implementation.
 
 const B = new Uint32Array(10);
 
@@ -95,7 +93,6 @@ export function findDeepSeekPowNonce(prefix, challenge, difficulty) {
 
   const prefixBytes = new TextEncoder().encode(prefix);
 
-  // absorb prefix
   const state = new Uint8Array(200);
   const state32 = new Uint32Array(state.buffer);
   let pos = 0;
@@ -121,11 +118,9 @@ export function findDeepSeekPowNonce(prefix, challenge, difficulty) {
         p = 0;
       }
     }
-    // finish
     bytes[p] ^= 0x06;
     bytes[BLOCK - 1] ^= 0x80;
     keccakP(st, ROUNDS);
-    // compare
     let ok = true;
     for (let i = 0; i < 32; i++) {
       if (bytes[i] !== target[i]) { ok = false; break; }

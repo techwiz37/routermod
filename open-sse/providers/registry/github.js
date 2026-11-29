@@ -42,10 +42,6 @@ export default {
     },
   },
   models: [
-    // Public chat models verified against GitHub's supported-models documentation
-    // and the Copilot /models catalog (2026-10-19). Live account discovery remains
-    // authoritative; internal aliases and utility-only models are not seeded here.
-    // https://docs.github.com/en/copilot/reference/ai-models/supported-models
     { id: "gpt-5-mini", name: "GPT-5 Mini" },
     { id: "gpt-5.3-codex", name: "GPT-5.3 Codex" },
     { id: "gpt-5.4", name: "GPT-5.4" },
@@ -58,14 +54,6 @@ export default {
     { id: "gpt-6-luna", name: "GPT-6 Luna" },
     { id: "gpt-6-sol", name: "GPT-6 Sol" },
     { id: "gpt-6.1-sol", name: "GPT-6.1 Sol" },
-    // Note: routing to Copilot's Anthropic-native /v1/messages shim (see
-    // executors/github.js) is decided by model-NAME pattern at request time, not by
-    // a static targetFormat field here — Copilot's live model catalog (see
-    // services/copilotModels.js) regularly exposes claude-* models this static list
-    // hasn't caught up with yet, and a static per-entry
-    // targetFormat would silently miss those while also double-translating requests
-    // for models that ARE listed here (chatCore.js would pre-translate to Claude
-    // shape, then the executor would translate again). Keep these as plain entries.
     { id: "claude-fable-5", name: "Claude Fable 5" },
     { id: "claude-haiku-4.5", name: "Claude Haiku 4.5" },
     { id: "claude-haiku-5.5", name: "Claude Haiku 5.5" },

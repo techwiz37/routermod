@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# Script untuk build dan restart dengan jeda menunggu AI agent selesai
-# Usage: ./scripts/build-and-restart.sh
 
 set -e
 

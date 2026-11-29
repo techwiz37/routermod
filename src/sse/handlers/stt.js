@@ -4,7 +4,7 @@ import {
 } from "../services/auth.js";
 import { getSettings, getCustomModels } from "@/lib/localDb";
 import { getModelInfo } from "../services/model.js";
-import { getKeyAccessContext, enforceKeyAccessResolved, enforceKeyPolicy } from "../services/keyAccess.js";
+import { getKeyAccessContext, enforceKeyAccessResolved, enforceKeyPolicy, enforceHiddenProviderAccess } from "../services/keyAccess.js";
 import { handleSttCore } from "open-sse/handlers/sttCore.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
@@ -27,7 +27,7 @@ async function resolveCustomModelTransport(provider, model) {
       && typeof c.transport === "string" && c.transport.trim());
     return hit ? hit.transport.trim() : null;
   } catch {
-    return null; // DB unreadable → built-in registry marker still applies
+    return null;
   }
 }
 
@@ -63,6 +63,9 @@ export async function handleStt(request) {
   const keyAccessDenied = await enforceKeyAccessResolved(await getKeyAccessContext(request), modelStr, provider, model);
   if (keyAccessDenied) return keyAccessDenied;
 
+  const hiddenProviderDenied = await enforceHiddenProviderAccess(request, provider);
+  if (hiddenProviderDenied) return hiddenProviderDenied;
+
   log.info("ROUTING", `Provider: ${provider}, Model: ${model}`);
 
   const modelTransport = await resolveCustomModelTransport(provider, model);
@@ -80,7 +83,13 @@ export async function handleStt(request) {
   while (true) {
     let credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
 
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
+      if (credentials?.endpointUnavailable) {
+        return errorResponse(
+          HTTP_STATUS.SERVICE_UNAVAILABLE,
+          credentials.lastError || `No API key is configured for endpoint ${credentials.endpointBaseUrl}`,
+        );
+      }
       if (credentials?.allRateLimited) {
         const msg = lastError || credentials.lastError || "Unavailable";
         const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
@@ -115,7 +124,6 @@ export async function handleStt(request) {
     }
 
     if (request.signal.aborted) return errorResponse(504, "Transcription cancelled");
-    // Bad audio / unsupported parameters are client errors, not broken accounts.
     if (provider === "codex" && [400, 413, 504].includes(result.status)) {
       return result.response || errorResponse(result.status, result.error);
     }

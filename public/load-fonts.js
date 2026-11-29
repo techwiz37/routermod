@@ -8,10 +8,6 @@
     root.classList.add('fonts-loaded');
   }
 
-  // The icon font is a few MB and is often still downloading on mobile. Never
-  // reveal glyphs on a wall-clock timer alone - that is what flashes raw words
-  // like "automation"/"error_outline" over the UI. Wait until the actual
-  // FontFace reports `loaded`, then reveal once.
   function iconFontReady() {
     if (!doc.fonts || !doc.fonts.forEach) return false;
     var found = false;
@@ -39,7 +35,7 @@
         } else if (remaining > 0) {
           setTimeout(function () { attempt(remaining - 1); }, 250);
         } else {
-          show(); // never leave icons invisible forever
+          show();
         }
       })
       .catch(function () {
@@ -51,6 +47,6 @@
       });
   }
 
-  attempt(80); // up to ~20s of polling for slow mobile connections
-  setTimeout(show, 30000); // absolute safety net
+  attempt(80);
+  setTimeout(show, 30000);
 })();

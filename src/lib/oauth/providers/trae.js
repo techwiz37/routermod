@@ -131,7 +131,7 @@ async function fetchTraeExchangeToken(refreshToken, cloudideToken) {
       return {
         accessToken,
         refreshToken: extractJsonPath(data, [["Result", "RefreshToken"], ["result", "refresh_token"], ["refreshToken"]]) || refreshToken,
-        expiresIn: null, // ExchangeToken returns ExpiresAt (absolute), converted below
+        expiresIn: null,
         expiresAt: extractJsonPath(data, [["Result", "ExpiresAt"], ["Result", "expiresAt"], ["result", "expires_at"], ["expiresAt"]]),
       };
     } catch (e) { lastErr = `${url} ${e.message}`; }
@@ -169,7 +169,7 @@ async function fetchTraeUserInfo(accessToken) {
         tenant: extractJsonPath(data, [["Result", "TenantID"], ["Result", "tenantId"], ["tenantId"]]),
         userId: extractJsonPath(data, [["Result", "UserID"], ["Result", "userId"], ["userId"]]),
       };
-    } catch { /* try next origin */ }
+    } catch {  }
   }
   return { email: null, name: null };
 }

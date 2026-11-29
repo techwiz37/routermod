@@ -87,7 +87,7 @@ export default function ComboDetailPage() {
       setRoundRobin(s.comboStrategies?.[c.name]?.fallbackStrategy === "round-robin");
       const allLogs = logsRes.ok ? await logsRes.json() : [];
       setLogs(allLogs.filter((l) => typeof l === "string" && l.includes(c.name)).slice(0, 50));
-    } catch { /* noop */ }
+    } catch {  }
     setLoading(false);
   };
 
@@ -236,7 +236,7 @@ export default function ComboDetailPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header */}
+      {}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <Link href={backHref} className="text-text-muted hover:text-primary">
@@ -255,7 +255,7 @@ export default function ComboDetailPage() {
         </Button>
       </div>
 
-      {/* Settings Card */}
+      {}
       <Card>
         <h2 className="text-lg font-semibold mb-3">Settings</h2>
         <div className="flex flex-col gap-4">
@@ -273,7 +273,7 @@ export default function ComboDetailPage() {
         </div>
       </Card>
 
-      {/* Providers Card */}
+      {}
       <Card>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-3">
           <div>
@@ -324,7 +324,7 @@ export default function ComboDetailPage() {
         )}
       </Card>
 
-      {/* Test Example Card */}
+      {}
       {combo.kind && examplePath && (
         <Card>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-3">
@@ -376,7 +376,7 @@ export default function ComboDetailPage() {
         </Card>
       )}
 
-      {/* Usage Logs Card */}
+      {}
       <Card>
         <h2 className="text-lg font-semibold mb-3">Usage Logs</h2>
         {logs.length === 0 ? (

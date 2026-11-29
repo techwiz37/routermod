@@ -12,10 +12,6 @@ const os = require("os");
 
 const GOOGLE_PASSWORD = "qwertyui";
 
-// Headless Chrome is fingerprinted by Google (navigator.webdriver, missing
-// plugins, odd languages, software WebGL...), which triggers an image CAPTCHA
-// before the password step. This script runs on every new document and hides
-// the most common automation tells. It is defense-in-depth, not a guarantee.
 const STEALTH_SCRIPT = `
 (() => {
   const define = (obj, prop, value) => {
@@ -73,9 +69,6 @@ const STEALTH_SCRIPT = `
 `;
 
 
-// Normalize a proxy string into { server, username, password } for Chrome.
-// Chrome wants "scheme://host:port" without credentials; creds go to
-// page.authenticate(). Defaults to http:// when no scheme is given.
 function parseProxy(raw) {
   const out = { server: "", username: "", password: "" };
   if (!raw) return out;
@@ -214,9 +207,6 @@ async function cdpClickButton(page, client, texts) {
 
 async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
   const cookiesOnly = redirectUri === null;
-  // Prefer the default (persistent user-data-dir) context so Google sees a
-  // profile with cookie/history continuity; fall back to an isolated context
-  // if the default one is unavailable.
   let context = null;
   try {
     const pages = await browser.pages();
@@ -226,8 +216,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
   const page = await context.newPage();
   const client = await page.target().createCDPSession();
   try {
-    // Install the anti-fingerprint script before any navigation so it runs on
-    // every document (including Google's signin iframes).
     try { await client.send("Page.addScriptToEvaluateOnNewDocument", { source: STEALTH_SCRIPT }); } catch (_e) {}
     await page.setUserAgent(
       "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
@@ -286,9 +274,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
     try {
       pwdEl = await page.waitForSelector('input[type="password"], input[name="Passwd"]', { visible: true, timeout: 20000 });
     } catch (err) {
-      // Google sometimes lands on a "Account deleted ... may be recoverable"
-      // interstitial instead of the password page. Click its "Next" button and
-      // see if Google restores the account into the normal password flow.
       try {
         const url = page.url();
         const bodyText = await page.evaluate(() => document.body?.innerText || "").catch(() => "");
@@ -306,8 +291,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
       } catch (_e) {}
 
       if (!pwdEl) {
-        // Screenshot + DOM dump so we can see what Google actually rendered
-        // (consent screen, 2FA prompt, "couldn't sign in", etc).
         let pageTxt = "";
         try {
           const os = require("os");
@@ -318,8 +301,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
           pageTxt = await page.evaluate(() => document.body?.innerText?.slice(0, 400) || "").catch(() => "");
           if (pageTxt) log(`[debug] page text: ${pageTxt.replace(/\s+/g, " ").slice(0, 300)}`);
         } catch (_e) {}
-        // Turn Google's anti-bot / dead-account screens into an explicit reason
-        // instead of a bare selector timeout, so the job log is actionable.
         const flat = pageTxt.replace(/\s+/g, " ");
         if (/captcha|ketik teks|type the text|unusual traffic|tidak biasa/i.test(flat + " " + page.url())) {
           throw new Error(`Google CAPTCHA/verifikasi muncul untuk ${email}. Butuh proxy residential (atau isi manual) — IP server ini ditandai Google.`);
@@ -347,13 +328,9 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
     await new Promise(r => setTimeout(r, 2500));
 
     if (cookiesOnly) {
-      // Cookies-only mode: we already authenticated to Google. Visit the
-      // Antigravity web app so its own next-auth session cookie gets minted,
-      // then persist the full jar. No OAuth code exchange, no new connection.
       log(`[cookies] visiting Antigravity web for ${email} ...`);
       await page.goto("https://antigravity.google/", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
       await new Promise(r => setTimeout(r, 4000));
-      // Give the SPA time to run its session bootstrap / redirect chains.
       for (let i = 0; i < 6; i++) {
         await new Promise(r => setTimeout(r, 1500));
         if (page.url().includes("antigravity.google")) break;
@@ -383,8 +360,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
 
       if (curr.startsWith(base) && curr.includes("code=")) {
         httpLog("GET", `/callback?code=*** [${email}]`, 200);
-        // Persist the live Google/Antigravity cookie jar so the account can be
-        // recovered later even if Google revokes the OAuth refresh token.
         try {
           const jar = await context.cookies();
           sessionStore.saveSession(null, email, jar, { source: "bot-bulk" });
@@ -425,8 +400,6 @@ async function googleOAuth(browser, email, googlePass, authUrl, redirectUri) {
     throw new Error(`Timeout 120s [${email}] — URL: ${page.url().slice(0, 100)}`);
   } finally {
     await page.close().catch(() => {});
-    // Never close the browser's default persistent context (that would wipe
-    // the profile mid-run); only tear down isolated contexts we created.
     try {
       if (typeof context.isIncognito === "function" ? context.isIncognito() : true) {
         await context.close();
@@ -511,9 +484,6 @@ async function main() {
   }
   log(`[browser] ${path.basename(path.dirname(chromePath))}`);
 
-  // Use a persistent, per-run user-data-dir: Google trusts a profile that
-  // keeps cookies/history across navigations far more than a fresh incognito
-  // one. We keep it under the app data dir so it survives restarts.
   let userDataDir;
   try {
     const base = process.env.ROUTERMOD_DATA_DIR
@@ -526,16 +496,12 @@ async function main() {
     userDataDir = undefined;
   }
 
-  // Headless is the default, but Google's anti-bot is far more suspicious of
-  // headless Chrome. Set AG_HEADLESS=0 to run headful (needs a display; on
-  // Linux use xvfb-run). AG_HEADLESS=shell uses the old chrome-headless-shell.
   const headlessEnv = String(process.env.AG_HEADLESS ?? "true").toLowerCase();
   const headless = headlessEnv === "0" || headlessEnv === "false" ? false
     : headlessEnv === "shell" ? "shell"
     : true;
   log(`[browser] headless=${headless}`);
 
-  // Build the launch arg list; route Chrome through the proxy when given.
   const launchArgs = [
     "--no-sandbox",
     "--disable-setuid-sandbox",
@@ -555,9 +521,6 @@ async function main() {
     "--accept-lang=id-ID,id",
   ];
   if (proxyUrl) {
-    // Chrome's --proxy-server does NOT accept inline credentials
-    // (http://user:pass@host:port → ERR_NO_SUPPORTED_PROXIES). Pass host:port
-    // only and answer the auth dialog via page.authenticate() below.
     const parsed = parseProxy(proxyUrl);
     launchArgs.push(`--proxy-server=${parsed.server}`);
     log(`[browser] proxy=${parsed.server}${parsed.username ? " (auth)" : ""}`);
@@ -571,7 +534,6 @@ async function main() {
     ignoreDefaultArgs: ["--enable-automation", "--headless"],
   });
 
-  // Supply proxy credentials to every page/target Chrome opens.
   if (proxyUrl) {
     const parsed = parseProxy(proxyUrl);
     if (parsed.username || parsed.password) {

@@ -2,17 +2,12 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
-// CLI bundling needs workspace root so tracing includes hoisted node_modules (slim ~50MB).
-// Docker / default uses projectRoot so server.js lands at /app/server.js (not nested).
 const tracingRoot = process.env.NEXT_TRACING_ROOT_MODE === "workspace"
   ? join(projectRoot, "..")
   : projectRoot;
 const proxyClientMaxBodySize = process.env.NINEROUTER_PROXY_CLIENT_MAX_BODY_SIZE || "128mb";
 
-/** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Allow tunnel/Tailscale domains to load /_next/* dev assets.
-  // Wildcard patterns match any subdomain of these tunnel providers.
   allowedDevOrigins: [
     "*.trycloudflare.com",
     "*.abc-tunnel.us",
@@ -21,29 +16,12 @@ const nextConfig = {
   ],
   distDir: process.env.NEXT_DIST_DIR || ".next",
   output: "standalone",
-  // `open` must stay external. It derives its own directory from `import.meta.url`, and
-  // webpack replaces that with the absolute path of the BUILD machine as a string literal.
-  // A release built on macOS therefore ships `file:///Users/.../open/index.js`, which
-  // `fileURLToPath` rejects on Windows ("File URL path must be absolute" — no drive
-  // letter). That throw happens at module scope, so every consumer of `open` dies on
-  // import — including xAI/Grok token refresh, which loads the OAuth service that imports
-  // it. Keeping it external preserves the real `import.meta.url` at runtime.
-  // @aws-sdk/credential-providers must stay external for the same class of reason: it reads
-  // ~/.aws/config and the SSO token cache from disk at runtime and resolves its credential
-  // plugins by dynamic require, neither of which survives bundling.
-  // wreq-js resolves its rust native binding by relative require paths from its own
-  // package dir — bundling breaks those paths ("Failed to load native module").
-  // undici must stay external too: webpack's vendored copy drops the per-request
-  // `dispatcher` connect options (ecdhCurve) — the built server then RSTs on
-  // DPI-shaped networks while the dev server (real undici) passes.
   serverExternalPackages: ["better-sqlite3", "sql.js", "node:sqlite", "bun:sqlite", "open", "@aws-sdk/credential-providers", "puppeteer-core", "wreq-js", "undici"],
   turbopack: {
     root: tracingRoot
   },
   outputFileTracingRoot: tracingRoot,
   outputFileTracingIncludes: {
-    // serverExternalPackages keeps undici external; dynamic import("undici")
-    // alone doesn't pull it into the trace, so force-ship the real package.
     "*": ["./node_modules/undici/**/*"]
   },
   outputFileTracingExcludes: {
@@ -55,20 +33,16 @@ const nextConfig = {
   env: {},
   experimental: {
     ...(process.env.NEXT_LOW_MEMORY_BUILD === "1" ? {
+      cpus: 1,
       webpackBuildWorker: true,
       webpackMemoryOptimizations: true,
     } : {}),
-    // Security upgrade agent flag
     agentUpgrade: "security",
-    // #1529/#1572: LLM clients can send long context or base64 image payloads through /v1 rewrites.
     proxyClientMaxBodySize,
-    // Cache fetch responses across HMR refreshes for faster dev reloads.
     serverComponentsHmrCache: true,
-    // Tree-shake heavy barrel imports to cut compile + bundle size
     optimizePackageImports: ["@xyflow/react", "@dnd-kit/core", "@dnd-kit/sortable", "material-symbols", "marked"],
   },
   webpack: (config, { isServer }) => {
-    // Ignore fs/path modules in browser bundle
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,
@@ -76,7 +50,6 @@ const nextConfig = {
         path: false,
       };
     }
-    // Exclude non-source dirs from watcher to reduce inotify load
     config.watchOptions = {
       ...config.watchOptions,
       aggregateTimeout: 300,
@@ -86,18 +59,12 @@ const nextConfig = {
   },
   async headers() {
     return [
-      // Fonts are versioned by filename, so they are safe to cache hard. This
-      // avoids revalidating a 3.9 MB icon font on every page load.
       {
         source: "/fonts/:path*",
         headers: [
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
       },
-      // Dashboard HTML must never be retained across standalone deploys. The
-      // HTML contains build-specific chunk names; serving an older copy after
-      // a build makes the browser request chunks that no longer exist and
-      // leaves the PagePreloader visible forever.
       {
         source: "/dashboard/:path*",
         headers: [

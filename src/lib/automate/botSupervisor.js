@@ -1,25 +1,67 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { getDataDir } from "@/lib/dataDir";
 
-/**
- * One-command startup: RouterMod supervises its own WhatsApp bot worker.
- *
- * The bot stays a child process (zapo-js / sharp need the full node_modules
- * tree) but it is spawned and auto-restarted from the app itself, so running
- * only the RouterMod app is enough. Telegram is notification-only — it uses
- * the Bot API directly and needs no worker.
- */
 let started = false;
 let child = null;
 let restartTimer = null;
 let stopping = false;
 
+const PIDFILE = path.join(getDataDir(), "whatsapp-bot.pid");
+
+function cmdlineOf(pid) {
+  try {
+    return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").join(" ").trim();
+  } catch {
+    return "";
+  }
+}
+
+function pidIsBot(pid) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  const cmd = cmdlineOf(pid);
+  return cmd.includes("whatsapp-bot.mjs") && cmd.includes("node");
+}
+
+function stopBotPid(pid) {
+  if (!pidIsBot(pid)) return false;
+  console.log(`[BotSupervisor] cleaning up orphaned bot pid=${pid}`);
+  try { process.kill(pid, "SIGTERM"); } catch {}
+  setTimeout(() => {
+    if (pidIsBot(pid)) {
+      try { process.kill(pid, "SIGKILL"); } catch {}
+    }
+  }, 3000).unref?.();
+  return true;
+}
+
+function clearOrphan() {
+  try {
+    const pid = Number.parseInt(fs.readFileSync(PIDFILE, "utf8").trim(), 10);
+    if (pidIsBot(pid)) stopBotPid(pid);
+  } catch {}
+  fs.rmSync(PIDFILE, { force: true });
+
+  try {
+    for (const entry of fs.readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      const pid = Number.parseInt(entry, 10);
+      if (pid === process.pid || pid === child?.pid) continue;
+      try {
+        const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
+        const ppid = Number.parseInt(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1], 10);
+        if (ppid !== 1) continue;
+      } catch { continue; }
+      stopBotPid(pid);
+    }
+  } catch {}
+}
+
 function resolveBotScript() {
   const roots = [
     process.env.ROUTERMOD_ROOT,
     process.cwd(),
-    // Standalone server.js chdir's into .next/standalone.
     path.resolve(process.cwd(), "..", ".."),
   ].filter(Boolean);
   for (const root of roots) {
@@ -34,6 +76,7 @@ function resolveBotScript() {
 export function startBotSupervisor() {
   if (started) return;
   started = true;
+  clearOrphan();
 
   const launch = () => {
     if (stopping || process.env.ROUTERMOD_WA_DISABLE === "1") return;
@@ -48,9 +91,11 @@ export function startBotSupervisor() {
         env: process.env,
         stdio: "inherit",
       });
+      fs.writeFileSync(PIDFILE, String(child.pid));
       console.log(`[BotSupervisor] WhatsApp bot started (pid=${child.pid})`);
       child.on("exit", (code, signal) => {
         child = null;
+        fs.rmSync(PIDFILE, { force: true });
         if (stopping) return;
         console.warn(`[BotSupervisor] WhatsApp bot exited (${signal || code}) — restarting in 3s`);
         restartTimer = setTimeout(launch, 3000);
@@ -58,6 +103,7 @@ export function startBotSupervisor() {
       });
       child.on("error", (error) => {
         console.error(`[BotSupervisor] WhatsApp bot spawn failed: ${error.message}`);
+        fs.rmSync(PIDFILE, { force: true });
       });
     } catch (error) {
       console.error(`[BotSupervisor] cannot start WhatsApp bot: ${error.message}`);
@@ -72,6 +118,7 @@ export function startBotSupervisor() {
     stopping = true;
     if (restartTimer) clearTimeout(restartTimer);
     if (child && !child.killed) child.kill("SIGTERM");
+    fs.rmSync(PIDFILE, { force: true });
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);

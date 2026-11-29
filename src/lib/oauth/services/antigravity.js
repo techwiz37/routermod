@@ -170,7 +170,7 @@ export class AntigravityService {
         expiresIn: tokens.expires_in,
         scope: tokens.scope,
         email: userInfo.email,
-        projectId: projectId, // Send projectId to server
+        projectId: projectId,
       }),
     });
 

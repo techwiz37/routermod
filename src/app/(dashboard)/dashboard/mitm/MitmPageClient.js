@@ -29,7 +29,7 @@ export default function MitmPageClient() {
         const data = await res.json();
         setConnections(data.connections || []);
       }
-    } catch { /* ignore */ }
+    } catch {  }
   };
 
   const fetchApiKeys = async () => {
@@ -39,7 +39,7 @@ export default function MitmPageClient() {
         const data = await res.json();
         setApiKeys(data.keys || []);
       }
-    } catch { /* ignore */ }
+    } catch {  }
   };
 
   const fetchAliases = async () => {
@@ -49,7 +49,7 @@ export default function MitmPageClient() {
         const data = await res.json();
         setModelAliases(data.aliases || {});
       }
-    } catch { /* ignore */ }
+    } catch {  }
   };
 
   const fetchCloudSettings = async () => {
@@ -59,7 +59,7 @@ export default function MitmPageClient() {
         const data = await res.json();
         setCloudEnabled(data.cloudEnabled || false);
       }
-    } catch { /* ignore */ }
+    } catch {  }
   };
 
   const getActiveProviders = () => connections.filter(c => c.isActive !== false);
@@ -84,14 +84,14 @@ export default function MitmPageClient() {
         </p>
       </div>
 
-      {/* MITM Server Card */}
+      {}
       <MitmServerCard
         apiKeys={apiKeys}
         cloudEnabled={cloudEnabled}
         onStatusChange={setMitmStatus}
       />
 
-      {/* Tool Cards */}
+      {}
       <div className="grid gap-3 sm:gap-4">
         {mitmTools.map(([toolId, tool]) => (
           <MitmToolCard

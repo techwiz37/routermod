@@ -6,8 +6,6 @@ const TIME_WINDOW_UNITS = ["minutes", "hours", "days"];
 const DEFAULT_CONFIG = {
   enabled: false,
   failureThreshold: 4,
-  // Stored as the user typed it plus its unit; `timeWindowHours` stays the
-  // canonical value used by the failure tracker and older callers.
   timeWindowValue: 1,
   timeWindowUnit: "hours",
   timeWindowHours: 1,
@@ -35,7 +33,6 @@ export function windowToHours(value, unit) {
   return number;
 }
 
-/** Best-effort value in `unit` when only the legacy hours column exists. */
 function valueFromHours(hours, unit) {
   const number = positiveNumber(hours) ?? 1;
   if (unit === "minutes") return Math.max(1, Math.round(number * 60));

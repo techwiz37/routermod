@@ -26,10 +26,6 @@ const VARIANTS = {
   },
 };
 
-/**
- * In-page alert used across provider pages. One visual language for provider
- * notices, deprecation warnings, and connection/model errors.
- */
 export default function ProviderAlert({
   variant = "info",
   title,

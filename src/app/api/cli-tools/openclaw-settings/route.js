@@ -107,7 +107,7 @@ const writeAgentModels = async (agentDir, model, baseUrl, apiKey) => {
   try {
     const content = await fs.readFile(modelsPath, "utf-8");
     existing = JSON.parse(content);
-  } catch { /* No existing */ }
+  } catch {  }
 
   if (!existing.providers) existing.providers = {};
   existing.providers["9router"] = {
@@ -136,7 +136,7 @@ export async function POST(request) {
     try {
       const existingSettings = await fs.readFile(settingsPath, "utf-8");
       settings = JSON.parse(existingSettings);
-    } catch { /* No existing settings */ }
+    } catch {  }
 
     if (!settings.agents) settings.agents = {};
     if (!settings.agents.defaults) settings.agents.defaults = {};
@@ -189,7 +189,7 @@ export async function POST(request) {
         settings.agents.list.map(async (agent) => {
           if (!agent.agentDir) return;
           const agentModel = agentModels[agent.id];
-          const modelToWrite = agentModel || model; // fallback to default
+          const modelToWrite = agentModel || model;
           await writeAgentModels(agent.agentDir, modelToWrite, normalizedBaseUrl, apiKey);
         })
       );

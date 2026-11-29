@@ -54,7 +54,7 @@ export default function ContactPage() {
         <StarField />
       </div>
 
-      {/* ---- Hero ---- */}
+      {}
       <header className="min-w-0">
         <p className="an-eyebrow">
           <span className="an-num">11</span>
@@ -71,7 +71,7 @@ export default function ContactPage() {
         </p>
       </header>
 
-      {/* ---- Summary tiles ---- */}
+      {}
       <div className="an-grid contact-stats gap-2.5 sm:gap-3">
         <AntaresStat
           label={translate("Channels")}
@@ -103,7 +103,7 @@ export default function ContactPage() {
         />
       </div>
 
-      {/* ---- Channels ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>
@@ -129,7 +129,7 @@ export default function ContactPage() {
         </div>
       </section>
 
-      {/* ---- Before you reach out ---- */}
+      {}
       <section className="an-panel">
         <header className="an-panel-head">
           <span className="an-panel-ico" aria-hidden>

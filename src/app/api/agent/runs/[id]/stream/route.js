@@ -3,13 +3,6 @@ import { getRun, subscribeRun } from "@/lib/agent/runs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/**
- * Re-attach to an agent run.
- *
- * The browser may reload while the agent is still working. The run keeps
- * running on the server, so the client can open this stream and receive every
- * event it produced so far plus the ones that follow.
- */
 export async function GET(request, { params }) {
   const { id } = await params;
   const afterSeq = Number(new URL(request.url).searchParams.get("after") || 0) || 0;
@@ -55,7 +48,6 @@ export async function GET(request, { params }) {
           try {
             controller.close();
           } catch {
-            /* already closed */
           }
         }
       };

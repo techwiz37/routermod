@@ -1,6 +1,3 @@
-// QRIS (EMVCo QR) helpers — ported from the pitopupbot implementation so the
-// dashboard can turn an uploaded static merchant QRIS into a dynamic one with
-// the exact top-up amount embedded (tag 54), then render it as a QR image.
 
 const COMPOSITE_TAGS = new Set([
   "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39",
@@ -32,7 +29,7 @@ function readTlv(payload) {
     const value = payload.slice(start, end);
     const node = { id: tag, length: len, value, start: cursor, end };
     if (COMPOSITE_TAGS.has(tag)) {
-      try { node.children = readTlv(value); } catch { /* keep raw value */ }
+      try { node.children = readTlv(value); } catch {  }
     }
     nodes.push(node);
     cursor = end;
@@ -73,9 +70,6 @@ export function parseQrisPayload(qrisString) {
   if (!raw) return null;
   const nodes = readTlv(raw);
   if (!nodes.length) return null;
-  // Use the parsed tag 63 rather than searching for "6304": the CRC value
-  // itself may contain that substring, and merchant QRIS templates are often
-  // saved with a missing or stale checksum even though the TLV body is valid.
   const crcNode = nodes.find((n) => n.id === "63");
   const body = crcNode ? raw.slice(0, crcNode.start + 4) : raw;
   const crc = crcNode ? String(crcNode.value).toUpperCase() : "";
@@ -119,8 +113,5 @@ export function validateQrisTemplate(qris) {
   if (initiation !== "11" && initiation !== "12") {
     return { ok: false, error: "This is not a static merchant QRIS (tag 01 is not 11/12)." };
   }
-  // Like idol-nexaio, accept a well-formed TLV body even when the stored CRC
-  // is missing/stale. setQrisAmount() re-serializes the payload and writes a
-  // freshly computed CRC, so the dynamic QRIS itself is always valid.
   return { ok: true, merchant: pickMerchantName(qris), crcValid: parsed.crcValid };
 }

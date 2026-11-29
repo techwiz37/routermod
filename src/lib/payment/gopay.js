@@ -1,6 +1,3 @@
-// GoPay Merchant (GoBiz) client — ported from pitopupbot/gopayMerchant.js.
-// The dashboard needs four things: exchange credentials (password or email
-// OTP) for a merchant session, refresh that session, and read mutations.
 
 import crypto from "node:crypto";
 
@@ -15,8 +12,6 @@ const DEFAULT_UA =
 const MERCHANT_TX_FULL_SIZE = 50;
 const MERCHANT_TX_MAX_PAGES = 12;
 const CLIENT_ID = "go-biz-web-new";
-// The GoBiz gateway rejects stale builds with a generic "update your app"
-// error, so follow the version the portal currently serves.
 const APP_VERSION = "platform-v3.131.0-93e290ae";
 
 export const PAID_STATUSES = new Set(["settlement", "success", "paid", "capture"]);
@@ -53,10 +48,6 @@ function apiHeaders(token, deviceId) {
   }, deviceId);
 }
 
-// GoBiz returns errors as `{ errors: [{ code, message }] }`, not as a single
-// string. Without this the UI only ever showed "(403)" with no explanation.
-// Upstream messages are Indonesian; normalise the common ones to English so
-// the dashboard can translate them for the active locale.
 function translateUpstream(message) {
   const text = String(message || "").toLowerCase();
   if (text.includes("otp") && (text.includes("tidak berlaku") || text.includes("invalid") || text.includes("kedaluwarsa") || text.includes("expired"))) {
@@ -115,11 +106,11 @@ function buildTimeRange(range) {
   ];
 }
 
-function grossAmountToRupiah(raw) {
+export function grossAmountToRupiah(raw) {
   let n;
   try { n = parseInt(String(raw || "0"), 10); } catch { return 0; }
   if (!Number.isFinite(n) || n <= 0) return 0;
-  if (n >= 1000000) return Math.floor(n / 100);
+  if (n >= 10000 && n % 100 === 0) return Math.floor(n / 100);
   return n;
 }
 
@@ -151,7 +142,7 @@ function normalizeTx(tx) {
       const ss = String(wib.getSeconds()).padStart(2, "0");
       formatted = `${dd}/${mm}/${yyyy}, ${hh}.${mi}.${ss}`;
     }
-  } catch { /* keep the raw timestamp */ }
+  } catch {  }
   const issuer = String(tx.qris_provider_aspi_issuer || tx.qris_provider_aspi_acquirer || "").trim()
     || String(tx.payment_type || "").toUpperCase();
   return {
@@ -217,8 +208,6 @@ export async function refreshGopaySession(session) {
       body: JSON.stringify({
         client_id: CLIENT_ID,
         grant_type: "refresh_token",
-        // GoBiz nests the token inside `data`; sending it top-level is what
-        // made session refresh fail with a generic 401.
         data: { refresh_token: refreshToken },
       }),
       signal: AbortSignal.timeout(16000),
@@ -259,7 +248,7 @@ export async function fetchGopayMutations(session, range = "month") {
         const data = await response.json().catch(() => ({}));
         merchantId = String(data?.user?.merchant_id || "");
       }
-    } catch { /* mutations below will report the real failure */ }
+    } catch {  }
   }
   if (!access || !merchantId) return { rows: [], session: current, error: "no_merchant" };
 
@@ -320,7 +309,7 @@ async function buildSession(email, tokenBody, deviceId) {
     const profileBody = await profileResponse.json().catch(() => ({}));
     merchantId = String(profileBody?.user?.merchant_id || "");
     merchantName = String(profileBody?.user?.name || profileBody?.user?.merchant_name || "");
-  } catch { /* profile is optional for mutations */ }
+  } catch {  }
 
   return {
     email,
@@ -365,9 +354,6 @@ export async function loginGopayMerchant(email, password) {
   return buildSession(email, tokenBody, deviceId);
 }
 
-// Request a one-time code by email. The portal offers this as the primary
-// sign-in path, and it is the only one that works for accounts that never set
-// a password (or that GoBiz now challenges with 403 on password login).
 export async function requestGopayOtp(email) {
   const deviceId = crypto.randomUUID();
   const response = await fetch(GOBIZ_LOGIN_REQUEST_URL, {

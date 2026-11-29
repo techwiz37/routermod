@@ -1,6 +1,3 @@
-// Remove every DNS record with a given name from the public zone
-// (e.g. opn.toolwiz.id) + its KV entry.
-// Usage: node scripts/remove-subdomain.mjs <slug>
 import fs from "node:fs";
 import path from "node:path";
 import { deleteSubdomain } from "../src/lib/tunnel/cloudflare/cfDns.js";
@@ -29,7 +26,6 @@ if (!slug) {
 }
 const name = `${slug}.${publicDomain}`;
 
-// 1. List + delete every record with that name.
 const listRes = await fetch(
   `${CF_API}/zones/${zone}/dns_records?name=${encodeURIComponent(name)}&per_page=100`,
   { headers: { Authorization: `Bearer ${token}` } }
@@ -48,6 +44,5 @@ for (const r of records) {
   );
 }
 
-// 2. KV entry.
 await deleteSubdomain(slug, records[0]?.id);
 console.log(`selesai: "${name}" + KV "${slug}" dihapus`);

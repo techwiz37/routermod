@@ -13,7 +13,7 @@ export function getPxpipeStatus() {
     loadedAt: loaded.loadedAt || null,
     uptimeMs: loaded.loaded ? Date.now() - loaded.loadedAt : 0,
     npmAvailable: !!findNpm(),
-    mode: "library", // in-process transform, not an external proxy
+    mode: "library",
   };
 }
 

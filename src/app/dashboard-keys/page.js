@@ -19,8 +19,6 @@ const PERIODS = [
   { value: "30d", label: "30 days" },
   { value: "all", label: "All" },
 ];
-// Both analytics cards show 5 rows at a time and scroll internally instead of
-// paginating — scrolling is faster on mobile and keeps the list context visible.
 const VISIBLE_ROWS = 5;
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 });
 const usdStat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -41,8 +39,6 @@ function displayDate(value, dateOnly = false) {
     : date.toLocaleString(locale === "id" ? "id-ID" : locale, { timeZone: "Asia/Jakarta" });
 }
 
-// Countdown text: 3d 04h 12m 05s / 04h 12m 05s / 12m 05s. Always padded so the
-// ticking badge keeps a stable width on mobile.
 function formatDuration(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));
   const days = Math.floor(total / 86400);
@@ -57,12 +53,6 @@ function formatDuration(ms) {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/**
- * Key lifetime badge.
- *   no expiresAt   -> "Lifetime" (the row is stored as NULL, never as "unknown")
- *   has expiresAt  -> absolute expiry date + a countdown ticking every second,
- *                     turning amber inside the last day and red once expired.
- */
 function KeyExpiry({ expiresAt }) {
   const target = expiresAt ? Date.parse(expiresAt) : Number.NaN;
   const hasDeadline = Number.isFinite(target);
@@ -109,9 +99,6 @@ export default function DashboardKeysPage() {
   const [error, setError] = useState("");
   const [, setLocaleVersion] = useState(0);
 
-  // Hold the app-wide preloader until the first payload has landed, so the
-  // overlay never disappears onto placeholder zeros. Later period changes keep
-  // the previous content on screen instead of showing a second loading state.
   usePageReady(loading);
 
   useEffect(() => onLocaleChange(() => setLocaleVersion((value) => value + 1)), []);

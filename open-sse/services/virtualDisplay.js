@@ -1,8 +1,3 @@
-// Headed Chromium (some web flows need a real window — e.g. CAPTCHAs that
-// reject headless) exits at launch on a host with no X server (Docker image,
-// bare VPS). When a headed launch has no DISPLAY/WAYLAND_DISPLAY on Linux we
-// start one private Xvfb per process and hand its DISPLAY to Chromium. Hosts
-// that already have a display are left untouched.
 import { spawn as nodeSpawn } from "node:child_process";
 
 export const MISSING_DISPLAY_MESSAGE =
@@ -27,8 +22,6 @@ export function hasDisplay(env = process.env) {
 
 function startXvfb(spawn, timeoutMs) {
   return new Promise((resolve, reject) => {
-    // `-displayfd 3` makes Xvfb pick a free display number and write it to fd 3.
-    // Args array, no shell.
     const child = spawn(
       "Xvfb",
       ["-displayfd", "3", "-screen", "0", "1280x1024x24", "-nolisten", "tcp"],
@@ -43,7 +36,6 @@ function startXvfb(spawn, timeoutMs) {
       try {
         child.kill("SIGTERM");
       } catch {
-        /* ignore */
       }
       reject(err);
     };
@@ -71,11 +63,6 @@ function startXvfb(spawn, timeoutMs) {
   });
 }
 
-/**
- * Returns the DISPLAY value Chromium must be launched with, or undefined when
- * the host already has a display (or is not Linux). Throws MissingDisplayError
- * when Xvfb cannot be started.
- */
 export async function ensureVirtualDisplay(deps = {}) {
   const env = deps.env ?? process.env;
   if ((deps.platform ?? process.platform) !== "linux" || hasDisplay(env)) return undefined;
@@ -99,6 +86,5 @@ export function stopVirtualDisplay() {
   try {
     child?.kill("SIGTERM");
   } catch {
-    /* ignore */
   }
 }

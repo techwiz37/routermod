@@ -1,19 +1,3 @@
-// Proactive health checker for Token Harbor accounts.
-//
-// Why this exists: the reactive cooldown (markAccountUnavailable) only fires
-// AFTER a user request already got a 429/402 from upstream. Token Harbor is a
-// prepaid-wallet aggregator, so an exhausted balance / rate limit surfaces on
-// the chat endpoint, not on /v1/models (which only proves the key is alive).
-// This loop probes every active tokenharbor account with a 1-token request to a
-// free model every 40s; when an account comes back limited/exhausted/dead it is
-// locked via modelLock___all — the same field getProviderCredentials already
-// skips — so routing never selects it again until it recovers.
-//
-// Lock ownership: the checker stamps `healthLockUntil` alongside the lock it
-// writes and only clears a lock whose expiry still matches that stamp, so a
-// lock written later by real traffic (markAccountUnavailable) is never clobbered.
-//
-// Pattern mirrors quotaAutoPing.js (deps-injected, interval + unref, single
 // global guard).
 
 import "open-sse/index.js";
@@ -29,7 +13,6 @@ import { TOKENHARBOR_HEALTH_CONFIG } from "@/shared/constants/config";
 
 const C = TOKENHARBOR_HEALTH_CONFIG;
 
-// Fields stamped by this checker (not cleared by traffic-driven updates).
 const HEALTH_LOCK_UNTIL_FIELD = "healthLockUntil";
 const HEALTH_CHECKED_AT_FIELD = "healthCheckedAt";
 const HEALTH_LOCK_PREFIX = "HEALTH_";
@@ -38,7 +21,7 @@ const g = (global.__tokenharborHealth ??= {
   interval: null,
   initialTimeout: null,
   running: false,
-  lastProbeAt: new Map(), // connectionId -> epoch ms of last probe
+  lastProbeAt: new Map(),
 });
 
 function ts() {
@@ -68,9 +51,8 @@ function getChatUrl() {
   return PROVIDERS[C.provider]?.baseUrl || "https://tokenharbor.ai/v1/chat/completions";
 }
 
-// Read the account-level lock (modelLock___all) expiry, if any.
 function getAccountLockUntil(conn) {
-  const key = getModelLockKey(null); // modelLock___all
+  const key = getModelLockKey(null);
   const val = conn?.[key];
   if (!val) return null;
   const ms = new Date(val).getTime();
@@ -83,8 +65,6 @@ function isLockedNow(conn, nowMs) {
   return lockUntil !== null && lockUntil > nowMs;
 }
 
-// True only when the account-level lock currently active was written by US
-// (expiry still matches the stamp we saved).
 function weHoldAccountLock(conn, nowMs) {
   const stamp = conn?.[HEALTH_LOCK_UNTIL_FIELD];
   if (!stamp) return false;
@@ -114,14 +94,10 @@ async function sendPing(connection, proxyOptions) {
   try {
     text = await res.text();
   } catch {
-    /* ignore body read errors */
   }
   return { status: res.status, ok: res.ok, text, headers: res.headers };
 }
 
-// Best-effort reset moment for a limited account: header hint first, then the
-// structured error body, then the raw text. Returns null when the provider did
-// not say (caller keeps the flat cooldown).
 async function probeResetAtMs(result) {
   if (!result || result.ok) return null;
   try {
@@ -145,25 +121,20 @@ function safeJson(text) {
   }
 }
 
-// Classify a probe result into an actionable kind.
 function classify({ status, ok, text }) {
   if (ok) return { kind: "ok" };
   if (status === 401) return { kind: "dead", reason: `401 invalid key` };
   if (status === 402 || status === 429 || isLimitWording(text)) {
     return { kind: "limited", reason: `[${status}] ${text.slice(0, 180)}` };
   }
-  // A 400 naming the model means our probe model is unavailable on this
-  // account right now — not an account problem. Fall back to key validation.
   if (status === 400 && lowerText(text).includes("model")) {
     return { kind: "probe-model-missing" };
   }
-  // 403/5xx/network: ambiguous (could be our own network). Do NOT lock — real
-  // traffic still triggers the reactive cooldown if it is genuinely broken.
   return { kind: "unknown", reason: `[${status || "net"}] ${text.slice(0, 120)}` };
 }
 
 async function lockAccount(connection, { status, reason, cooldownMs, tag }, nowIso) {
-  const lockUpdate = buildModelLockUpdate(null, cooldownMs); // modelLock___all
+  const lockUpdate = buildModelLockUpdate(null, cooldownMs);
   const expiry = lockUpdate[getModelLockKey(null)];
   await updateProviderConnection(connection.id, {
     ...lockUpdate,
@@ -208,7 +179,6 @@ async function probeConnection(connection, nowMs) {
   const nowIso = ts();
 
   if (result.kind === "probe-model-missing") {
-    // Can't verify billing this tick; do not change account state.
     g.lastProbeAt.set(connection.id, nowMs);
     return { id: connection.id, outcome: "probe-skip" };
   }
@@ -220,7 +190,6 @@ async function probeConnection(connection, nowMs) {
       console.log(`[TokenHarborHealth] ✓ ${connection.name || connection.id} recovered — account lock cleared`);
       return { id: connection.id, outcome: "recovered" };
     }
-    // Healthy: only stamp periodically so we don't churn the DB every tick.
     const lastChecked = new Date(connection[HEALTH_CHECKED_AT_FIELD]).getTime();
     if (!Number.isFinite(lastChecked) || nowMs - lastChecked >= C.healthyRecheckMs) {
       await updateProviderConnection(connection.id, { [HEALTH_CHECKED_AT_FIELD]: nowIso });
@@ -230,10 +199,6 @@ async function probeConnection(connection, nowMs) {
 
   if (result.kind === "limited") {
     g.lastProbeAt.set(connection.id, nowMs);
-    // Prefer the provider's own reset moment (Retry-After header / body field)
-    // over the flat heartbeat cooldown; `lockAccount` persists it as
-    // `modelLock___all` + `healthLockUntil`, which is exactly what
-    // getProviderCredentials skips until it lapses.
     const resetsAtMs = await probeResetAtMs(result);
     const cooldownMs = resetsAtMs && resetsAtMs > nowMs
       ? Math.min(resetsAtMs - nowMs, MAX_RATE_LIMIT_COOLDOWN_MS)
@@ -260,7 +225,6 @@ async function probeConnection(connection, nowMs) {
     return { id: connection.id, outcome: "dead" };
   }
 
-  // unknown (network/5xx/ambiguous 403): leave state alone, retry next tick.
   g.lastProbeAt.set(connection.id, nowMs);
   console.warn(`[TokenHarborHealth] ? ${connection.name || connection.id} unknown: ${result.reason}`);
   return { id: connection.id, outcome: "unknown" };
@@ -278,12 +242,9 @@ export async function runTokenharborHealthTick(deps = {}, state = g) {
 
     const nowMs = Date.now();
 
-    // Decide which accounts to probe this tick. Locked accounts are throttled
-    // (they were just probed recently) but still re-probed so a topped-up
-    // wallet is picked up without waiting for the cooldown to lapse.
     const targets = connections.filter((conn) => {
       const last = state.lastProbeAt.get(conn.id) || 0;
-      if (!last) return true; // never probed
+      if (!last) return true;
       const locked = isLockedNow(conn, nowMs);
       const minGap = locked ? C.lockedRecheckMs : C.healthyRecheckMs;
       return nowMs - last >= minGap;

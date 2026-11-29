@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { startLocalServer } from "../utils/server.js";
 import { KIMCHI_CONFIG } from "../constants/oauth.js";
 
-const sessions = new Map(); // state -> { result, close, timeout, done, resolved }
+const sessions = new Map();
 const SESSION_TTL_MS = 5 * 60 * 1000;
 
 export function buildKimchiAuthUrl(callbackUrl, state) {
@@ -45,7 +45,7 @@ export class KimchiService {
       s.done = true;
       s.resolved = r;
       clearTimeout(s.timeout);
-      try { s.close(); } catch { /* already closed */ }
+      try { s.close(); } catch {  }
       setTimeout(() => sessions.delete(state), SESSION_TTL_MS).unref?.();
     });
 

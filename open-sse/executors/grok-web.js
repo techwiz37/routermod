@@ -10,10 +10,6 @@ import { buildGrokCookieHeader } from "../utils/webCookieAuth.js";
 const GROK_CHAT_API = PROVIDERS["grok-web"].baseUrl;
 const IMAGE_TURN_TIMEOUT_MS = 170000;
 
-// Everything routes to grok-4-1-thinking-1129 — the only modelName the
-// conversations/new endpoint still accepts (older grok-3/grok-4/420 names 403
-// with "Model is not found"). FAST is the reliably-available mode; the
-// THINKING/EXPERT/420 modes are usage-gated per account.
 const MODEL_MAP = {
   "grok-3": { grokModel: "grok-4-1-thinking-1129", modelMode: "MODEL_MODE_FAST", isThinking: false },
   "grok-3-mini": { grokModel: "grok-4-1-thinking-1129", modelMode: "MODEL_MODE_GROK_4_1_MINI_THINKING", isThinking: true },
@@ -31,12 +27,9 @@ const MODEL_MAP = {
   "grok-4.20-beta": { grokModel: "grok-4-1-thinking-1129", modelMode: "MODEL_MODE_GROK_420", isThinking: false },
 };
 
-// Grok Imagine free tier renders 480p; 720p exists on paid quota keys but the
-// 480p request is what a logged-out-of-SuperGrok account reliably gets.
 const GROK_VIDEO_RESOLUTION = "480p";
 const VIDEO_TURN_TIMEOUT_MS = 300000;
 
-/** Grok Imagine video payload — captured from grok.com/imagine submit. */
 function buildGrokVideoPayload({ prompt, size, duration }) {
   const aspectRatio = /^\d{1,2}:\d{1,2}$/.test(String(size || "")) ? String(size) : "16:9";
   return {
@@ -58,12 +51,6 @@ function buildGrokVideoPayload({ prompt, size, duration }) {
   };
 }
 
-/**
- * Deep-scan the NDJSON reply for the finished video asset. The exact chunk
- * shape has not been pinned (varies by client build), so collect any mp4 URL
- * or relative path from nested JSON — including cardAttachment.jsonData-style
- * stringified payloads.
- */
 function findGrokVideoUrl(text) {
   const found = [];
   const visit = (value) => {
@@ -72,7 +59,7 @@ function findGrokVideoUrl(text) {
       if (/\.mp4(\?|#|$)/i.test(value)) { found.push(value); return; }
       const trimmed = value.trim();
       if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-        try { visit(JSON.parse(trimmed)); } catch { /* not JSON */ }
+        try { visit(JSON.parse(trimmed)); } catch {  }
       }
       return;
     }
@@ -82,7 +69,7 @@ function findGrokVideoUrl(text) {
   for (const line of String(text).split("\n")) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{")) continue;
-    try { visit(JSON.parse(trimmed)); } catch { /* skip partial lines */ }
+    try { visit(JSON.parse(trimmed)); } catch {  }
   }
   return found[found.length - 1] || null;
 }
@@ -151,13 +138,13 @@ async function* readGrokNdjsonEvents(body, signal) {
         const line = buffer.slice(0, idx).trim();
         buffer = buffer.slice(idx + 1);
         if (!line) continue;
-        try { yield JSON.parse(line); } catch { /* skip */ }
+        try { yield JSON.parse(line); } catch {  }
       }
     }
     buffer += decoder.decode();
     const remaining = buffer.trim();
     if (remaining) {
-      try { yield JSON.parse(remaining); } catch { /* skip */ }
+      try { yield JSON.parse(remaining); } catch {  }
     }
   } finally {
     reader.releaseLock();
@@ -212,7 +199,7 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
         })));
 
         let fp = "";
-        let pending = ""; // buffered tail — held back while a <tool_call> may be opening
+        let pending = "";
         let holding = false;
         const toolCalls = [];
         for await (const chunk of extractContent(eventStream, isThinkingModel, signal)) {
@@ -243,7 +230,6 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
               pending += chunk.delta;
               if (hasOpenToolCallMarkup(pending)) { holding = true; continue; }
               if (holding) continue;
-              // Flush the safe prefix, keep a small tail in case "<tool_call>" opens across chunks.
               const keep = Math.min(12, pending.length);
               const flush = pending.slice(0, pending.length - keep);
               if (flush) {
@@ -261,11 +247,10 @@ function buildStreamingResponse(eventStream, model, cid, created, isThinkingMode
             }
           }
           if (chunk.fullMessage && toolRegistry?.enabled) {
-            pending = chunk.fullMessage; // snapshot replaces the buffer
+            pending = chunk.fullMessage;
           }
         }
 
-        // Tool-call extraction: markup beats native cards.
         const markupCalls = toolRegistry?.enabled ? parseClientToolCallMarkup(pending, toolRegistry) : null;
         const calls = markupCalls || (toolCalls.length ? toolCalls : null);
         if (calls?.length) {
@@ -332,7 +317,6 @@ async function buildNonStreamingResponse(eventStream, model, cid, created, isThi
   const msg = { role: "assistant", content: fullContent };
   if (thinkingParts.length > 0) msg.reasoning_content = thinkingParts.join("\n");
 
-  // Tool-call extraction: markup beats native cards; strip markup from content.
   const markupCalls = toolRegistry?.enabled ? parseClientToolCallMarkup(fullContent, toolRegistry) : null;
   const calls = markupCalls || (toolCalls.length ? toolCalls : null);
   let finishReason = "stop";
@@ -370,7 +354,6 @@ export class GrokWebExecutor extends BaseExecutor {
     if (!modelInfo) log?.info?.("GROK-WEB", `Unmapped model ${model}, defaulting to grok-4.1-fast`);
     const { grokModel, modelMode, isThinking } = modelInfo || MODEL_MAP["grok-4.1-fast"];
 
-    // Client tools (OpenAI `tools`) → manifest injection + native-card/markup bridge.
     const toolRegistry = buildToolRegistry(body);
     const message = toolRegistry.enabled
       ? buildGrokMessage(messages, toolRegistry, body?.tool_choice)
@@ -421,8 +404,6 @@ export class GrokWebExecutor extends BaseExecutor {
       traceparent: `00-${traceId}-${spanId}-00`,
     };
 
-    // Full cookie header: sso + paired sso-rw + cf_clearance/__cf_bm when the
-    // pasted blob carries them (Grok's anti-bot and Cloudflare both need them).
     if (credentials.apiKey) {
       const cookieHeader = buildGrokCookieHeader(credentials.apiKey);
       if (cookieHeader) headers["Cookie"] = cookieHeader;
@@ -486,20 +467,9 @@ export class GrokWebExecutor extends BaseExecutor {
     return { response: finalResponse, url: GROK_CHAT_API, headers, transformedBody: grokPayload };
   }
 
-  /**
-   * Media generation via conversations/new, through the Chrome-TLS client
-   * (Cloudflare-gated against Node's fingerprint).
-   * - image: enableImageGeneration turn; the final image arrives as a
-   *   cardAttachment JSON-line chunk (progress 100, relative assets.grok.com
-   *   path).
-   * - video: Grok Imagine turn captured from grok.com/imagine — modelName
-   *   "imagine-video-gen" + mediaGenInput.textToVideo; the mp4 asset URL is
-   *   deep-scanned from the NDJSON reply (exact chunk shape varies).
-   */
   async generateMedia({ prompt, kind = "image", size, duration, n = 1, credentials, signal, log }) {
     if (kind !== "image" && kind !== "video") throw new Error("Grok Web supports image and video generation only");
     if (!prompt?.trim()) throw new Error("prompt is required for media generation");
-    // Video quota is ~1/day even on paid tiers — never loop video requests.
     const iterations = kind === "video" ? 1 : Math.max(1, n);
 
     const cookieHeader = buildGrokCookieHeader(String(credentials?.apiKey || ""));

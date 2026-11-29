@@ -23,8 +23,6 @@ export default {
     baseUrl: "https://inference.dahl.global/v1/chat/completions",
     validateUrl: "https://inference.dahl.global/v1/models",
   },
-  // The live catalogue is public (no auth), so modelsFetcher works without a key
-  // and the ids below are a convenience seed rather than an exhaustive list.
   models: [
     { id: "zai-org/GLM-5.3-Flash", name: "GLM-5.3 Flash" },
     { id: "deepseek-ai/DeepSeek-V4-Flash-0731", name: "DeepSeek V4 Flash 0731" },

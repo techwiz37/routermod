@@ -19,7 +19,6 @@ const child = spawn("node", ["node_modules/next/dist/bin/next", "dev", "--port",
   env: { ...process.env, PORT: "1337", NODE_ENV: "development" },
 });
 
-// Keep alive — don't unref, let PM2 manage lifecycle
 child.on("exit", (code) => {
   fs.closeSync(outFd);
   fs.closeSync(errFd);

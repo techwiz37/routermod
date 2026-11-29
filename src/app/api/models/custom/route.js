@@ -21,10 +21,6 @@ function sanitizeCaps(caps) {
   return Object.keys(clean).length ? clean : null;
 }
 
-// Merge a caps patch into the existing caps for a model. Boolean values set a
-// flag, `null` removes it (returning to the catalog default), and keys the
-// patch does not mention are left untouched so one flag can be edited without
-// wiping the others.
 function mergeCaps(existing, update) {
   if (!update || typeof update !== "object") return existing || null;
   const out = { ...(existing || {}) };
@@ -62,14 +58,12 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { providerAlias, type, name, caps, transport, models, source, publicPrefix } = body;
+    const { providerAlias, type, name, caps, transport, models, source, publicPrefix, baseUrl } = body;
     const nodes = await getProviderNodes();
     const settings = await getSettings();
     const node = nodes.find((entry) => entry.id === providerAlias);
     const id = upstreamModelId(body.id, [providerAlias, node?.prefix, settings?.providerPrefixes?.[providerAlias]]);
 
-    // Bulk mode — used by "Auto-detect Models" to register a whole catalog in
-    // a single request instead of one round-trip per model.
     if (Array.isArray(models)) {
       if (!providerAlias) {
         return NextResponse.json({ error: "providerAlias required" }, { status: 400 });
@@ -92,11 +86,15 @@ export async function POST(request) {
         const cleanCaps = importedCaps ? { ...importedCaps, ...existing?.caps } : null;
         const cleanTransport = sanitizeTransport(typeof entry === "object" ? entry?.transport : null, modelType);
         const freeFlag = typeof entry === "object" && typeof entry?.free === "boolean" ? entry.free : undefined;
+        const entryBaseUrl = typeof entry === "object" && typeof entry?.baseUrl === "string" && entry.baseUrl.trim()
+          ? entry.baseUrl.trim()
+          : (typeof baseUrl === "string" && baseUrl.trim() ? baseUrl.trim() : "");
         const wasAdded = await addCustomModel({
           providerAlias,
           id: modelId,
           type: modelType,
           name: (typeof entry === "object" && entry?.name) || undefined,
+          ...(entryBaseUrl ? { baseUrl: entryBaseUrl } : {}),
           ...(cleanCaps ? { caps: cleanCaps } : {}),
           ...(cleanTransport ? { transport: cleanTransport } : {}),
           ...(typeof freeFlag === "boolean" ? { isFree: freeFlag } : {}),
@@ -109,13 +107,17 @@ export async function POST(request) {
     if (!providerAlias || !id) {
       return NextResponse.json({ error: "providerAlias and id required" }, { status: 400 });
     }
-    // Manual repeated adds create another public row instead of upserting the
-    // existing row's name. Imports and capability updates remain idempotent.
     if (source === "manual" && (!type || type === "llm")) {
       const existing = (await getCustomModels()).some((model) =>
         model.providerAlias === providerAlias && model.id === id && (model.type || "llm") === "llm"
       );
       if (existing) {
+        if (typeof baseUrl === "string" && baseUrl.trim()) {
+          await addCustomModel({ providerAlias, id, type: "llm", baseUrl: baseUrl.trim() });
+          await enableModels(providerAlias, [id]);
+          await clearDeletedModels(providerAlias, [id]);
+          return NextResponse.json({ success: true, added: true, updatedEndpoint: true, originalId: id });
+        }
         const alias = await addModelAliasVariant({ providerAlias, id, prefix: publicPrefix?.trim() || providerAlias });
         await enableModels(providerAlias, [id]);
         await clearDeletedModels(providerAlias, [id]);
@@ -128,10 +130,9 @@ export async function POST(request) {
       cleanCaps = { ...cleanCaps, ...existing?.caps };
     }
     const cleanTransport = sanitizeTransport(transport, type || "llm");
-    // Re-adding a previously deleted model must make it visible again.
     await enableModels(providerAlias, [id]);
     await clearDeletedModels(providerAlias, [id]);
-    const added = await addCustomModel({ providerAlias, id, type: type || "llm", name, ...(cleanCaps ? { caps: cleanCaps } : {}), ...(cleanTransport ? { transport: cleanTransport } : {}) });
+    const added = await addCustomModel({ providerAlias, id, type: type || "llm", name, ...(cleanCaps ? { caps: cleanCaps } : {}), ...(cleanTransport ? { transport: cleanTransport } : {}), ...(typeof baseUrl === "string" && baseUrl.trim() ? { baseUrl: baseUrl.trim() } : {}) });
     return NextResponse.json({ success: true, added });
   } catch (error) {
     console.log("Error adding custom model:", error);
@@ -154,7 +155,6 @@ export async function PATCH(request) {
     }
     const oldModels = await getCustomModels();
     const old = oldModels.find((m) => m.providerAlias === providerAlias && m.id === id && m.type === resolvedType);
-    // Partial caps patch merged over the existing flags (null removes a flag).
     const mergedCaps = mergeCaps(old?.caps, caps);
 
     if (newId && newId !== id) {
@@ -162,8 +162,6 @@ export async function PATCH(request) {
       const target = oldModels.find((model) => model.providerAlias === providerAlias && model.id === newId && (model.type || "llm") === resolvedType);
       if (target) {
         if (resolvedType !== "llm") return NextResponse.json({ error: "Original ID already exists" }, { status: 409 });
-        // Retarget this public row without replacing the destination record or
-        // moving other aliases that still reference the previous upstream ID.
         const alias = publicModelId(prefix, id, name?.trim() || old.name);
         const aliases = await getModelAliases();
         if (Object.hasOwn(aliases, alias) && aliases[alias] !== `${providerAlias}/${id}`) {
@@ -244,11 +242,8 @@ export async function DELETE(request) {
     if (!builtin) await deleteCustomModel({ providerAlias, id, type });
     await deleteModelTestResult(`${providerAlias}/${id}`, type);
 
-    // Drop any alias/display-name rows that still point at the deleted model,
-    // otherwise /v1/models keeps listing it through the alias merge.
     const aliases = await getModelAliases();
     if (preserveAliases && Object.values(aliases).includes(`${providerAlias}/${id}`)) {
-      // Removing one public row must not destroy other aliases of its target.
       await deleteModelName(providerAlias, id);
       return NextResponse.json({ success: true });
     }
@@ -264,8 +259,6 @@ export async function DELETE(request) {
       if (rest.length) await deleteModelName(alias, rest.join("/"));
     }
 
-    // Remember the deletion so a live upstream /models fetch cannot bring the
-    // model back. Re-adding it through POST clears this flag.
     await markModelsDeleted(providerAlias, [id]);
 
     return NextResponse.json({ success: true });

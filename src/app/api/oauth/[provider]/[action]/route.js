@@ -135,10 +135,8 @@ export async function GET(request, { params }) {
         const codeVerifier = searchParams.get("code_verifier") || crypto.randomBytes(32).toString("base64url");
         const redirectUri = proxyResult.callbackUrl;
 
-        // Register the antigravity session
         registerAntigravitySession({ state, codeVerifier, redirectUri });
 
-        // Generate auth data using the standard flow
         const authData = await generateAuthData(provider, redirectUri);
         
         return NextResponse.json({
@@ -156,7 +154,7 @@ export async function GET(request, { params }) {
       const meta = {};
       searchParams.forEach((value, key) => { if (!reservedParams.has(key)) meta[key] = value; });
       if (provider === "zed") {
-        try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch { /* ignore */ }
+        try { const p = new URL(redirectUri).port; if (p) meta.nativeAppPort = p; } catch {  }
       }
       const authData = await generateAuthData(provider, redirectUri, Object.keys(meta).length ? meta : undefined);
       return NextResponse.json(authData);
@@ -308,8 +306,6 @@ export async function GET(request, { params }) {
     }
 
     if (action === "lease-status") {
-      // MiniMax Code desktop broker probe: is the desktop app installed,
-      // running and signed in on this machine? Read-only — leases nothing.
       const MCODE_LEASE_PROVIDERS = ["minimax-code", "minimax-code-global"];
       if (!MCODE_LEASE_PROVIDERS.includes(provider)) {
         return NextResponse.json({ error: "lease-status only supported for minimax-code/minimax-code-global" }, { status: 400 });
@@ -343,25 +339,19 @@ export async function POST(request, { params }) {
     }
 
     if (action === "lease-connect") {
-      // MiniMax Code: create a connection that borrows the desktop app's
-      // sign-in over the local auth-lease pipe (authType "mcode-lease"). The
-      // router stores no tokens for it — the desktop broker owns refresh.
       const MCODE_LEASE_PROVIDERS = ["minimax-code", "minimax-code-global"];
       if (!MCODE_LEASE_PROVIDERS.includes(provider)) {
         return NextResponse.json({ error: "lease-connect only supported for minimax-code/minimax-code-global" }, { status: 400 });
       }
       const dataDir = body?.dataDir ? String(body.dataDir).trim() : resolveMcodeDataDir(null);
       try {
-        // Validate availability up front so the user gets the broker's exact
-        // failure reason instead of a dead connection.
         await requestLease(dataDir);
       } catch (error) {
         const code = error instanceof AuthLeaseError ? error.code : "INTERNAL_ERROR";
         return NextResponse.json({ error: error.message, code }, { status: 409 });
       }
 
-      // Idempotent: one lease connection per (provider, data dir).
-      resolveLeaseEndpoint(dataDir); // throws INVALID_REQUEST on a non-absolute override
+      resolveLeaseEndpoint(dataDir);
       const existing = (await getProviderConnections({ provider }))
         .find((c) => c.authType === "mcode-lease" && resolveMcodeDataDir(c) === dataDir);
       if (existing) {

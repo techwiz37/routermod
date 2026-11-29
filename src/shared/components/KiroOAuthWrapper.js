@@ -7,8 +7,8 @@ import KiroAuthModal from "./KiroAuthModal";
 import KiroSocialOAuthModal from "./KiroSocialOAuthModal";
 
 export default function KiroOAuthWrapper({ isOpen, providerInfo, onSuccess, onClose }) {
-  const [authMethod, setAuthMethod] = useState(null); // null | "builder-id" | "idc" | "social" | "import"
-  const [socialProvider, setSocialProvider] = useState(null); // "google" | "github"
+  const [authMethod, setAuthMethod] = useState(null);
+  const [socialProvider, setSocialProvider] = useState(null);
   const [idcConfig, setIdcConfig] = useState(null);
 
   const handleMethodSelect = useCallback((method, config) => {
@@ -35,14 +35,14 @@ export default function KiroOAuthWrapper({ isOpen, providerInfo, onSuccess, onCl
     setAuthMethod(null);
     setSocialProvider(null);
     onSuccess?.();
-    onClose?.(); // Close modal after success
+    onClose?.();
   };
 
   const handleDeviceSuccess = () => {
     setAuthMethod(null);
     setIdcConfig(null);
     onSuccess?.();
-    onClose?.(); // Close modal after success
+    onClose?.();
   };
 
   if (!authMethod) {

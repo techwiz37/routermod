@@ -1,10 +1,3 @@
-// ChatGPT Web image generation (picture_v2 flow, in-page).
-//
-// Drives ChatGPT's own image pipeline from inside the logged-in page: the
-// first-party bridge solves Sentinel/PoW, then the picture_v2 prepare +
-// conversation endpoints run the generation, the conversation document is
-// polled until the image_gen tool record lands, and the generated file is
-// downloaded in-page as base64.
 
 import { ensureFirstPartyBridge, FIRST_PARTY_BRIDGE_KEY } from "./firstParty.js";
 
@@ -26,7 +19,6 @@ class ChatGptWebImageError extends Error {
   }
 }
 
-/** Sentinel headers for the image endpoints, via the page's own challenge solver. */
 async function sentinelHeaders(page) {
   return page.evaluate(async (bridgeKey) => {
     const root = globalThis;
@@ -60,7 +52,6 @@ async function sentinelHeaders(page) {
   }, FIRST_PARTY_BRIDGE_KEY);
 }
 
-/** The page's own session access token (Authorization for /backend-api calls). */
 async function pageAccessToken(page) {
   return page.evaluate(async () => {
     const response = await fetch("/api/auth/session", { credentials: "include" });
@@ -73,7 +64,6 @@ async function pageAccessToken(page) {
   });
 }
 
-/** Run the picture_v2 flow inside the page and return { conversationId, fileIds, sedimentIds }. */
 async function runImageConversation(page, prompt, { sizeHint, signal }) {
   const headers = await sentinelHeaders(page);
   const accessToken = await pageAccessToken(page);
@@ -118,7 +108,6 @@ async function runImageConversation(page, prompt, { sizeHint, signal }) {
         }
       };
 
-      // 1. prepare → conduit token
       const prepareResponse = await fetchWithTimeout("/backend-api/f/conversation/prepare", {
         method: "POST",
         credentials: "include",
@@ -131,10 +120,6 @@ async function runImageConversation(page, prompt, { sizeHint, signal }) {
       const prepareJson = await prepareResponse.json();
       const conduitToken = prepareJson.conduit_token || "";
 
-      // 2. conversation SSE — run the generation. The stream can stay open for
-      // the whole generation (progress keepalives), so it is read under a hard
-      // deadline: capture the conversation id + any ids seen so far, then abort
-      // and let the conversation-document poll below finish the job.
       const sseDeadlineMs = 90000;
       const text = sizeHint ? `${prompt} (aspect ratio ${sizeHint})` : prompt;
       const sseController = new AbortController();
@@ -159,8 +144,6 @@ async function runImageConversation(page, prompt, { sizeHint, signal }) {
           await conversationResponse.body?.cancel().catch(() => {});
           throw new Error(`conversation failed with status ${status}`);
         }
-        // Early-exit read: stop as soon as the deadline fires (the abort
-        // rejects the pending read) — partial text is enough for id scraping.
         try {
           sseText = await readBody(conversationResponse, maxBytes);
         } catch (error) {
@@ -173,7 +156,6 @@ async function runImageConversation(page, prompt, { sizeHint, signal }) {
         sseController.abort();
       }
 
-      // 3. extract conversation id + any ids already visible in the stream
       const conversationId = (sseText.match(/"conversation_id"\s*:\s*"([0-9a-f-]{36})"/) || [])[1] || "";
       const fileIds = [];
       const sedimentIds = [];
@@ -189,7 +171,6 @@ async function runImageConversation(page, prompt, { sizeHint, signal }) {
   );
 }
 
-/** Poll the conversation document until the image_gen tool record lands. */
 async function pollConversationImages(page, accessToken, conversationId, initial, { signal, log }) {
   const started = Date.now();
   const fileIds = [...initial.fileIds];
@@ -301,7 +282,6 @@ async function pollConversationImages(page, accessToken, conversationId, initial
   }
 }
 
-/** Resolve one generated id into { b64, mime } via the file/attachment download endpoints. */
 async function downloadGeneratedImage(page, accessToken, conversationId, { fileIds, sedimentIds }) {
   for (const fileId of fileIds) {
     const result = await page.evaluate(
@@ -382,9 +362,6 @@ async function downloadGeneratedImage(page, accessToken, conversationId, { fileI
   throw new ChatGptWebImageError("ChatGPT image generation produced no downloadable file", 502);
 }
 
-/**
- * Generate one image inside a logged-in ChatGPT page and return base64 bytes.
- */
 export async function generateChatGptWebImage(page, { prompt, sizeHint, signal, log }) {
   await ensureFirstPartyBridge(page);
   if (signal?.aborted) throw new Error("Request aborted");

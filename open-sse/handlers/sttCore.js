@@ -5,20 +5,14 @@ import { transcribeCodex } from "./codexStt.js";
 import { PROVIDER_MODELS, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { HTTP_STATUS } from "../config/runtimeConfig.js";
 
-// Next.js polyfills globalThis.FormData with a Web API implementation that lacks
-// internal undici symbols. When passed to fetch(), undici cannot serialize it as
-// multipart and falls back to String(body) ("[object FormData]" with text/plain).
-// Using undici's FormData ensures fetch() serializes multipart bodies correctly.
 let FormDataImpl = globalThis.FormData;
 try {
   const undici = await import("undici");
   if (undici?.FormData) FormDataImpl = undici.FormData;
 } catch {
-  // Fall back to globalThis.FormData in lightweight test harnesses where undici is omitted
 }
 const FormData = FormDataImpl;
 
-// Build auth headers from sttConfig + token
 function buildAuthHeaders(cfg, token) {
   if (!token) return {};
   switch (cfg.authHeader) {
@@ -31,7 +25,6 @@ function buildAuthHeaders(cfg, token) {
   }
 }
 
-// Map browser file MIME / ext → audio MIME for binary formats (deepgram/HF)
 function resolveAudioContentType(file) {
   const t = (file.type || "").toLowerCase();
   if (t.startsWith("audio/")) return t;
@@ -49,7 +42,6 @@ async function upstreamError(res) {
   return createErrorResult(res.status, typeof msg === "string" ? msg : JSON.stringify(msg));
 }
 
-// Deepgram: raw binary POST + model query param
 async function transcribeDeepgram(cfg, file, model, token, formData) {
   const url = new URL(cfg.baseUrl);
   url.searchParams.set("model", model);
@@ -71,7 +63,6 @@ async function transcribeDeepgram(cfg, file, model, token, formData) {
   return jsonResponse({ text });
 }
 
-// AssemblyAI: upload → submit → poll (max 120s)
 async function transcribeAssemblyAI(cfg, file, model, token) {
   const auth = buildAuthHeaders(cfg, token);
   const buf = await file.arrayBuffer();
@@ -101,7 +92,6 @@ async function transcribeAssemblyAI(cfg, file, model, token) {
   return createErrorResult(504, "AssemblyAI timeout after 120s");
 }
 
-// Nvidia NIM: multipart, normalize response
 async function transcribeNvidia(cfg, file, model, token) {
   const fd = new FormData();
   fd.append("file", file, file.name || "audio.wav");
@@ -112,7 +102,6 @@ async function transcribeNvidia(cfg, file, model, token) {
   return jsonResponse({ text: data.text || data.transcript || "" });
 }
 
-// Gemini: generateContent with inline_data audio + transcription prompt
 async function transcribeGemini(cfg, file, model, token, formData) {
   const buf = await file.arrayBuffer();
   const b64 = Buffer.from(buf).toString("base64");
@@ -138,9 +127,6 @@ async function transcribeGemini(cfg, file, model, token, formData) {
   return jsonResponse({ text });
 }
 
-// ElevenLabs Scribe: multipart POST /v1/speech-to-text (xi-api-key).
-// Optional renderings (srt/vtt/seg_json) come back as `additional_formats`; the
-// requested one is served verbatim instead of being fabricated from the JSON body.
 async function transcribeElevenLabs(cfg, file, model, token, formData) {
   const fd = new FormData();
   fd.append("file", file, file.name || "audio.wav");
@@ -150,7 +136,6 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
     const v = formData?.get?.(k);
     return typeof v === "string" ? v.trim() : "";
   };
-  // Blank language_code → upstream auto-detect, so the field is omitted entirely.
   const language = get("language");
   if (language) fd.append("language_code", language);
 
@@ -160,8 +145,6 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
   }
   if (get("tag_audio_events") === "true") fd.append("tag_audio_events", "true");
 
-  // diarize and num_speakers are mutually exclusive upstream; diarize wins when both
-  // are sent so the request stays valid instead of erroring.
   const numSpeakers = get("num_speakers");
   const num = Number(numSpeakers);
   if (get("diarize") === "true") {
@@ -172,7 +155,6 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
 
   const fmt = get("response_format").toLowerCase() || "json";
   const formats = cfg.responseFormats || {};
-  // subtitle/caption formats are returned as raw text, not a JSON envelope
   const rawFormat = { srt: formats.subtitles, vtt: formats.captions }[fmt];
   const extraFormat = rawFormat || (fmt === "verbose_json" ? formats.segments : null);
   if (extraFormat) {
@@ -194,8 +176,6 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
       ...(data?.language_probability != null ? { language_probability: data.language_probability } : {}),
       ...(Array.isArray(data?.words) ? { words: data.words } : {}),
       ...(data?.num_speakers != null ? { num_speakers: data.num_speakers } : {}),
-      // Real segments only when the upstream render was requested — never
-      // synthesized, so transports diffed by clients don't show invented timings.
       ...(segments ? { segments } : {}),
     });
   }
@@ -203,9 +183,6 @@ async function transcribeElevenLabs(cfg, file, model, token, formData) {
   return jsonResponse({ text });
 }
 
-// ElevenLabs returns `additional_formats[].content` as a plain string (srt/vtt) or
-// as a JSON *string* holding the segment render (seg_json). Returns null when the
-// render is absent or unparseable so callers can fall back rather than guess.
 function extractAdditionalFormat(data, format) {
   if (!format || !Array.isArray(data?.additional_formats)) return null;
   const content = data.additional_formats.find((f) => f?.format === format)?.content;
@@ -224,7 +201,6 @@ function textResponse(body) {
   };
 }
 
-// HuggingFace: POST raw binary to {baseUrl}/{model_id}
 async function transcribeHuggingFace(cfg, file, model, token) {
   if (model.includes("..") || model.includes("//")) return createErrorResult(400, "Invalid model ID");
   const url = `${cfg.baseUrl.replace(/\/+$/, "")}/${model}`;
@@ -239,7 +215,6 @@ async function transcribeHuggingFace(cfg, file, model, token) {
   return jsonResponse({ text: data.text || "" });
 }
 
-// Default: OpenAI/Groq/Whisper-compatible multipart
 async function transcribeOpenAICompatible(cfg, file, model, token, formData) {
   const fd = new FormData();
   fd.append("file", file, file.name || "audio.wav");
@@ -265,10 +240,6 @@ function jsonResponse(obj) {
   };
 }
 
-// Model-level transport marker (registry models[].transport, e.g. the Gemini
-// live STT entry's "gemini-live", or a custom model's stored transport).
-// Dispatch reads the marker — never a hardcoded model id — so new realtime
-// providers extend sttCore through data, not code.
 function resolveModelTransport(provider, model) {
   const key = PROVIDER_ID_TO_ALIAS[provider] || provider;
   const models = PROVIDER_MODELS[key] || PROVIDER_MODELS[provider];
@@ -278,12 +249,6 @@ function resolveModelTransport(provider, model) {
   return marker || null;
 }
 
-/**
- * STT core handler — dispatch by model transport marker, else sttConfig.format.
- * `transport` is the caller-supplied marker override (custom models resolve
- * it in the app layer; built-ins fall back to the registry entry marker).
- * @returns {Promise<{success, response, status?, error?}>}
- */
 export async function handleSttCore({ provider, model, formData, credentials, sttConfig, transport, signal, proxyOptions }) {
   const file = formData.get("file");
   if (!file) return createErrorResult(HTTP_STATUS.BAD_REQUEST, "Missing required field: file");
@@ -291,16 +256,10 @@ export async function handleSttCore({ provider, model, formData, credentials, st
   let cfg = sttConfig;
   if (!cfg) return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Provider '${provider}' does not support STT`);
 
-  // OAuth transcription uses a fixed ChatGPT endpoint; never honor connection URL overrides.
   if (provider === "codex" && cfg.format === "codex-transcribe") {
     return transcribeCodex({ formData, credentials, signal, proxyOptions });
   }
 
-  // Per-connection endpoint override. Registry entries carry a fixed baseUrl,
-  // which is right for a named cloud service but useless for a self-hosted one
-  // whose address only the operator knows. Opt-in: absent unless the connection
-  // sets it, so cloud providers are untouched. Mirrors the custom embedding
-  // providers, which already resolve baseUrl the same way.
   const overrideUrl = credentials?.providerSpecificData?.baseUrl;
   if (overrideUrl) cfg = { ...cfg, baseUrl: String(overrideUrl).replace(/\/+$/, "") };
 
@@ -309,21 +268,12 @@ export async function handleSttCore({ provider, model, formData, credentials, st
     return createErrorResult(HTTP_STATUS.UNAUTHORIZED, `No credentials for STT provider: ${provider}`);
   }
 
-  // Format-switch extension: an explicit caller marker wins over the registry
-  // marker; with neither, the provider-default sttConfig.format applies.
   const marker = (typeof transport === "string" && transport.trim()) ? transport.trim() : resolveModelTransport(provider, model);
 
   try {
     switch (marker || cfg.format) {
       case "gemini-live": {
         const live = await transcribeGeminiLive({ cfg, file, model, token, formData, mimeType: resolveAudioContentType(file) });
-        // response_format parity with the OpenAI-compatible transport: default
-        // envelope stays {text}; verbose_json adds segments mapped from the
-        // Live API's incremental inputTranscription deltas. Those frames carry
-        // NO timestamps, so segments expose {id,text} only (id = delta order,
-        // Whisper-compatible 0-based) — start/end/duration are deliberately
-        // absent rather than fabricated as zeros, which would misrepresent
-        // provider data to callers diffing transports.
         const fmt = typeof formData?.get === "function"
           ? String(formData.get("response_format") ?? "").trim().toLowerCase()
           : "";

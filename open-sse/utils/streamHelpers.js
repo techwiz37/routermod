@@ -5,11 +5,9 @@ import { SSE_DONE } from "./sseConstants.js";
 
 const sharedEncoder = new TextEncoder();
 
-// Parse SSE data line
 export function parseSSELine(line, format = null) {
   if (!line) return null;
 
-  // NDJSON format (Ollama): raw JSON lines without "data:" prefix
   if (format === FORMATS.OLLAMA) {
     const trimmed = line.trim();
     if (trimmed.startsWith("{")) {
@@ -22,8 +20,7 @@ export function parseSSELine(line, format = null) {
     return null;
   }
 
-  // Standard SSE format: "data: {...}"
-  if (line.charCodeAt(0) !== 100) return null; // 'd' = 100
+  if (line.charCodeAt(0) !== 100) return null;
 
   const data = line.slice(5).trim();
   if (data === "[DONE]") return { done: true };
@@ -38,9 +35,7 @@ export function parseSSELine(line, format = null) {
   }
 }
 
-// Check if chunk has valuable content (not empty)
 export function hasValuableContent(chunk, format) {
-  // OpenAI format
   if (format === FORMATS.OPENAI && chunk.choices?.[0]?.delta) {
     const delta = chunk.choices[0].delta;
     return delta.content && delta.content !== "" ||
@@ -50,7 +45,6 @@ export function hasValuableContent(chunk, format) {
            delta.role;
   }
 
-  // Claude format
   if (format === FORMATS.CLAUDE) {
     const isContentBlockDelta = chunk.type === "content_block_delta";
     const hasText = chunk.delta?.text && chunk.delta.text !== "";
@@ -63,24 +57,9 @@ export function hasValuableContent(chunk, format) {
     return true;
   }
 
-  return true; // Other formats: keep all chunks
+  return true;
 }
 
-// Ensure every streamed tool_call carries an id.
-//
-// OpenAI's streaming contract: the id and function.name arrive on the FIRST
-// fragment of a tool call; later fragments carry only `index` + argument
-// deltas. Some providers instead open a brand-new `index` in a late fragment
-// and omit the id entirely. Strict OpenAI-compatible clients
-// (@ai-sdk/openai-compatible) then throw
-// "AI_InvalidResponseDataError: Expected 'id' to be a string." and abort the
-// whole turn.
-//
-// Fix: remember the id per tool-call index, and mint one when a fragment
-// opens an index the client has not seen yet. The id must be stable for the
-// rest of the call, so a later fragment with the same index reuses it.
-//
-// Returns true when a chunk was modified.
 export function ensureStreamToolCallIds(chunk, seenIds) {
   if (!chunk?.choices?.length) return false;
   let changed = false;
@@ -97,8 +76,6 @@ export function ensureStreamToolCallIds(chunk, seenIds) {
         continue;
       }
 
-      // No id on this fragment. Reuse the one already seen for this index, or
-      // mint one when the index is new to the client.
       const known = tc.index !== undefined ? seenIds.get(tc.index) : undefined;
       const id = known || fallbackToolCallId(tc.index);
       tc.id = id;
@@ -110,7 +87,6 @@ export function ensureStreamToolCallIds(chunk, seenIds) {
   return changed;
 }
 
-// Fix invalid id (generic or too short)
 export function fixInvalidId(parsed) {
   if (parsed.id && (parsed.id === "chat" || parsed.id === "completion" || parsed.id.length < 8)) {
     const fallbackId = parsed.extend_fields?.requestId || 
@@ -149,12 +125,10 @@ function cleanUsagePayload(payload) {
   return cleaned;
 }
 
-// Format output as SSE
 export function formatSSE(data, sourceFormat) {
   if (data === null || data === undefined) return "data: null\n\n";
   if (data && data.done) return "data: [DONE]\n\n";
 
-  // OpenAI Responses API format
   if (data && data.event && data.data) {
     const cleanedEventData = cleanUsagePayload(data.data);
     return `event: ${data.event}\ndata: ${JSON.stringify(cleanedEventData)}\n\n`;
@@ -162,7 +136,6 @@ export function formatSSE(data, sourceFormat) {
 
   data = cleanUsagePayload(data);
 
-  // Claude format
   if (sourceFormat === FORMATS.CLAUDE && data && data.type) {
     return `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`;
   }
@@ -170,17 +143,6 @@ export function formatSSE(data, sourceFormat) {
   return `data: ${JSON.stringify(data)}\n\n`;
 }
 
-// Terminal frames for a stream that aborted after HTTP 200 was already sent, so
-// the status code can no longer change. OpenAI-compatible clients (openai-python
-// raises APIError on any `data:` payload carrying an `error` key, checked before
-// [DONE]) need the error frame first, then [DONE]; Anthropic clients need
-// `event: error`. Never fabricate a successful finish_reason instead.
-//
-// Returns encoded bytes: onAbortTerminal callbacks are enqueued verbatim, same
-// as buildAbortedResponsesTerminalBytes.
-//
-// NOTE: non-SSE client formats (Ollama NDJSON) get an SSE frame here — dead in
-// practice because detectFormatByEndpoint never resolves to OLLAMA.
 export function buildStreamErrorBytes(statusCode, message, clientFormat) {
   const { error } = buildErrorBody(statusCode, message);
   const claudeError = statusCode >= 500 ? { ...error, type: "overloaded_error" } : error;

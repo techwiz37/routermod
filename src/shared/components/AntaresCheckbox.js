@@ -3,11 +3,6 @@
 import PropTypes from "prop-types";
 import { cn } from "@/shared/utils/cn";
 
-/**
- * Antares checkbox — a native input stays the source of truth (so existing
- * checked/onChange handlers keep working) but is visually replaced by a
- * themed box with a check icon. The label itself is a 44px tap target.
- */
 export default function AntaresCheckbox({
   checked,
   onChange,
@@ -19,11 +14,6 @@ export default function AntaresCheckbox({
 }) {
   return (
     <label
-      // `relative` anchors the 1x1 sr-only input to this label. Without it the
-      // browser scrolls the nearest scrollable ancestor (the dashboard root,
-      // which uses overflow:hidden but is still programmatically scrollable)
-      // when the input receives focus — shifting the whole page up and leaving
-      // a blank area below after clicking Select All.
       className={cn("an-checkbox relative", compact && "an-checkbox-compact", disabled && "an-checkbox-disabled", className)}
       aria-label={ariaLabel}
     >

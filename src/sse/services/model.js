@@ -77,10 +77,6 @@ async function resolveModelInfo(modelStr) {
       value === `${requestedProvider}/${requestedModel}`
     );
     if (fullAliasTarget) {
-      // `fullAliasTarget` is the canonical target, e.g. `agnes/agnes-2.5-flash`.
-      // Parse that value directly: passing the alias KEY (`xro/...`) back into
-      // getModelInfoCore would be treated as a provider and route to `xro`,
-      // which has no credentials.
       const target = parseModelCore(fullAliasTarget);
       if (target?.provider && target?.model) {
         return { provider: target.provider, model: target.model };
@@ -96,8 +92,6 @@ async function resolveModelInfo(modelStr) {
     for (const node of providerNodes) {
       if (node?.id && node?.prefix) publicPrefixToProvider.set(String(node.prefix), node.id);
     }
-    // Compare the entire public ID before splitting by provider: its custom
-    // prefix can differ from the prefix of the provider that owns the model.
     const publicCustom = customModels.find((entry) => {
       if (!entry?.providerAlias || !entry?.id) return false;
       const node = providerNodes.find((candidate) => candidate.id === entry.providerAlias);
@@ -106,7 +100,11 @@ async function resolveModelInfo(modelStr) {
         || modelNames[`${entry.providerAlias}/${entry.id}`] || entry.name;
       return publicModelId(prefix, entry.id, name) === modelStr;
     });
-    if (publicCustom) return { provider: canonicalProviderId(publicCustom.providerAlias), model: publicCustom.id };
+    if (publicCustom) return {
+      provider: canonicalProviderId(publicCustom.providerAlias),
+      model: publicCustom.id,
+      ...(publicCustom.baseUrl ? { baseUrl: publicCustom.baseUrl } : {}),
+    };
     const custom = customModels.find((entry) => {
       if (!entry?.providerAlias || !entry?.id) return false;
       const node = providerNodes.find((candidate) => candidate.id === entry.providerAlias);
@@ -116,14 +114,13 @@ async function resolveModelInfo(modelStr) {
         && entry.providerAlias !== parsed.provider
         && publicProvider !== requestedProvider
       ) return false;
-      // Custom ids are the canonical request identifiers.  Keep the name
-      // lookup as a backwards-compatible convenience for older clients.
       return entry.id === requestedModel || entry.name === requestedModel;
     });
-    if (custom) return { provider: canonicalProviderId(custom.providerAlias), model: custom.id };
-    // Custom display names are accepted as identifiers too (for example
-    // `xro/claude-sonnet-5.5` where `agnes/agnes-2.5-flash` is the real model).
-    // Match the name against the provider that owns the requested public prefix.
+    if (custom) return {
+      provider: canonicalProviderId(custom.providerAlias),
+      model: custom.id,
+      ...(custom.baseUrl ? { baseUrl: custom.baseUrl } : {}),
+    };
     const requestedCanonicalProvider = publicPrefixToProvider.get(requestedProvider) || requestedProvider;
     const namedModel = Object.entries(modelNames).find(([key, name]) => {
       const slash = key.indexOf("/");
@@ -200,10 +197,6 @@ export async function getComboModels(modelStr) {
   return null;
 }
 
-// A bare `claude-*` id infers provider "anthropic" (API key). When no anthropic
-// connection is active but a Claude OAuth connection is, use "claude" instead of
-// failing with "No active credentials for provider: anthropic" (same idea as the
-// Codex-only gpt-* rules in open-sse/services/model.js).
 async function fallbackToClaudeOAuth(info) {
   if (info?.provider !== "anthropic") return info;
   const hasActive = async (provider) =>

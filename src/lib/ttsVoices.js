@@ -1,6 +1,5 @@
 import { VOICE_FETCHERS } from "open-sse/handlers/ttsCore.js";
 
-// Map locale code → country name
 const LOCALE_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
 const LANG_NAMES   = new Intl.DisplayNames(["en"], { type: "language" });
 
@@ -11,14 +10,12 @@ function langName(code) {
   try { return LANG_NAMES.of(code); } catch { return code; }
 }
 
-// Shared by dashboard and public voice-list routes; performs no HTTP self-fetch.
 export async function listTtsVoices(provider, langFilter = null, apiKey = null) {
   const fetcher = VOICE_FETCHERS[provider];
   if (!fetcher) {
     return { error: `Provider '${provider}' does not support voice listing` };
   }
 
-  // ElevenLabs requires API key
   const raw = provider === "elevenlabs" ? await fetcher(apiKey) : await fetcher();
   const useElevenShape = provider === "elevenlabs" || provider === "gemini";
   let voices;
@@ -47,7 +44,6 @@ export async function listTtsVoices(provider, langFilter = null, apiKey = null) 
       category: v.category,
     }));
   } else {
-    // edge-tts (default)
     voices = raw.map((v) => {
       const [lang, country] = v.Locale.split("-");
       return {
@@ -65,10 +61,8 @@ export async function listTtsVoices(provider, langFilter = null, apiKey = null) 
     });
   }
 
-  // Apply filter
   if (langFilter) voices = voices.filter((v) => v.lang === langFilter);
 
-  // Group by language
   const byLang = {};
   for (const v of voices) {
     const key = v.lang;
@@ -76,7 +70,6 @@ export async function listTtsVoices(provider, langFilter = null, apiKey = null) 
     byLang[key].voices.push(v);
   }
 
-  // Sorted language list
   const languages = Object.values(byLang).sort((a, b) => a.name.localeCompare(b.name));
 
   return { voices, languages, byLang };

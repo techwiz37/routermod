@@ -1,11 +1,5 @@
 import { ERROR_TYPES, DEFAULT_ERROR_MESSAGES } from "../config/errorConfig.js";
 
-/**
- * Build OpenAI-compatible error response body
- * @param {number} statusCode - HTTP status code
- * @param {string} message - Error message
- * @returns {object} Error response object
- */
 export function buildErrorBody(statusCode, message) {
   const errorInfo = ERROR_TYPES[statusCode] || 
     (statusCode >= 500 
@@ -21,12 +15,6 @@ export function buildErrorBody(statusCode, message) {
   };
 }
 
-/**
- * Create error Response object (for non-streaming)
- * @param {number} statusCode - HTTP status code
- * @param {string} message - Error message
- * @returns {Response} HTTP Response object
- */
 export function errorResponse(statusCode, message, extraHeaders = null) {
   return new Response(JSON.stringify(buildErrorBody(statusCode, message)), {
     status: statusCode,
@@ -38,25 +26,12 @@ export function errorResponse(statusCode, message, extraHeaders = null) {
   });
 }
 
-/**
- * Write error to SSE stream (for streaming)
- * @param {WritableStreamDefaultWriter} writer - Stream writer
- * @param {number} statusCode - HTTP status code
- * @param {string} message - Error message
- */
 export async function writeStreamError(writer, statusCode, message) {
   const errorBody = buildErrorBody(statusCode, message);
   const encoder = new TextEncoder();
   await writer.write(encoder.encode(`data: ${JSON.stringify(errorBody)}\n\n`));
 }
 
-/**
- * Read a reset hint from response headers: `Retry-After` (seconds or HTTP date),
- * `x-ratelimit-reset*` (epoch seconds) and RateLimit RFC 9331 `RateLimit-Reset`
- * (delta seconds).
- * @param {Headers} headers
- * @returns {number|null} epoch ms when the limit resets
- */
 export function parseRetryAfterMs(headers) {
   if (!headers || typeof headers.get !== "function") return null;
   const now = Date.now();
@@ -87,12 +62,6 @@ export function parseRetryAfterMs(headers) {
   return null;
 }
 
-/**
- * Pull a reset hint from common upstream error body shapes so the cooldown
- * matches what the provider actually said instead of a generic backoff.
- * @param {any} root parsed error JSON
- * @returns {number|null} epoch ms
- */
 export function extractResetFromBody(root) {
   if (!root || typeof root !== "object") return null;
   const now = Date.now();
@@ -118,7 +87,6 @@ export function extractResetFromBody(root) {
     }
   }
 
-  // Some providers only embed the reset epoch inside the message text or human duration like (reset after 2m) or (reset after 30s)
   const text = typeof root.error?.message === "string"
     ? root.error.message
     : typeof root.message === "string" ? root.message : "";
@@ -138,12 +106,6 @@ export function extractResetFromBody(root) {
   return null;
 }
 
-/**
- * Parse upstream provider error response
- * @param {Response} response - Fetch response from provider
- * @param {object} [executor] - Optional executor with parseError() override for provider-specific parsing
- * @returns {Promise<{statusCode: number, message: string, resetsAtMs?: number}>}
- */
 export async function parseUpstreamError(response, executor = null) {
   let bodyText = "";
   try {
@@ -152,11 +114,8 @@ export async function parseUpstreamError(response, executor = null) {
     bodyText = "";
   }
 
-  // Header hint is provider-authoritative (Retry-After / RateLimit-*), so it is
-  // the baseline any body-derived hint can override.
   const headerResetsAtMs = parseRetryAfterMs(response.headers);
 
-  // Let executor-specific parser extract provider-specific fields (e.g. codex resetsAtMs)
   if (executor && typeof executor.parseError === "function") {
     try {
       const parsed = executor.parseError(response, bodyText);
@@ -170,7 +129,7 @@ export async function parseUpstreamError(response, executor = null) {
           quotaExhausted: parsed.quotaExhausted === true,
         };
       }
-    } catch { /* fall through to default parsing */ }
+    } catch {  }
   }
 
   let message = "";
@@ -231,10 +190,6 @@ function extractLastUserText(body) {
   return "";
 }
 
-/**
- * Return a clean, user-facing error message for custom providers without leaking
- * raw upstream provider error details, matching the request/user language.
- */
 export function getMaskedProviderErrorMessage(clientRawRequest = null, body = null) {
   if (clientRawRequest?.trustedDiagnostics === true) return null;
   const userText = extractLastUserText(body || clientRawRequest?.body);
@@ -259,15 +214,6 @@ export function getMaskedProviderErrorMessage(clientRawRequest = null, body = nu
   return "Terjadi kesalahan. Silakan hubungi admin.";
 }
 
-/**
- * Create error result for chatCore handler
- * @param {number} statusCode - HTTP status code
- * @param {string} message - Internal error message (kept on result.error for fallback/admin logs)
- * @param {number} [resetsAtMs] - Optional precise cooldown expiry (ms epoch) for provider-specific quota errors
- * @param {object} [extraHeaders] - Optional extra response headers
- * @param {string} [clientMessage] - Optional sanitized message sent in HTTP response body to the client
- * @returns {{ success: false, status: number, error: string, response: Response, resetsAtMs?: number }}
- */
 export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders = null, clientMessage = null, details = null) {
   return {
     success: false,
@@ -279,14 +225,6 @@ export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders 
   };
 }
 
-/**
- * Create unavailable response when all accounts are rate limited
- * @param {number} statusCode - Original error status code
- * @param {string} message - Error message (without retry info)
- * @param {string} retryAfter - ISO timestamp when earliest account becomes available
- * @param {string} retryAfterHuman - Human-readable retry info e.g. "reset after 30s"
- * @returns {Response}
- */
 export function unavailableResponse(statusCode, message, retryAfter, retryAfterHuman, extraHeaders = null) {
   const retryAfterSec = Math.max(Math.ceil((new Date(retryAfter).getTime() - Date.now()) / 1000), 1);
   const msg = `${message} (${retryAfterHuman})`;
@@ -297,39 +235,23 @@ export function unavailableResponse(statusCode, message, retryAfter, retryAfterH
       headers: {
         ...extraHeaders,
         "Content-Type": "application/json",
-        // Intentionally mis-cased to prevent duplicate headers
         "retry-after": String(retryAfterSec)
       }
     }
   );
 }
 
-/**
- * Format provider error with context
- * @param {Error} error - Original error
- * @param {string} provider - Provider name
- * @param {string} model - Model name
- * @param {number|string} statusCode - HTTP status code or error code
- * @returns {string} Formatted error message
- */
 export function formatProviderError(error, provider, model, statusCode) {
   const code = statusCode || error.code || "FETCH_FAILED";
   let message = String(error?.message || "Unknown error");
 
-  // Dependency network errors (undici/wreq) already embed the low-level cause
-  // in `message` (e.g. "... socket disconnected ... (ECONNRESET)"). Appending
-  // `error.cause` again produced the long duplicated reply users complained
-  // about. Only add the cause when it is genuinely new information.
   const causeCode = error?.cause?.code;
   const causeMsg = String(error?.cause?.message || "");
   const parts = [causeCode, causeMsg].filter(Boolean);
   const unseen = parts.filter((part) => !message.toLowerCase().includes(String(part).toLowerCase()));
   if (unseen.length) message += ` (${unseen.join(": ")})`;
 
-  // Collapse repeated fragments caused by nested wrappers, e.g.
-  // "socket disconnected: socket disconnected (ECONNRESET)".
   message = message.replace(/\b(.{12,}?)\s*(?::\s*\1)+/gi, "$1");
-  // Keep the client-facing message short and actionable.
   if (message.length > 240) message = message.slice(0, 237) + "…";
 
   return `[${code}]: ${message}`;

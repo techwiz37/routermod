@@ -1,15 +1,3 @@
-/**
- * Prompt injection engine.
- *
- * A request can receive at most three injections, applied in this order:
- *   global -> per API key (user) -> per model
- *
- * Each injection is either a single system prompt (prepended or appended) or a
- * chat script (a fake conversation inserted before the real messages). The
- * injector is wire-aware (OpenAI chat, Claude/Gemini `system`, Responses
- * `instructions`), idempotent on retries, and fails open: a broken injection
- * never breaks the chat.
- */
 
 import { resolveProviderAlias, resolveModelAliasFromMap } from "../../../open-sse/services/model.js";
 
@@ -55,8 +43,6 @@ function normalizeEntry(entry) {
 
 function lookupModelEntry(map, providerKeys, modelCandidates) {
   if (!map || typeof map !== "object") return null;
-  // Exact public IDs (which may use a different provider prefix) must take
-  // precedence over upstream-scoped legacy entries for the resolved model.
   for (const mKey of modelCandidates) {
     if (mKey.includes("/") && map[mKey]) return map[mKey];
   }
@@ -69,8 +55,6 @@ function lookupModelEntry(map, providerKeys, modelCandidates) {
   return null;
 }
 
-// Legacy per-model prompts are stored as plain strings in
-// `providerModelSystemPrompts`; treat them as a prepended system prompt.
 function lookupLegacyModelPrompt(map, providerKeys, modelCandidates) {
   if (!map || typeof map !== "object") return null;
   for (const mKey of modelCandidates) {
@@ -92,20 +76,12 @@ function lookupLegacyModelPrompt(map, providerKeys, modelCandidates) {
   return null;
 }
 
-/**
- * Resolves the jailbreak text for one request. A model with no enabled entry —
- * including when the whole map is empty after a reset — must stay untouched.
- */
 export function resolveJailbreakText({ settings, providerKeys = [], modelCandidates = [] }) {
   const entry = lookupModelEntry(settings?.jailbreakModels, providerKeys, modelCandidates);
   if (!entry || entry.enabled === false) return null;
   return typeof entry.text === "string" && entry.text.trim() ? entry.text.trim() : null;
 }
 
-/**
- * Collects the injections that apply to one request, ordered global -> user ->
- * model. Missing or malformed entries are skipped.
- */
 export function resolveInjections({ settings, providerKeys = [], modelCandidates = [], apiKeyId = null }) {
   const out = [];
   try {
@@ -124,7 +100,6 @@ export function resolveInjections({ settings, providerKeys = [], modelCandidates
     );
     if (modelEntry) out.push({ scope: "model", ...modelEntry });
   } catch {
-    // fail open
   }
   return out.slice(0, 3);
 }
@@ -132,8 +107,6 @@ export function resolveInjections({ settings, providerKeys = [], modelCandidates
 function appendToSystemField(body, text, position) {
   const join = (current) => (position === "prepend" ? `${text}\n\n${current}` : `${current}\n\n${text}`);
 
-  // Responses API uses `instructions`; only touch it when the body already
-  // speaks that wire format (or has no messages at all).
   if (typeof body.instructions === "string") {
     body.instructions = body.instructions ? join(body.instructions) : text;
     return true;
@@ -194,11 +167,6 @@ function applyScript(body, script, position) {
   }
 }
 
-/**
- * Applies every resolved injection to a request body. Returns a new body; the
- * input is never mutated. Idempotent: a body already marked as injected is
- * returned untouched.
- */
 export function applyInjections(body, injections) {
   if (!body || typeof body !== "object") return body;
   if (!Array.isArray(injections) || injections.length === 0) return body;
@@ -210,8 +178,6 @@ export function applyInjections(body, injections) {
       if (injection.mode === "script") applyScript(next, injection.script, injection.position);
       else applySystemPrompt(next, injection.text, injection.position);
     }
-    // Keep the idempotency marker internal. It must never be serialized into
-    // an upstream provider request as an unsupported vendor parameter.
     Object.defineProperty(next, "__promptInjected", {
       value: true,
       enumerable: false,

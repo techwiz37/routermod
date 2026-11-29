@@ -1,5 +1,3 @@
-// Strip UTF-8 BOM from every source file that has one.
-// Usage: node scripts/strip-bom.cjs
 const fs = require("node:fs");
 const path = require("node:path");
 

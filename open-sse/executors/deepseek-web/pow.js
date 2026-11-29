@@ -2,7 +2,6 @@ function isSafeInt(value, { min = -Number.MAX_SAFE_INTEGER, max = Number.MAX_SAF
   return Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
-/** Request a DeepSeekHashV1 PoW challenge for `targetPath`. */
 export async function requestDeepSeekPowChallenge(options) {
   const response = await fetch("https://chat.deepseek.com/api/v0/chat/create_pow_challenge", {
     method: "POST",

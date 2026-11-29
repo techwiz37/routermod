@@ -2,15 +2,10 @@
 
 import { useState, useRef } from "react";
 
-/**
- * ModelConfigCarousel - Desktop grid / Mobile horizontal slider
- * Renders children (cards), filters out null/false, supports dots/arrows for mobile
- */
 export default function ModelConfigCarousel({ children }) {
   const [currentSlide, setCurrentSlide] = useState(0);
   const containerRef = useRef(null);
 
-  // Filter out null/false children
   const slides = Array.isArray(children) 
     ? children.filter(Boolean) 
     : children 
@@ -18,8 +13,6 @@ export default function ModelConfigCarousel({ children }) {
       : [];
 
   const showSlide = (index) => {
-    // On phones only the active card is mounted visually, so there is no
-    // horizontal scrolling and no tall empty gap under shorter cards.
     setCurrentSlide(index);
   };
 
@@ -33,10 +26,9 @@ export default function ModelConfigCarousel({ children }) {
 
   if (!slides.length) return null;
 
-  // Keep the same child tree at every breakpoint so drafts and file imports survive resizing.
   return (
     <div className="w-full min-w-0 flex flex-col gap-3">
-      {/* Slider container */}
+      {}
       <div
         ref={containerRef}
         className="flex items-start gap-3 md:grid md:items-stretch md:gap-4 md:overflow-visible"
@@ -62,7 +54,7 @@ export default function ModelConfigCarousel({ children }) {
         ))}
       </div>
 
-      {/* Dots + Arrow controls */}
+      {}
       {slides.length > 1 && (
         <div className="flex items-center justify-between gap-2 px-2 md:hidden">
           <button

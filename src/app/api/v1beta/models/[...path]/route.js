@@ -39,7 +39,7 @@ export async function POST(request, { params }) {
     const { path } = await params;
 
     let model;
-    let action; // ":generateContent" | ":streamGenerateContent"
+    let action;
 
     if (path.length >= 2) {
       const provider = path[0];
@@ -221,7 +221,7 @@ async function forwardGeminiNativeRequest(request, body, model, action) {
 
   while (true) {
     const credentials = await getProviderCredentials("gemini", excludeConnectionIds, modelId);
-    if (!credentials || credentials.allRateLimited) {
+    if (!credentials || credentials.allRateLimited || credentials.endpointUnavailable) {
       console.log(`[GEMINI_NATIVE] exhausted model=${modelId} status=${lastStatus || Number(credentials?.lastErrorCode) || 503} error=${lastError || credentials?.lastError || "No active credentials for provider: gemini"}`);
       return Response.json(
         { error: { message: lastError || credentials?.lastError || "No active credentials for provider: gemini" } },

@@ -15,8 +15,6 @@ function formatNumber(num) {
   return Number(num).toLocaleString("en-US");
 }
 
-// Expiry is expressed as an amount plus a unit so operators can issue very
-// short-lived keys (minutes) as easily as monthly ones.
 const EXPIRY_UNITS = {
   minutes: { seconds: 60, label: "minutes" },
   hours: { seconds: 3600, label: "hours" },
@@ -29,9 +27,6 @@ const EXPIRY_PRESETS = {
   days: [7, 30, 90],
 };
 
-// Derive a readable amount/unit from the stored absolute expiry. The value is
-// only used to prefill the form; saving an untouched form keeps the original
-// timestamp because the field is omitted from the payload.
 function splitExpiry(expiresAt) {
   if (!expiresAt) return { amount: 0, unit: "days" };
   const ms = new Date(expiresAt).getTime() - Date.now();
@@ -50,38 +45,28 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
   const [activeTab, setActiveTab] = useState("requests");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  // The name is the only human-readable handle for this credential, so it is
-  // editable right here instead of forcing a delete/recreate cycle.
   const [keyName, setKeyName] = useState(() => apiKey.name || "");
 
-  // Keep the parent's loading state in sync so the sticky footer can show it.
   useEffect(() => { onSavingChange?.(saving); }, [onSavingChange, saving]);
 
-  // Rate Limits
   const [minuteLimit, setMinuteLimit] = useState(() => apiKey.minuteLimit || 0);
   const [hourLimit, setHourLimit] = useState(() => apiKey.hourLimit || 0);
   const [dailyLimit, setDailyLimit] = useState(() => apiKey.dailyLimit || 0);
   const [monthLimit, setMonthLimit] = useState(() => apiKey.monthLimit || 0);
   const [maxConcurrent, setMaxConcurrent] = useState(() => apiKey.maxConcurrentLimit || 0);
 
-  // Token & Spend Quota
   const [tokenLimit, setTokenLimit] = useState(() => apiKey.tokenLimit || 0);
   const [tokenWindow, setTokenWindow] = useState(() => apiKey.tokenLimitWindow || "24h");
   const [tokenResetEnabled, setTokenResetEnabled] = useState(() => apiKey.tokenResetEnabled !== false);
   const [spendLimit, setSpendLimit] = useState(() => apiKey.spendLimit || 0);
   const [tokensPerMinute, setTokensPerMinute] = useState(() => apiKey.tokensPerMinuteLimit || 0);
 
-  // Access & Expiry
   const [expiresAmount, setExpiresAmount] = useState(() => splitExpiry(apiKey.expiresAt).amount);
   const [expiresUnit, setExpiresUnit] = useState(() => splitExpiry(apiKey.expiresAt).unit);
-  // Only send expiry when the operator actually edits it, so merely opening
-  // this dialog cannot shift an existing deadline.
   const [expiresTouched, setExpiresTouched] = useState(false);
   const [maintenance, setMaintenance] = useState(() => !!apiKey.maintenanceEnabled);
   const [maintenanceMessage, setMaintenanceMessage] = useState(() => apiKey.maintenanceMessage || "");
-  // Default on: existing keys keep the ability to rotate their own secret.
   const [changeKey, setChangeKey] = useState(() => apiKey.changeKeyEnabled !== false);
-  // Default on: existing keys keep control of their own IP blacklist.
   const [manageIp, setManageIp] = useState(() => apiKey.manageIpEnabled !== false);
 
   const changeExpiry = (amount, unit = expiresUnit) => {
@@ -90,7 +75,6 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
     setExpiresTouched(true);
   };
 
-  // Indicator helpers
   const hasRequestsConfig =
     Number(minuteLimit) > 0 ||
     Number(hourLimit) > 0 ||
@@ -166,12 +150,11 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
     }
   };
 
-  // Expose save to the modal footer, which lives outside the scroll area.
   useImperativeHandle(ref, () => ({ save: handleSave }), [handleSave]);
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Key name — surfaced first because it labels every other view. */}
+      {}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor="api-key-name" className="text-xs font-medium text-[var(--t-ink)]">
@@ -195,7 +178,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
         </p>
       </div>
 
-      {/* Navigation Tabs (Responsive Segmented Control) */}
+      {}
       <div className="grid grid-cols-3 p-1 rounded-xl bg-[var(--t-field)] border border-[var(--t-line)] gap-0.5 sm:gap-1">
         <button
           type="button"
@@ -256,7 +239,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
         </div>
       )}
 
-      {/* Tab 1: Requests & Rate Limits */}
+      {}
       {activeTab === "requests" && (
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[var(--t-raised)]/60 border border-[var(--t-line-soft)] text-xs text-[var(--t-muted)]">
@@ -368,7 +351,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
         </div>
       )}
 
-      {/* Tab 2: Token Quota & Spend */}
+      {}
       {activeTab === "quota" && (
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[var(--t-raised)]/60 border border-[var(--t-line-soft)] text-xs text-[var(--t-muted)]">
@@ -481,10 +464,10 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
         </div>
       )}
 
-      {/* Tab 3: Access Rules, Expiry & Maintenance */}
+      {}
       {activeTab === "access" && (
         <div className="flex flex-col gap-4">
-          {/* Expiry section */}
+          {}
           <div className="p-3.5 rounded-xl bg-[var(--t-field)] border border-[var(--t-line)] flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -545,7 +528,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
             </p>
           </div>
 
-          {/* Maintenance mode section */}
+          {}
           <div
             className={cn(
               "p-3.5 rounded-xl border transition-all flex flex-col gap-3",
@@ -593,7 +576,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
             )}
           </div>
 
-          {/* Change key section */}
+          {}
           <div className="p-3.5 rounded-xl bg-[var(--t-field)] border border-[var(--t-line)] flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -622,7 +605,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
             )}
           </div>
 
-          {/* Manage IP section */}
+          {}
           <div className="p-3.5 rounded-xl bg-[var(--t-field)] border border-[var(--t-line)] flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">

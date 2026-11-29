@@ -35,8 +35,6 @@ export async function PUT(request, { params }) {
       if (typeof name !== "string") return NextResponse.json({ error: "name must be a string" }, { status: 400 });
       const trimmed = name.trim();
       if (trimmed.length > 60) return NextResponse.json({ error: "name must be 60 characters or fewer" }, { status: 400 });
-      // An empty name is valid: the UI falls back to "Default Key" and the
-      // request feed falls back to the masked key value.
       updateData.name = trimmed;
     }
     if (access !== undefined) {
@@ -61,8 +59,6 @@ export async function PUT(request, { params }) {
     }
     if (tokenResetEnabled !== undefined) {
       updateData.tokenResetEnabled = Boolean(tokenResetEnabled);
-      // Restart the cycle from "now" when the operator re-enables reset so the
-      // countdown matches the moment they turned it on.
       if (updateData.tokenResetEnabled) updateData.tokenCycleStart = new Date().toISOString();
     }
     if (spendLimit !== undefined) {
@@ -79,7 +75,6 @@ export async function PUT(request, { params }) {
       if (!Number.isFinite(seconds) || seconds < 0) {
         return NextResponse.json({ error: "expiresInSeconds must be a non-negative number" }, { status: 400 });
       }
-      // 0 clears the explicit deadline (never expires).
       updateData.expiresAt = seconds > 0 ? new Date(Date.now() + seconds * 1000).toISOString() : null;
     } else if (expiresInDays !== undefined) {
       const days = Number(expiresInDays);
@@ -87,9 +82,6 @@ export async function PUT(request, { params }) {
       updateData.expiresAt = days > 0 ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString() : null;
     }
 
-    // With "Reset token" off the quota window is a fixed lifetime. Restart that
-    // lifetime when reset is disabled or the window changes, otherwise a 7-day
-    // key edited today could expire instantly because its anchor is old.
     const nextResetEnabled = updateData.tokenResetEnabled !== undefined
       ? updateData.tokenResetEnabled
       : existing.tokenResetEnabled !== false;

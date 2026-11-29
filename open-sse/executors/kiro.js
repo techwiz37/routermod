@@ -19,7 +19,6 @@ import { crc32, parseEventFrame } from "../utils/awsEventStream.js";
 import { canonicalizeKiroConversation } from "../translator/concerns/kiroConversation.js";
 
 const KIRO_REPAIR_BUFFER_MAX_BYTES = 8 * 1024 * 1024;
-// Regions per service host; a region outside the set is never spliced into the hostname.
 const KIRO_SERVICE_REGIONS = {
   q: new Set(["us-east-1", "eu-central-1"]),
   runtime: new Set(["us-east-1", "eu-central-1"]),
@@ -49,8 +48,6 @@ const REPAIR_INSTRUCTIONS = Object.freeze({
   short_final: "Retry the previous response because its final only announced a future action. Complete the check now and return the result or a concrete blocker."
 });
 const SHORT_FUTURE_ACTION = /^(?:(?:(?:現在|接著|接下來|下一步)[，,:：\s]*(?:我(?:只)?(?:會|要|將|再)?\s*)?|我只再)(?:補|查|確認|驗證|追(?:查|蹤)?|繼續|檢查|測試)|我(?:會|要|將)(?:再|重新)?(?:補(?:齊|查)?|抓取|查(?:詢)?|確認|驗證|追(?:查|蹤)?|繼續|檢查|測試)|(?:(?:next|now|then)\b[\s,:-]*)?(?:i(?:'ll| will| am going to| need to)|let me)\s+(?:verify|check|confirm|validate|investigate|trace|continue|follow up|test)\b)/iu;
-// Keep this tied to the observed whole-response signature. Broader Chinese
-// result/progress heuristics create false positives for completed findings.
 const OBSERVED_TRAILING_FUTURE_ACTION = /^目前證據顯示[\s\S]{1,700}[。.!?；;]\s*最後補查\s+504\s+access\s+log[，,]\s*確認\s+host[／/]路徑與是否為集中流量[。.!]?$/iu;
 const ENGLISH_FUTURE_ACTION = /^(?:(?:next|now|then)\b[\s,:-]*)?(?:i(?:'ll| will| am going to| need to)|let me)\s+(?:verify|check|confirm|validate|investigate|trace|continue|follow up|test)\b/iu;
 const ENGLISH_RESULT_CLAUSE = /(?:[:;\n]|[.!?]\s+\S|\b(?:status|checksum|response|deployment)\s+(?:is|are|was|were|matches?|equals?|returned)\b)/iu;
@@ -126,10 +123,6 @@ async function readResponsePrefix(response, signal, maxBytes, timeoutMs) {
   return decoder.decode(concatChunks(chunks, totalBytes));
 }
 
-// The instruction goes into the current user turn, never into a top-level
-// `systemPrompt`: kiro.dev answers any body carrying that field with
-// 400 REQUEST_BODY_INVALID, so writing it here turned every repair retry into
-// a hard failure.
 function appendRepairInstruction(body, kind) {
   const repaired = structuredClone(body || {});
   const instruction = REPAIR_INSTRUCTIONS[kind] || "Retry the previous incomplete Kiro response.";
@@ -149,10 +142,6 @@ function normalizeStopReason(value) {
   return reason || null;
 }
 
-// Of the reasons stopDisposition() folds into "terminal_incomplete", only these
-// mean "usable as far as it got, then the budget ran out" -- the case
-// finish_reason "length" exists for. cancelled / pause_turn are abandoned turns
-// whose partial content must stay private, so they are deliberately absent.
 const KIRO_TRUNCATION_STOP_REASONS = new Set(["model_context_window_exceeded", "max_tokens"]);
 
 function stopDisposition(stopReason, hasToolCalls) {
@@ -218,14 +207,10 @@ function inspectSSEChunk(chunk, state) {
         if (typeof delta.reasoning_content === "string") state.reasoning += delta.reasoning_content;
         if (delta.tool_calls?.length) state.hasToolCalls = true;
       }
-    } catch { /* a malformed SSE line is diagnosed by the transformer */ }
+    } catch {  }
   }
 }
 
-/**
- * KiroExecutor - Executor for Kiro AI (AWS CodeWhisperer)
- * Uses AWS CodeWhisperer streaming API with AWS EventStream binary format
- */
 export class KiroExecutor extends BaseExecutor {
   constructor() {
     super("kiro", PROVIDERS.kiro);
@@ -247,12 +232,6 @@ export class KiroExecutor extends BaseExecutor {
       delete headers["X-Amz-Target"];
     }
 
-    // API-key auth: the key is stored as accessToken and sent as a bearer token
-    // exactly like an OAuth access token, but with an extra `tokentype: API_KEY`
-    // header so CodeWhisperer treats it as a long-lived API key rather than an
-    // OIDC/social access token. Mirrors the Kiro IDE headless-auth behavior.
-    // Enterprise / Microsoft Entra (external_idp) tokens are OAuth access tokens,
-    // but CodeWhisperer requires TokenType=EXTERNAL_IDP to bind them to profiles.
     const authMethod = credentials?.providerSpecificData?.authMethod;
     const isApiKey = authMethod === "api_key";
     const isExternalIdp = authMethod === "external_idp";
@@ -268,27 +247,15 @@ export class KiroExecutor extends BaseExecutor {
       }
     }
 
-    // CLIRO parity for the Amazon surfaces: the Kiro runtime accepts the
-    // SSO bearer header + agent-mode marker. Without these the deprecated
-    // path gateway answers REQUEST_BODY_INVALID for modern payloads.
     if (credentials?.accessToken) {
       headers["x-amz-sso-bearer"] = credentials.accessToken;
     }
-    // The streaming GenerateAssistantResponse API expects the IDE's vibe mode;
-    // `spec` is only valid for the separate spec-generation surface and makes
-    // otherwise valid model requests fail with REQUEST_BODY_INVALID.
     headers["x-amzn-kiro-agent-mode"] = "vibe";
     headers["x-amzn-codewhisperer-optout"] = "true";
-    // Match the machine id already embedded in the User-Agent above. A single
-    // hard-coded id shared by every account (the old "kiro-desktop" value) is
-    // an inconsistent fingerprint: AWS sees many distinct Kiro identities all
-    // claiming the same machine and flags the accounts as unusual activity.
     headers["x-amzn-codewhisperer-machine-id"] = machineId;
     const accountBound = authMethod === "api_key" || authMethod === "idc" || isExternalIdp;
     const profileArn = psd.profileArn || (accountBound ? "" : resolveDefaultProfileArn(authMethod));
     if (profileArn) {
-      // Kiro 1.5.11 runtime reads x-amzn-kiro-profile-arn; CodeWhisperer/Q
-      // surfaces still read the legacy header. Send both.
       headers["x-amzn-kiro-profile-arn"] = profileArn;
       headers["x-amzn-codewhisperer-profile-arn"] = profileArn;
     }
@@ -296,38 +263,10 @@ export class KiroExecutor extends BaseExecutor {
     return headers;
   }
 
-  /**
-   * Auth-aware endpoint ordering.
-   *
-   * API-key Kiro connections use the Amazon Q surface. The legacy
-   * codewhisperer.* GenerateAssistantResponse endpoint can authenticate the key
-   * but rejects the same valid payload with REQUEST_BODY_INVALID. Since a 400
-   * is terminal in BaseExecutor, putting CodeWhisperer first prevents the working
-   * q.* endpoint from ever being tried. Keep q.* first only for api_key accounts.
-   *
-   * The Kiro IDE gateway (runtime.*.kiro.dev) expects Kiro OIDC/social tokens
-   * and rejects TokenType=API_KEY. External IdP enterprise tokens instead
-   * use the CodeWhisperer surface, with the `TokenType: EXTERNAL_IDP` header.
-   * Other OAuth methods keep the default order (kiro.dev first) since their
-   * tokens are what that gateway accepts.
-   */
   getOrderedBaseUrls(credentials) {
     const baseUrls = this.getBaseUrls();
     const authMethod = credentials?.providerSpecificData?.authMethod;
-    // IAM Identity Center (idc) tokens are AWS SSO access tokens — the same
-    // family as external_idp/api_key. The kiro.dev gateway rejects them with
-    // 403 "bearer token invalid", so they must hit the CodeWhisperer
-    // *.amazonaws.com surface, and in the region the token was minted in
-    // (the baseUrls are hardcoded us-east-1).
-    // Kiro deprecated the legacy path-style GenerateAssistantResponse on
-    // runtime.*.kiro.dev (IDE 1.0.228+ moved to POST / + x-amz-target). The
-    // path gateway now answers valid modern payloads with 400
-    // REQUEST_BODY_INVALID, and 400 is terminal in BaseExecutor, so kiro.dev
-    // must never be the first surface for any auth method. Amazon surfaces
-    // reject foreign tokens with 401/403, which DO fall through, so trying
-    // q/codewhisperer first is safe for every auth method (CLIRO parity).
 
-    // Only a covered region reaches the hostname that receives the bearer token.
     const requestedRegion = (credentials?.providerSpecificData?.region || "us-east-1").trim();
     const regionalize = (u) => {
       if (!u.includes("amazonaws.com")) return u;
@@ -352,8 +291,6 @@ export class KiroExecutor extends BaseExecutor {
     return url;
   }
 
-  // Retry only endpoint/auth-surface failures. Payload-invalid HTTP 400 must be
-  // terminal: sending the same malformed body to every surface cannot repair it.
   shouldRetry(status, urlIndex) {
     const hasFallback = urlIndex + 1 < this.getFallbackCount();
     return super.shouldRetry(status, urlIndex)
@@ -361,17 +298,10 @@ export class KiroExecutor extends BaseExecutor {
   }
 
   transformRequest(model, body, stream, credentials) {
-    // Non-Chat clients can pass through the generic thinking normalizer after
-    // translation. Remove its unsupported fields at the final wire boundary,
-    // including integrity retries, while retaining Kiro's nested native effort.
     if (body && typeof body === "object") {
       for (const field of KIRO_UNSUPPORTED_THINKING_FIELDS) delete body[field];
-      // chatCore adds a generic top-level model; Kiro only accepts modelId on
-      // each userInputMessage — the extra field invalidates the request.
       delete body.model;
     }
-    // Context fitting runs after translation and can change the wire turns.
-    // Reconcile the final history, not only the translator's earlier copy.
     const state = body?.conversationState;
     if (!state?.currentMessage?.userInputMessage) return body;
     const current = state.currentMessage.userInputMessage;
@@ -384,9 +314,6 @@ export class KiroExecutor extends BaseExecutor {
     if (!canonical.valid) {
       throw new Error(`Invalid final Kiro conversation: ${canonical.errors.join(", ")}`);
     }
-    // Live probe: /generateAssistantResponse returns 400 "profileArn is
-    // required" when the top-level profileArn is missing. Retries/context
-    // fitting can rebuild the body, so enforce it at the final wire boundary.
     const psd = credentials?.providerSpecificData || {};
     const authMethod = psd.authMethod;
     const accountBound = authMethod === "api_key" || authMethod === "idc" || authMethod === "external_idp";
@@ -402,27 +329,9 @@ export class KiroExecutor extends BaseExecutor {
     };
   }
 
-  /**
-   * Kiro execute — delegate to BaseExecutor for endpoint fallback + retry, then
-   * transform the binary AWS EventStream into OpenAI-shaped SSE on success.
-   *
-   * BaseExecutor.execute() walks config.baseUrls (runtime.us-east-1.kiro.dev →
-   * codewhisperer → q) advancing to the next host on 429 (shouldRetry) and on
-   * network/5xx errors, while tryRetry handles in-place retries per `retry: {429: 2}`.
-   * Note: api-key connections reorder these so the *.amazonaws.com hosts come
-   * first — see getOrderedBaseUrls/buildUrl above.
-   * Note: the baseUrls are alternate surfaces of one regional service, so rotation
-   * is edge-level failover — it does not grant fresh 429 quota. Per-account 429
-   * spreading is handled upstream by account rotation in sse/handlers/chat.js.
-   *
-   * Errors are returned untransformed so the upstream handler can read the body,
-   * classify the status, and trigger account fallback/cooldown.
-   */
   async execute(args) {
     const result = await super.execute(args);
     if (result?.response?.status === 400) {
-      // Diagnostic only: a 400 is now retried on the alternate surfaces, but
-      // keep a redacted fingerprint so a future regression is debuggable.
       let upstream = "";
       try {
         upstream = typeof result.response.clone === "function"
@@ -430,12 +339,11 @@ export class KiroExecutor extends BaseExecutor {
           : typeof result.response.text === "function"
             ? (await result.response.text()).slice(0, 220)
             : "";
-      } catch { /* diagnostic only */ }
+      } catch {  }
       const msg = args?.body?.conversationState?.currentMessage?.userInputMessage;
       console.log(`[KIRO_400] url=${result.url || "-"} keys=${Object.keys(args?.body || {}).join("|")} modelId=${msg?.modelId || "-"} hasProfileArn=${!!args?.body?.profileArn} history=${args?.body?.conversationState?.history?.length ?? 0} upstream=${upstream.replace(/\s+/g, " ")}`);
     }
     if (result?.response?.ok) {
-      // KIRO_INTEGRITY_GATE=off streams through, forfeiting the tool-call repair retry.
       if (process.env.KIRO_INTEGRITY_GATE === "off") {
         result.response = this.transformEventStreamToSSE(result.response, args.model, {
           toolSpecs: args.body?.conversationState?.currentMessage?.userInputMessage?.userInputMessageContext?.tools || []
@@ -817,9 +725,6 @@ export class KiroExecutor extends BaseExecutor {
     };
     const emitTools = (controller) => {
       for (const tool of state.tools.values()) {
-        // Validate per tool, not per turn: one unusable fragment used to throw out
-        // of emitTools and take every other complete tool call in the same turn
-        // with it, which the client saw as a turn that answered nothing.
         let input;
         try {
           input = parsedToolInput(tool);
@@ -850,20 +755,11 @@ export class KiroExecutor extends BaseExecutor {
         emitDelta(controller, {
           tool_calls: [{ index, function: { arguments: serializedInput } }]
         });
-        // Tool arguments are billed output like any other completion bytes. They
-        // were never added to totalContentLength, so the /4 estimator in finish()
-        // reported OUT 0 -- or the Math.max floor of 1 -- for every turn whose
-        // entire answer was a tool call.
         state.totalContentLength += tool.name.length + serializedInput.length;
         state.hasToolCalls = true;
       }
       state.tools.clear();
       state.bufferedToolBytes = 0;
-      // A declared tool turn that emitted no usable call is only fatal when the
-      // turn produced nothing else. Throwing unconditionally here escaped
-      // emitTools() with provenance "invalid_tool_call", which the integrity gate
-      // re-derived into a repair retry -- discarding text the client had already
-      // been promised.
       if (state.stopReason === "tool_use" && !state.hasToolCalls &&
           !state.hasText && !state.hasReasoning && !state.hasCode) {
         throw new Error("Kiro tool_use stop reason did not include a complete tool call");
@@ -1052,8 +948,6 @@ export class KiroExecutor extends BaseExecutor {
         } catch (error) {
           const bufferExceeded = error.code === "KIRO_BUFFER_EXCEEDED";
           if (!bufferExceeded) {
-            // Keep whatever is already buffered: the rejected fragment belongs to
-            // one tool, and clearing the map dropped the complete calls too.
             state.toolValidationError ||= error.message;
             console.error(`[Kiro] tool fragment rejected, keeping ${state.tools.size} buffered tool(s): ${error.message}`);
             continue;
@@ -1087,10 +981,6 @@ export class KiroExecutor extends BaseExecutor {
       }
       state.transportState = "clean_eof";
       const declaredDisposition = stopDisposition(state.stopReason, state.sawToolUse);
-      // model_context_window_exceeded / max_tokens map to terminal_incomplete. When
-      // they arrive after the model already streamed content, fail() threw away a
-      // complete-enough answer; a truncated turn is what finish_reason "length" is
-      // for. chunkIndex > 0 means at least one delta already reached the client.
       const declaredTruncatedAfterOutput = declaredDisposition === "terminal_incomplete" &&
         KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason) && state.chunkIndex > 0;
       if (declaredTruncatedAfterOutput) {
@@ -1125,11 +1015,6 @@ export class KiroExecutor extends BaseExecutor {
         );
         return;
       }
-      // Fail only when the turn has nothing usable left. emitTools() validates
-      // per tool and drops just the unusable ones, so this has to run AFTER it:
-      // before, the rejected tool was still buffered and tools.size was never 0.
-      // A turn that also produced text keeps that text -- the dropped call is
-      // logged, not fatal.
       if (state.toolValidationError && !state.hasToolCalls &&
           !state.hasText && !state.hasReasoning && !state.hasCode) {
         fail(
@@ -1155,7 +1040,6 @@ export class KiroExecutor extends BaseExecutor {
       }
 
       const disposition = stopDisposition(state.stopReason, state.hasToolCalls);
-      // Same reasoning as declaredTruncatedAfterOutput above.
       const truncatedAfterOutput = disposition === "terminal_incomplete" &&
         KIRO_TRUNCATION_STOP_REASONS.has(state.stopReason) && state.chunkIndex > 0;
       if (truncatedAfterOutput) {
@@ -1204,10 +1088,6 @@ export class KiroExecutor extends BaseExecutor {
       options.onTerminalState?.(diagnostics({
         terminal_provenance: state.terminalProvenance || "clean_eventstream_eof",
         transport_state: state.transportState,
-        // Report what this exit actually did, not the raw disposition. The
-        // integrity gate re-derives its verdict from stop_disposition, so
-        // reporting "terminal_incomplete" for a turn we deliberately kept made
-        // it discard the very bytes we just released to the client.
         stop_disposition: truncatedAfterOutput ? "length" : disposition
       }));
     };
@@ -1273,7 +1153,6 @@ export class KiroExecutor extends BaseExecutor {
     if (!credentials.refreshToken) return null;
 
     try {
-      // Use centralized refreshKiroToken function (handles both AWS SSO OIDC and Social Auth)
       const result = await refreshKiroToken(
         credentials.refreshToken,
         credentials.providerSpecificData,

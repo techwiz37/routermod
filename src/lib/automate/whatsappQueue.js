@@ -2,10 +2,6 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-/**
- * RouterMod owns its own WhatsApp bot and queue. The bot process polls the
- * same SQLite file and sends through zapo; this module only receives messages.
- */
 export const WHATSAPP_DB_PATH =
   process.env.ROUTERMOD_WA_DB || path.join("/root/.routermod/db", "whatsapp.sqlite");
 
@@ -28,7 +24,6 @@ export function normalizeWhatsAppPhone(value) {
   return /^[1-9]\d{7,14}$/.test(digits) ? digits : "";
 }
 
-/** Normalize a phone number or group id into a WhatsApp JID. */
 export function normalizeWhatsAppJid(recipient) {
   const jid = typeof recipient === "string" ? recipient.trim() : "";
   if (/^(?:[1-9]\d{7,14}@s\.whatsapp\.net|\d{5,24}(?:-\d{5,24})?@g\.us)$/.test(jid)) return jid;
@@ -36,10 +31,6 @@ export function normalizeWhatsAppJid(recipient) {
   return phone ? `${phone}@s.whatsapp.net` : "";
 }
 
-/**
- * Insert a message into RouterMod's WhatsApp queue. Throws when the database is
- * unavailable so callers surface a useful error instead of dropping the alert.
- */
 export function getQueueOutcome(jid, message) {
   if (!existsSync(WHATSAPP_DB_PATH)) return null;
   const db = new DatabaseSync(WHATSAPP_DB_PATH, { readOnly: true });

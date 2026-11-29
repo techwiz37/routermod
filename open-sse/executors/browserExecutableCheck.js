@@ -1,11 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-// Shared classification for browser-backed executors: distinguishes a missing Playwright
-// Chromium binary (`chromium.launch: Executable doesn't exist at ...`) from a transient
-// upstream fault. This is a host/config problem, not something a retry loop can fix, so
-// executors must NOT surface it as a plain retryable 5xx (which marks the account
-// unavailable / trips the provider circuit breaker).
 export function isMissingBrowserExecutable(message) {
   if (!message) return false;
   const lower = message.toLowerCase();
@@ -17,10 +12,6 @@ export function isMissingBrowserExecutable(message) {
   );
 }
 
-/**
- * System Chrome path, or null to let Playwright use its own Chromium.
- * Reusing an installed Chrome avoids the ~360 MB `playwright-core install chromium`.
- */
 export function resolveSystemChromeExecutable() {
   const env = process.env;
   const candidates = [
@@ -38,10 +29,6 @@ export function resolveSystemChromeExecutable() {
   return candidates.find((candidate) => Boolean(candidate?.trim() && existsSync(candidate.trim()))) || null;
 }
 
-/**
- * Launch Chromium, falling back to Playwright's bundled build when the
- * configured system Chrome exists but cannot start (snap wrapper, stale build).
- */
 export async function launchChromiumWithFallback(chromium, options = {}) {
   const executablePath = options.executablePath;
   if (!executablePath) return chromium.launch(options);
@@ -56,8 +43,6 @@ export async function launchChromiumWithFallback(chromium, options = {}) {
   }
 }
 
-// A headed Chromium launched on a host with no X server (Docker image, bare VPS)
-// dies at launch. Host/config problem like a missing binary — not a transient upstream fault.
 export function isMissingDisplay(message) {
   if (!message) return false;
   const lower = message.toLowerCase();
