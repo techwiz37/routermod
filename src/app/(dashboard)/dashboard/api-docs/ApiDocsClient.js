@@ -538,6 +538,23 @@ const completion = await client.chat.completions.create({
 }`}
               />
             </div>
+
+            <div className="mt-6 pt-6 border-t-2 border-border">
+              <h3 className="font-mono font-bold text-text-main mb-3 uppercase tracking-wide text-sm">
+                Unsupported Input Warning
+              </h3>
+              <p className="text-xs text-text-muted leading-relaxed mb-3">
+                Jika model tidak mendukung image, audio, atau PDF, input tersebut dihapus otomatis dan diganti placeholder teks. Respons tetap sukses (200) dan menyertakan field <code className="font-mono">warning</code> agar client tahu. Untuk streaming, warning dikirim sebagai chunk SSE pertama dengan <code className="font-mono">choices: []</code>.
+              </p>
+              <CodeBlock
+                code={`{
+  "id": "chatcmpl-...",
+  "object": "chat.completion",
+  "choices": [...],
+  "warning": "provider/model does not support image input. Unsupported input was omitted and replaced with a text placeholder."
+}`}
+              />
+            </div>
           </AntaresPanel>
         )}
       </div>

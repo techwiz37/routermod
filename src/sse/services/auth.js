@@ -249,7 +249,6 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         if (lockedForEndpoint.length > 0) {
           const expiries = lockedForEndpoint.map((c) => getEarliestModelLockUntil(c)).filter(Boolean);
           const earliest = expiries.sort()[0] || null;
-          log.warn("AUTH", `${provider} | endpoint ${preferredBaseUrl} has ${lockedForEndpoint.length} locked key(s) (${formatRetryAfter(earliest)})`);
           return {
             allRateLimited: true,
             retryAfter: earliest,
@@ -304,7 +303,6 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       const earliest = expiries.sort()[0] || null;
       if (earliest) {
         const earliestConn = lockedConns[0];
-        log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${earliestConn?.lastError?.slice(0, 50)}`);
         return {
           allRateLimited: true,
           retryAfter: earliest,
@@ -313,7 +311,6 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
           lastErrorCode: earliestConn?.errorCode || null
         };
       }
-      log.warn("AUTH", `${provider} | all ${connections.length} accounts unavailable`);
       return null;
     }
 
@@ -495,13 +492,6 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
 
   await updateProviderConnection(connectionId, patch);
 
-  const lockKey = Object.keys(lockUpdate)[0];
-  const connName = conn?.displayName || conn?.name || conn?.email || connectionId.slice(0, 8);
-  log.warn("AUTH", `${connName} locked ${lockKey} for ${Math.round(cooldownMs / 1000)}s [${status}]${deactivateAtMs ? " | DEACTIVATED (banned)" : ""}${kiroResetAtMs ? " | OFF (Kiro limit, auto-on in 24h)" : ""}`);
-
-  if (provider && status && reason) {
-    console.error(`❌ ${provider} [${status}]: ${reason}`);
-  }
 
   return { shouldFallback: true, cooldownMs };
 }

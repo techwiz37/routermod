@@ -5,7 +5,6 @@ import { register } from "node:module";
 register("./alias-resolver.mjs", import.meta.url);
 
 process.env.ROUTERMOD_KIRO_REG_LOCK = "/tmp/routermod-kiro-reg-test.lock";
-
 const { selectConnectionsNeedingRefresh, isRefreshRejectedCooldown, runBackgroundTokenRefreshTick } = await import("../src/sse/services/backgroundTokenRefresh.js");
 const { isConnectionDead, isConnectionLimited, shouldRetireDeadKiroGrant, countKiroReady, shouldTopUpKiroPool } = await import("../src/sse/services/backgroundConnectionHealth.js");
 const { runKiroSuspensionHook } = await import("../src/lib/kiroSuspensionHook.js");
@@ -131,14 +130,14 @@ test("suspended Kiro detection catches the upstream reason codes used for auto-d
   assert.equal(isKiroSuspension("invalid_grant"), false);
 });
 
-test("krg auto-trigger is singleton: repeated suspension triggers spawn once", () => {
+test("krg auto-trigger stays disabled", () => {
   let spawns = 0;
   const runner = () => { spawns++; return { pid: process.pid + 100000 }; };
   const deps = { findRunningKrgPids: () => [] };
-  assert.equal(runKiroSuspensionHook("acc-1", runner, deps), true);
+  assert.equal(runKiroSuspensionHook("acc-1", runner, deps), false);
   assert.equal(runKiroSuspensionHook("acc-2", runner, deps), false);
   assert.equal(runKiroSuspensionHook("acc-3", runner, deps), false);
-  assert.equal(spawns, 1);
+  assert.equal(spawns, 0);
 });
 
 test("ready Kiro pool counts only credentials that can actually serve requests", () => {

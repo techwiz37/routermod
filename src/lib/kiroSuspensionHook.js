@@ -6,6 +6,7 @@ import fs from "node:fs";
 
 const LOCK_FILE = process.env.ROUTERMOD_KIRO_REG_LOCK
   || path.join(os.tmpdir(), "routermod-kiro-reg.lock");
+const HOOK_DISABLED = true;
 const MIN_TRIGGER_GAP_MS = 30_000;
 const SUPPRESS_LOG_GAP_MS = 60_000;
 let lastTriggeredAt = 0;
@@ -85,6 +86,7 @@ function defaultRunner({ cwd, script, args }) {
 }
 
 export function runKiroSuspensionHook(connectionId = "unknown", runner = defaultRunner, deps = {}) {
+  if (HOOK_DISABLED) return false;
   const label = String(connectionId || "unknown");
   const now = Date.now();
 

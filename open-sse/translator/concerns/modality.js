@@ -10,6 +10,11 @@ const PLACEHOLDER_PREV = {
   audioInput: "[Previous audio omitted from context.]",
   pdf: "[Previous file omitted from context.]",
 };
+const CAP_LABELS = {
+  vision: "image input",
+  audioInput: "audio input",
+  pdf: "PDF/document input",
+};
 const ph = (cap, isLast) => (isLast ? PLACEHOLDER_CURRENT : PLACEHOLDER_PREV)[cap];
 
 function capForMime(mime) {
@@ -35,6 +40,14 @@ function capForClaudeBlock(block) {
   return null;
 }
 
+function noteRemoved(removed, report) {
+  if (!report || !removed?.size) return;
+  for (const cap of removed) {
+    const label = CAP_LABELS[cap] || cap;
+    if (!report.includes(label)) report.push(label);
+  }
+}
+
 function filterBlocks(blocks, capOf, caps, removed, isLast) {
   const out = [];
   for (const block of blocks) {
@@ -46,42 +59,63 @@ function filterBlocks(blocks, capOf, caps, removed, isLast) {
   return out;
 }
 
-function stripOpenAI(body, caps) {
-  if (!Array.isArray(body.messages)) return;
+function stripOpenAI(body, caps, report) {
+  if (!Array.isArray(body.messages)) return false;
   const last = body.messages.length - 1;
+  let changed = false;
   body.messages.forEach((msg, i) => {
+    const removed = new Set();
     if (caps.vision === false) {
-      if (Array.isArray(msg.images)) delete msg.images;
+      if (Array.isArray(msg.images) && msg.images.length) {
+        delete msg.images;
+        removed.add("vision");
+      }
       if (Array.isArray(msg.experimental_attachments)) {
+        const before = msg.experimental_attachments.length;
         msg.experimental_attachments = msg.experimental_attachments.filter(
           (a) => !(a?.contentType?.startsWith("image/") || (typeof a?.url === "string" && a.url.startsWith("data:image/")))
         );
+        if (msg.experimental_attachments.length !== before) removed.add("vision");
       }
       if (Array.isArray(msg.attachments)) {
+        const before = msg.attachments.length;
         msg.attachments = msg.attachments.filter(
           (a) => !(a?.contentType?.startsWith("image/") || (typeof a?.url === "string" && a.url.startsWith("data:image/")))
         );
+        if (msg.attachments.length !== before) removed.add("vision");
       }
     }
-    if (!Array.isArray(msg.content)) return;
-    const removed = new Set();
-    msg.content = filterBlocks(msg.content, capForOpenAIBlock, caps, removed, i === last);
+    if (Array.isArray(msg.content)) {
+      msg.content = filterBlocks(msg.content, capForOpenAIBlock, caps, removed, i === last);
+    }
+    if (removed.size) {
+      noteRemoved(removed, report);
+      changed = true;
+    }
   });
+  return changed;
 }
 
-function stripClaude(body, caps) {
-  if (!Array.isArray(body.messages)) return;
+function stripClaude(body, caps, report) {
+  if (!Array.isArray(body.messages)) return false;
   const last = body.messages.length - 1;
+  let changed = false;
   body.messages.forEach((msg, i) => {
     if (!Array.isArray(msg.content)) return;
     const removed = new Set();
     msg.content = filterBlocks(msg.content, capForClaudeBlock, caps, removed, i === last);
+    if (removed.size) {
+      noteRemoved(removed, report);
+      changed = true;
+    }
   });
+  return changed;
 }
 
-function stripResponses(body, caps) {
-  if (!Array.isArray(body.input)) return;
+function stripResponses(body, caps, report) {
+  if (!Array.isArray(body.input)) return false;
   const last = body.input.length - 1;
+  let changed = false;
   body.input.forEach((item, i) => {
     if (!Array.isArray(item.content)) return;
     const removed = new Set();
@@ -91,12 +125,18 @@ function stripResponses(body, caps) {
       return true;
     });
     for (const cap of removed) item.content.push({ type: "input_text", text: ph(cap, i === last) });
+    if (removed.size) {
+      noteRemoved(removed, report);
+      changed = true;
+    }
   });
+  return changed;
 }
 
-function stripGeminiParts(contents, caps) {
-  if (!Array.isArray(contents)) return;
+function stripGeminiParts(contents, caps, report) {
+  if (!Array.isArray(contents)) return false;
   const last = contents.length - 1;
+  let changed = false;
   contents.forEach((c, i) => {
     if (!Array.isArray(c.parts)) return;
     const removed = new Set();
@@ -107,10 +147,15 @@ function stripGeminiParts(contents, caps) {
       return true;
     });
     for (const cap of removed) c.parts.push({ text: ph(cap, i === last) });
+    if (removed.size) {
+      noteRemoved(removed, report);
+      changed = true;
+    }
   });
+  return changed;
 }
 
-export function stripUnsupportedModalities(body, sourceFormat, caps) {
+export function stripUnsupportedModalities(body, sourceFormat, caps, report) {
   if (!body || !caps) return false;
   if (caps.vision !== false && caps.audioInput !== false && caps.pdf !== false) return false;
 
@@ -120,26 +165,20 @@ export function stripUnsupportedModalities(body, sourceFormat, caps) {
     case FORMATS.KIRO:
     case FORMATS.CURSOR:
     case FORMATS.COMMANDCODE:
-      stripOpenAI(body, caps);
-      break;
+      return stripOpenAI(body, caps, report);
     case FORMATS.CLAUDE:
-      stripClaude(body, caps);
-      break;
+      return stripClaude(body, caps, report);
     case FORMATS.OPENAI_RESPONSES:
     case FORMATS.OPENAI_RESPONSE:
     case FORMATS.CODEX:
-      stripResponses(body, caps);
-      break;
+      return stripResponses(body, caps, report);
     case FORMATS.GEMINI:
     case FORMATS.GEMINI_CLI:
     case FORMATS.VERTEX:
-      stripGeminiParts(body.contents, caps);
-      break;
+      return stripGeminiParts(body.contents, caps, report);
     case FORMATS.ANTIGRAVITY:
-      stripGeminiParts(body?.request?.contents, caps);
-      break;
+      return stripGeminiParts(body?.request?.contents, caps, report);
     default:
-      stripOpenAI(body, caps);
+      return stripOpenAI(body, caps, report);
   }
-  return true;
 }

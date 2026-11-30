@@ -32,6 +32,7 @@ import { trackModelFailure } from "@/lib/automate/failureTracker.js";
 import { compressWithPxpipe } from "../rtk/pxpipe.js";
 import { getCapabilitiesForModel, learnContextWindow } from "../providers/capabilities.js";
 import { stripUnsupportedModalities } from "../translator/concerns/modality.js";
+import { applyModalityWarning } from "./chatCore/modalityWarning.js";
 import { capConversationHistory, fitBodyToContext, isContextOverflowError, parseContextWindow } from "../translator/concerns/contextTrim.js";
 import {
   CONTEXT_FIT_REASON, CONTEXT_GUARD, SESSION_TURN_LIMIT, isSessionTurnLimitError,
@@ -203,8 +204,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     if (customCaps) modelCaps = { ...modelCaps, ...customCaps };
   }
 
+  const modalityWarnings = [];
+
   if (!passthrough) {
-    if (stripUnsupportedModalities(body, sourceFormat, modelCaps)) {
+    if (stripUnsupportedModalities(body, sourceFormat, modelCaps, modalityWarnings)) {
       log?.debug?.("MODALITY", `stripped unsupported media for ${provider}/${model}`);
     }
     try {
@@ -453,6 +456,45 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg, undefined, null, maskedClientError);
   }
 
+  if (!providerResponse.ok && (providerResponse.status === 400 || providerResponse.status === 403)
+      && /image_input_not_allowed|image[_ ]?input[_ ]?not[_ ]?(allowed|available|supported)|image input is not available|images? (are |is )?not supported|vision (is )?not supported/i.test(await safeResponseText(providerResponse))) {
+    const before = JSON.stringify(translatedBody);
+    stripUnsupportedModalities(translatedBody, targetFormat, { ...modelCaps, vision: false }, modalityWarnings);
+    if (JSON.stringify(translatedBody) !== before) {
+      log?.info?.("MODALITY", `${provider}/${model} | upstream rejected image input — retrying without images`);
+      try {
+        const retryResult = await executor.execute({
+          onSuspension,
+          model,
+          body: translatedBody,
+          stream,
+          credentials,
+          providerSessionId: sessionSeed,
+          clientTool,
+          signal: streamController.signal,
+          log,
+          proxyOptions,
+          providerOverrides,
+          isHealthProbe,
+        });
+        if (retryResult.response.ok) {
+          providerResponse = retryResult.response;
+          providerUrl = retryResult.url;
+          providerHeaders = retryResult.headers;
+          finalBody = retryResult.transformedBody;
+          providerResponseFormat = retryResult.responseFormat || targetFormat;
+          const renamedToolNames = takeRenamedToolNames(translatedBody);
+          if (renamedToolNames?.size) {
+            toolNameMap = new Map([...(toolNameMap || []), ...renamedToolNames]);
+          }
+          reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
+        }
+      } catch (error) {
+        log?.warn?.("MODALITY", `${provider}/${model} | retry without images failed: ${error?.message || error}`);
+      }
+    }
+  }
+
   const kiroSuspended = provider === "kiro" && !providerResponse.ok && isKiroSuspension(await safeResponseText(providerResponse));
   const staticCustomApiKey = isCustomProvider(provider) && credentials?.apiKey && !credentials?.refreshToken;
   if (!executor.noAuth && !staticCustomApiKey && !kiroSuspended && (providerResponse.status === HTTP_STATUS.UNAUTHORIZED || providerResponse.status === HTTP_STATUS.FORBIDDEN)) {
@@ -635,17 +677,18 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
     const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
-    if (result) { streamController.handleComplete(); return result; }
+    if (result) { streamController.handleComplete(); return await applyModalityWarning(result, modalityWarnings, provider, model); }
   }
 
   if (!stream) {
     const result = await handleNonStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, reqLogger, toolNameMap, customToolNames, trackDone, appendLog });
     streamController.handleComplete();
-    return result;
+    return await applyModalityWarning(result, modalityWarnings, provider, model);
   }
 
   const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
-  return handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  const streamResult = await handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  return await applyModalityWarning(streamResult, modalityWarnings, provider, model);
 }
 
 export function isTokenExpiringSoon(expiresAt, bufferMs = 5 * 60 * 1000) {
