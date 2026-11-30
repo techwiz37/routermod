@@ -279,6 +279,7 @@ const SECTIONS = [
   { id: "auth",       label: "Authentication" },
   { id: "chat",       label: "Chat Completions" },
   { id: "models",     label: "Models" },
+  { id: "pricing",    label: "Pricing" },
   { id: "streaming",  label: "Streaming" },
   { id: "sdks",       label: "SDK Examples" },
   { id: "errors",     label: "Error Codes" },
@@ -515,6 +516,59 @@ export default function ApiDocsPage() {
               </section>
 
               {}
+              <section id="pricing" className="scroll-mt-4">
+                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--t-dim)]">Pricing</h2>
+                <p className="mb-3 text-sm text-[var(--t-muted)]">
+                  Prices are in USD per 1M tokens. Use the optional <code className="rounded border border-[var(--t-line)] bg-[var(--t-raised)] px-1.5 py-0.5 font-mono text-[11.5px]">model</code> or
+                  <code className="ml-1 rounded border border-[var(--t-line)] bg-[var(--t-raised)] px-1.5 py-0.5 font-mono text-[11.5px]">provider</code> query to narrow the list.
+                </p>
+                <div className="space-y-3">
+                  <EndpointCard
+                    method="GET"
+                    path="/v1/pricing"
+                    title="List model prices"
+                    description="Returns the price list for every model configured on the gateway, expressed in USD per 1M tokens."
+                    params={[
+                      { name: "model",    type: "query string", required: false, desc: "Filter by full or partial model ID, e.g. member/gpt-6-luna" },
+                      { name: "provider", type: "query string", required: false, desc: "Filter by provider prefix, e.g. member" },
+                    ]}
+                    response={`{
+  "object": "list",
+  "currency": "USD",
+  "unit": "per_1m_tokens",
+  "count": 2,
+  "data": [
+    {
+      "id": "member/gpt-6-luna",
+      "object": "model_pricing",
+      "provider": "member",
+      "model": "gpt-6-luna",
+      "currency": "USD",
+      "unit": "per_1m_tokens",
+      "input": 1.2,
+      "output": 4.8,
+      "cached": 0.3
+    },
+    {
+      "id": "member/deepseek-v4.1-flash",
+      "object": "model_pricing",
+      "provider": "member",
+      "model": "deepseek-v4.1-flash",
+      "currency": "USD",
+      "unit": "per_1m_tokens",
+      "input": 0.27,
+      "output": 1.1,
+      "cached": 0.07
+    }
+  ]
+}`}
+                    testParams={[]}
+                  />
+                  <Pre>{`curl ${base}/v1/pricing?provider=member \\
+  -H "Authorization: Bearer ${maskedKey}"`}</Pre>
+                </div>
+              </section>
+
               <section id="streaming" className="scroll-mt-4">
                 <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--t-dim)]">Streaming</h2>
                 <p className="mb-3 text-sm text-[var(--t-muted)]">

@@ -371,6 +371,7 @@ export default function StatsModels() {
   const [query, setQuery] = useState("");
   const [providerFilter, setProviderFilter] = useState("");
   const [kindFilter, setKindFilter] = useState("");
+  const [capabilityFilter, setCapabilityFilter] = useState("");
   const [recommendationsOnly, setRecommendationsOnly] = useState(false);
   const [sortBy, setSortBy] = useState("provider");
   const [showUnverified, setShowUnverified] = useState(true);
@@ -547,6 +548,14 @@ export default function StatsModels() {
     () => Array.from(new Set((payload?.models || []).map((model) => model.kind || "llm"))).sort(),
     [payload],
   );
+  const capabilityOptions = useMemo(() => {
+    const keys = ["vision", "reasoning", "tools", "pdf", "audioInput", "videoInput", "imageOutput", "audioOutput", "search"];
+    return keys.map((key) => ({
+      value: key,
+      label: `${t(key === "vision" ? "modelsVision" : key === "reasoning" ? "modelsReasoning" : key === "tools" ? "modelsTools" : key === "pdf" ? "modelsPdf" : key === "audioInput" ? "modelsAudioInput" : key === "videoInput" ? "modelsVideoInput" : key === "imageOutput" ? "modelsImage" : key === "audioOutput" ? "modelsAudioOutput" : "modelsSearchCap")} (${(payload?.models || []).filter((model) => model.capabilities?.[key] === true).length})`,
+    }));
+  }, [payload, t]);
+
   const { models: filteredModels, usedFallback: recommendationFallback } = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const price = (model) => (typeof model.pricing?.input === "number" ? model.pricing.input : Infinity);
@@ -558,9 +567,10 @@ export default function StatsModels() {
       if (!showUnverified && !hasTelemetry) return false;
       const matchesProvider = !providerFilter || model.provider.id === providerFilter;
       const matchesKind = !kindFilter || model.kind === kindFilter;
+      const matchesCapability = !capabilityFilter || model.capabilities?.[capabilityFilter] === true;
       const matchesQuery = !normalizedQuery
         || `${model.name} ${model.id} ${model.provider.name}`.toLocaleLowerCase().includes(normalizedQuery);
-      return matchesProvider && matchesKind && matchesQuery;
+      return matchesProvider && matchesKind && matchesCapability && matchesQuery;
     });
 
     const selected = recommendationsOnly
@@ -585,7 +595,7 @@ export default function StatsModels() {
       return a.provider.name.localeCompare(b.provider.name) || a.name.localeCompare(b.name);
     });
     return { models: sorted, usedFallback: selected.usedFallback };
-  }, [payload, providerFilter, kindFilter, query, sortBy, showUnverified, recommendationsOnly, liveCheck]);
+  }, [payload, providerFilter, kindFilter, capabilityFilter, query, sortBy, showUnverified, recommendationsOnly, liveCheck]);
 
   const pages = Math.max(1, Math.ceil(filteredModels.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
@@ -682,6 +692,18 @@ export default function StatsModels() {
                   options={[
                     { value: "", label: t("modelsAllTypes") },
                     ...kinds.map((kind) => ({ value: kind, label: kindLabel(kind, t) })),
+                  ]}
+                />
+              </div>
+              <div className="min-w-0">
+                <FilterSelect
+                  label={locale === "id" ? "Dukungan" : "Support"}
+                  value={capabilityFilter}
+                  onChange={resetPage(setCapabilityFilter)}
+                  placeholder={locale === "id" ? "Semua dukungan" : "All support"}
+                  options={[
+                    { value: "", label: locale === "id" ? "Semua dukungan" : "All support" },
+                    ...capabilityOptions,
                   ]}
                 />
               </div>

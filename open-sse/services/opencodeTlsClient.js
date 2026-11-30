@@ -21,7 +21,8 @@ const OPENCODE_CIPHER_LIST = [
   "AES256-SHA",
 ].join(":");
 
-const DEFAULT_TIMEOUT_MS = 120000;
+const DEFAULT_TIMEOUT_MS = Number(process.env.OPENCODE_TIMEOUT_MS) || 120000;
+const STALL_MS = Number(process.env.OPENCODE_STALL_MS) || 45000;
 
 const sessionsByProxy = new Map();
 const SESSIONS_MAX = 8;
@@ -74,6 +75,13 @@ async function loadSession(proxyUrl = "") {
   return sessionsByProxy.get(key);
 }
 
+function dropOpencodeTlsSession(proxyUrl) {
+  const key = normalizeProxyKey(proxyUrl);
+  const pending = sessionsByProxy.get(key);
+  sessionsByProxy.delete(key);
+  pending?.then?.((session) => session.close?.()).catch(() => {});
+}
+
 export function resetOpencodeTlsSession() {
   const pending = [...sessionsByProxy.values()];
   sessionsByProxy.clear();
@@ -81,7 +89,16 @@ export function resetOpencodeTlsSession() {
 }
 
 const EARLY_STREAM_FAILURE_RE =
-  /broken pipe|stream closed|error decoding response body|error reading a body from connection/i;
+  /broken pipe|stream closed|error decoding response body|error reading a body from connection|operation timed out|request or response body error/i;
+
+function withStallTimeout(promise, ms) {
+  let timer;
+  const watchdog = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("OpenCode upstream stalled: no response chunk"), { code: "STALL" })), ms);
+    timer?.unref?.();
+  });
+  return Promise.race([promise, watchdog]).finally(() => clearTimeout(timer));
+}
 
 function resilientBody(res, retry, signal) {
   const source = res?.body;
@@ -94,15 +111,17 @@ function resilientBody(res, retry, signal) {
     async pull(controller) {
       for (;;) {
         try {
-          const { done, value } = await reader.read();
+          const { done, value } = await withStallTimeout(reader.read(), STALL_MS);
           if (done) { controller.close(); return; }
           gotChunk = true;
           controller.enqueue(value);
           return;
         } catch (error) {
           const detail = `${error?.message || ""} ${error?.cause?.message || ""}`;
-          if (!gotChunk && retries < 1 && !signal?.aborted && EARLY_STREAM_FAILURE_RE.test(detail)) {
+          const stalled = error?.code === "STALL" || /operation timed out|request or response body error/i.test(detail);
+          if (!gotChunk && stalled && retries < 1 && !signal?.aborted) {
             retries++;
+            try { await reader.cancel?.(); } catch {  }
             try {
               const replay = await retry();
               if (replay?.body && typeof replay.body.getReader === "function") {
@@ -111,7 +130,7 @@ function resilientBody(res, retry, signal) {
               }
             } catch {  }
           }
-          controller.error(error);
+          controller.error(stalled && gotChunk ? new Error("OpenCode upstream stalled after a partial response") : error);
           return;
         }
       }
@@ -139,17 +158,27 @@ export async function opencodeTlsFetch(url, init = {}, { signal, timeoutMs = DEF
   if (init.body !== undefined) options.body = init.body;
   if (signal) options.signal = signal;
 
-  const res = await session.fetch(url, options);
+  let res;
+  try {
+    res = await session.fetch(url, options);
+  } catch (error) {
+    const stalled = /timed out|timeout/i.test(`${error?.message || ""} ${error?.cause?.message || ""}`);
+    if (!stalled || signal?.aborted) throw error;
+    dropOpencodeTlsSession(proxyUrl);
+    const fresh = await loadSession(proxyUrl);
+    res = await fresh.fetch(url, options);
+  }
   const headers = {};
   res.headers?.forEach?.((value, key) => {
     headers[key] = value;
   });
   if (proxyUrl) headers["x-9r-proxy-via"] = session.__proxyKey || "wreq-js-proxy";
   const retry = async () => {
+    dropOpencodeTlsSession(proxyUrl);
     const fresh = await loadSession(proxyUrl);
     return fresh.fetch(url, options);
   };
   return new Response(resilientBody(res, retry, signal), { status: res.status, statusText: res.statusText, headers });
 }
 
-export const __test__ = { OPENCODE_CIPHER_LIST, normalizeProxyKey, sessionsByProxy, resilientBody };
+export const __test__ = { OPENCODE_CIPHER_LIST, normalizeProxyKey, sessionsByProxy, resilientBody, dropOpencodeTlsSession };

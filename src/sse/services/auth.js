@@ -209,9 +209,18 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
       return true;
     });
 
-    const preferredBaseUrl = typeof options?.preferredBaseUrl === "string"
+    const requestedBaseUrl = typeof options?.preferredBaseUrl === "string"
       ? options.preferredBaseUrl.trim()
       : "";
+    let preferredBaseUrl = requestedBaseUrl;
+    if (!preferredBaseUrl && (
+      isOpenAICompatibleProvider(providerId)
+      || isAnthropicCompatibleProvider(providerId)
+      || isCustomEmbeddingProvider(providerId)
+    )) {
+      const scopedNode = await getProviderNodeById(providerId).catch(() => null);
+      preferredBaseUrl = String(scopedNode?.baseUrl || (Array.isArray(scopedNode?.baseUrls) ? scopedNode.baseUrls[0] : "") || "").trim();
+    }
     let endpointScoped = availableConnections;
     if (preferredBaseUrl) {
       const endpointKey = (value) => {

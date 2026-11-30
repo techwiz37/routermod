@@ -36,6 +36,7 @@ const keyNavItems = [
   { href: "/dashboard-keys", label: "Dashboard", icon: "dns" },
   { href: "/dashboard-keys/informations", label: "Informations", icon: "campaign" },
   { href: "/dashboard-keys/live-models", label: "Live Models", icon: "model_training" },
+  { href: "/dashboard-keys/rate-limit", label: "Rate Limit", icon: "speed" },
   { href: "/dashboard-keys/top-models-keys", label: "Top Models & Keys", icon: "leaderboard" },
   { href: "/dashboard-keys/billing", label: "Billing", icon: "receipt_long" },
   { href: "/dashboard-keys/topup", label: "Topup Token", icon: "add_card" },

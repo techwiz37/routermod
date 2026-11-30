@@ -11,6 +11,7 @@ const ALLOWED = new Set([
   "/v1/chat/completions",
   "/v1/models",
   "/v1/embeddings",
+  "/v1/pricing",
 ]);
 
 async function activeKey(key) {
@@ -42,6 +43,7 @@ export async function POST(request) {
 
   if (!ALLOWED.has(target)) return json({ error: `Endpoint not allowed in the live tester: ${target}` }, 403);
   if (target === "/v1/models" && method !== "GET") return json({ error: "Use GET for /v1/models." }, 405);
+  if (target === "/v1/pricing" && method !== "GET") return json({ error: "Use GET for /v1/pricing." }, 405);
 
   let finalTarget = target;
   if (payload?.modelId) {

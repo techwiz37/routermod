@@ -85,6 +85,22 @@ function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, cop
               )}
             </div>
           </div>
+          {modelId && modelId !== fullModel && (
+            <div className="mt-1 flex min-w-0 items-center gap-1.5">
+              <span className="shrink-0 text-[10px] uppercase tracking-wide text-text-muted/70">{translate("Original")}</span>
+              <code className="min-w-0 break-all font-mono text-[10px] text-text-muted">{modelId}</code>
+              <button
+                type="button"
+                onClick={() => onCopy(modelId, `original-${modelId}`)}
+                className="shrink-0 rounded p-0.5 text-text-muted hover:bg-sidebar hover:text-primary"
+                title={translate("Copy original ID")}
+              >
+                <span className={`material-symbols-outlined text-[12px] ${copied === `original-${modelId}` ? "text-green-500" : ""}`}>
+                  {copied === `original-${modelId}` ? "check" : "content_copy"}
+                </span>
+              </button>
+            </div>
+          )}
           <code className="mt-1 block break-all text-xs text-text-muted font-mono bg-sidebar px-1.5 py-0.5 rounded">{fullModel}</code>
           {showEndpoint && endpointUrl ? (
             <div className="mt-1 flex flex-wrap items-center gap-1 rounded border border-border/60 bg-bg/40 px-1.5 py-1">

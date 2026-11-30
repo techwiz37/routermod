@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 import Soft3DLogo from "@/shared/components/Soft3DLogo";
 
-const FE_ACTIVE_TIMEOUT_MS = 60000;
-const FE_ACTIVE_TICK_MS = 1000;
+const ACTIVE_TIMEOUT_MS = 60000;
+const ACTIVE_TICK_MS = 1000;
+const PULSE_LIFETIME_MS = 1500;
+const MAX_NODES = 14;
 
 function getProviderConfig(id) {
   return AI_PROVIDERS[id] || { color: "#6b7280", name: id };
@@ -19,77 +21,97 @@ function getProviderImageUrl(provider) {
     || getProviderIconSrc(provider.providerType === "anthropic-compatible" ? "anthropic" : "openai");
 }
 
-function ProviderIcon({ providerId, imageUrl, color, size = 20 }) {
-  const [err, setErr] = useState(false);
+function ProviderIcon({ providerId, imageUrl, color, size = 18 }) {
+  const [failed, setFailed] = useState(false);
   const src = imageUrl || getProviderIconSrc(providerId);
   const config = getProviderConfig(providerId);
   const textIcon = config.textIcon || (providerId || "?").slice(0, 2).toUpperCase();
-  if (src && !err) {
+  if (src && !failed) {
     return (
-      <img src={src} alt={providerId}
+      <img
+        src={src}
+        alt={providerId}
         style={{ width: size, height: size, objectFit: "contain" }}
         onError={() => {
-          const m = src?.match(/^\/providers\/([^/]+)\.png$/i);
-          if (m) markProviderIconMissing(m[1]);
-          setErr(true);
+          const match = src.match(/^\/providers\/([^/]+)\.png$/i);
+          if (match) markProviderIconMissing(match[1]);
+          setFailed(true);
         }}
       />
     );
   }
-  return <span style={{ fontSize: size * 0.55, fontWeight: 900, color, lineHeight: 1 }}>{textIcon}</span>;
+  return <span style={{ fontSize: size * 0.62, fontWeight: 900, color, lineHeight: 1 }}>{textIcon}</span>;
 }
 
-ProviderIcon.propTypes = { providerId: PropTypes.string, imageUrl: PropTypes.string, color: PropTypes.string, size: PropTypes.number };
-
-function polar(cx, cy, r, angleDeg) {
-  const rad = (angleDeg - 90) * (Math.PI / 180);
-  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-}
-
-function Cable({ x1, y1, x2, y2, color, active, delay = 0, isLast }) {
-  const mx = (x1 + x2) / 2;
-  const d = `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
-  const stroke = active ? color : isLast ? "#f59e0b" : "var(--t-line)";
-  const opacity = active ? 0.9 : isLast ? 0.5 : 0.3;
-  const sw = active ? 2.5 : 1.5;
-
-  return (
-    <g>
-      {active && (
-        <path d={d} fill="none" stroke={color} strokeWidth={8} strokeOpacity={0.12}
-          style={{ filter: `blur(3px)` }} />
-      )}
-      <path d={d} fill="none" stroke={stroke} strokeWidth={sw} strokeOpacity={opacity}
-        strokeDasharray={active ? "none" : "4 5"}
-        style={!active ? { animation: "topo-march 1.5s linear infinite" } : {}}
-      />
-      {active && (
-        <path d={d} fill="none" stroke="#fff" strokeWidth={sw} strokeOpacity={0.55}
-          strokeLinecap="round" strokeDasharray="6 10"
-          style={{ animation: `topo-flow 1.2s linear infinite`, animationDelay: `${delay}s` }} />
-      )}
-    </g>
-  );
-}
-
-Cable.propTypes = {
-  x1: PropTypes.number, y1: PropTypes.number, x2: PropTypes.number, y2: PropTypes.number,
-  color: PropTypes.string, active: PropTypes.bool, delay: PropTypes.number, isLast: PropTypes.bool,
+ProviderIcon.propTypes = {
+  providerId: PropTypes.string,
+  imageUrl: PropTypes.string,
+  color: PropTypes.string,
+  size: PropTypes.number,
 };
 
+function clampLabel(value, max) {
+  const text = String(value || "");
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+function cablePath(a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const horizontal = Math.abs(dx) >= Math.abs(dy);
+  const c1 = horizontal ? { x: a.x + dx * 0.45, y: a.y } : { x: a.x, y: a.y + dy * 0.45 };
+  const c2 = horizontal ? { x: b.x - dx * 0.45, y: b.y } : { x: b.x, y: b.y - dy * 0.45 };
+  return `M${a.x},${a.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${b.x},${b.y}`;
+}
+
+function providerMatches(provider, key) {
+  if (!key) return false;
+  const needle = String(key).toLowerCase();
+  const values = [provider.provider, provider.id, provider.nodeName, provider.name]
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase());
+  if (values.some((value) => value === needle)) return true;
+  return values.some((value) => value.startsWith(needle) || needle.startsWith(value));
+}
+
 export default function ProviderTopology({
-  providers = [], activeRequests = [], lastProvider = "", errorProvider = ""
+  providers = [],
+  activeRequests = [],
+  lastProvider = "",
+  errorProvider = "",
+  pulseToken = "",
 }) {
-  const activeKey = useMemo(
-    () => activeRequests.map(r => r.provider?.toLowerCase()).filter(Boolean).sort().join(","),
-    [activeRequests]
+  const uniqueProviders = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    for (const provider of providers) {
+      const key = String(provider.provider || provider.id || provider.name || "").toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      list.push(provider);
+    }
+    return list;
+  }, [providers]);
+
+  const shown = uniqueProviders.slice(0, MAX_NODES);
+  const hiddenCount = Math.max(0, uniqueProviders.length - shown.length);
+  const displayKey = useMemo(
+    () => shown.map((provider) => String(provider.provider || provider.id || provider.name)).join(","),
+    [shown]
   );
+
   const lastKey = lastProvider?.toLowerCase() || "";
   const errorKey = errorProvider?.toLowerCase() || "";
 
-  const rawActiveSet = useMemo(() => new Set(activeKey ? activeKey.split(",") : []), [activeKey]);
-  const lastSet = useMemo(() => new Set(lastKey ? [lastKey] : []), [lastKey]);
-  const errorSet = useMemo(() => new Set(errorKey ? [errorKey] : []), [errorKey]);
+  const rawActive = useMemo(() => {
+    const counts = new Map();
+    for (const request of activeRequests) {
+      const key = request.provider?.toLowerCase();
+      if (!key) continue;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }, [activeRequests]);
 
   const firstSeenRef = useRef({});
   const [tick, setTick] = useState(0);
@@ -97,337 +119,349 @@ export default function ProviderTopology({
   useEffect(() => {
     const seen = firstSeenRef.current;
     const now = Date.now();
-    for (const p of rawActiveSet) if (!seen[p]) seen[p] = now;
-    for (const p of Object.keys(seen)) if (!rawActiveSet.has(p)) delete seen[p];
-  }, [rawActiveSet]);
+    for (const key of rawActive.keys()) if (!seen[key]) seen[key] = now;
+    for (const key of Object.keys(seen)) if (!rawActive.has(key)) delete seen[key];
+  }, [rawActive]);
+
+  const activeCount = rawActive.size;
 
   useEffect(() => {
-    if (rawActiveSet.size === 0) return;
-    const id = setInterval(() => setTick(t => t + 1), FE_ACTIVE_TICK_MS);
-    return () => clearInterval(id);
-  }, [rawActiveSet]);
+    if (activeCount === 0) return;
+    const timer = setInterval(() => setTick((value) => value + 1), ACTIVE_TICK_MS);
+    return () => clearInterval(timer);
+  }, [activeCount]);
 
   const activeSet = useMemo(() => {
     const now = Date.now();
-    const s = new Set();
-    for (const p of rawActiveSet) {
-      const ts = firstSeenRef.current[p];
-      if (!ts || now - ts < FE_ACTIVE_TIMEOUT_MS) s.add(p);
+    const set = new Set();
+    for (const key of rawActive.keys()) {
+      const seenAt = firstSeenRef.current[key];
+      if (!seenAt || now - seenAt < ACTIVE_TIMEOUT_MS) set.add(key);
     }
-    return s;
-  }, [rawActiveSet, tick]);
+    return set;
+  }, [rawActive, tick]);
 
-  const activeCount = activeSet.size;
-  const isPowering = activeCount > 0;
+  const layout = useMemo(() => {
+    const total = shown.length;
+    const width = 560;
+    const rowsPerColumn = Math.ceil(total / 2);
+    const height = total <= 8 ? 300 : Math.max(300, 56 + Math.max(0, rowsPerColumn - 1) * 42 + 56);
+    const hubX = width / 2;
+    const hubY = height / 2 - 2;
 
-  const NODE_W = 124;
-  const NODE_H = 34;
-  const NODE_ICON = 17;
-  const NODE_PAD = 6;
-  const NODE_LABEL_MAX = 9;
-  const HUB_W = 68;
-  const HUB_H = 42;
-
-  const displayProviders = providers.slice(0, 6);
-  const count = displayProviders.length;
-
-  const W = 520;
-  const H = 320;
-  const cx = W / 2;
-  const cy = H / 2;
-
-  const useGrid = count >= 5;
-
-  let nodePositions;
-  if (useGrid) {
-    const leftCount = Math.ceil(count / 2);
-    const rightCount = count - leftCount;
-    const colLeftX = 96;
-    const colRightX = W - 96;
-    const topPad = 58;
-    const bottomPad = 58;
-    const usableH = H - topPad - bottomPad;
-
-    const columnY = (n, idx) => {
-      if (n <= 1) return cy;
-      return topPad + (usableH * idx) / (n - 1);
+    if (total === 0) return { width, height, hubX, hubY, nodes: [] };
+    if (total <= 2) {
+      return {
+        width,
+        height,
+        hubX,
+        hubY,
+        nodes: shown.map((provider, index) => ({ provider, x: index === 0 ? 96 : width - 96, y: hubY })),
+      };
+    }
+    if (total <= 4) {
+      const positions = [
+        { x: 104, y: hubY - 78 },
+        { x: width - 104, y: hubY - 78 },
+        { x: 104, y: hubY + 78 },
+        { x: width - 104, y: hubY + 78 },
+      ];
+      return { width, height, hubX, hubY, nodes: shown.map((provider, index) => ({ provider, ...positions[index] })) };
+    }
+    const leftCount = Math.ceil(total / 2);
+    const rightCount = total - leftCount;
+    const top = height <= 300 ? 52 : 44;
+    const bottom = height - top;
+    const yFor = (count, index) => (count <= 1 ? hubY : top + ((bottom - top) * index) / (count - 1));
+    return {
+      width,
+      height,
+      hubX,
+      hubY,
+      nodes: shown.map((provider, index) => (
+        index < leftCount
+          ? { provider, x: 100, y: yFor(leftCount, index) }
+          : { provider, x: width - 100, y: yFor(rightCount, index - leftCount) }
+      )),
     };
+  }, [shown]);
 
-    nodePositions = [];
-    for (let i = 0; i < count; i++) {
-      if (i < leftCount) {
-        nodePositions.push({ x: colLeftX, y: columnY(leftCount, i) });
-      } else {
-        nodePositions.push({ x: colRightX, y: columnY(rightCount, i - leftCount) });
-      }
-    }
-  } else {
-    const orbitR = Math.min(
-      cx - NODE_W / 2 - 28,
-      cy - NODE_H / 2 - 28,
-      count <= 2 ? 118 : 112
-    );
-    const angleOffset = count <= 3 ? -90 : count === 4 ? -45 : -90;
-    nodePositions = displayProviders.map((_, i) => {
-      const angle = angleOffset + (i / count) * 360;
-      return polar(cx, cy, orbitR, angle);
-    });
-  }
+  const { width: W, height: H, hubX, hubY, nodes } = layout;
+
+  const [pulses, setPulses] = useState([]);
+  const lastTokenRef = useRef("");
+
+  useEffect(() => {
+    if (!pulseToken || pulseToken === lastTokenRef.current) return;
+    lastTokenRef.current = pulseToken;
+    const providerKey = pulseToken.split("|").slice(1).join("|");
+    const index = shown.findIndex((provider) => providerMatches(provider, providerKey));
+    if (index < 0) return;
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPulses((previous) => [...previous.slice(-6), { id, index }]);
+    setTimeout(() => setPulses((previous) => previous.filter((pulse) => pulse.id !== id)), PULSE_LIFETIME_MS);
+  }, [pulseToken, displayKey, shown]);
+
+  const nodeWidth = 138;
+  const nodeHeight = 36;
+  const hubWidth = 96;
+  const hubHeight = 66;
 
   return (
-    <>
+    <section className="an-panel flex min-w-0 flex-col overflow-hidden">
+      <header className="an-panel-head">
+        <span className="an-panel-ico" aria-hidden>
+          <span className="material-symbols-outlined">device_hub</span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="an-panel-title">Provider Topology</h2>
+          <p className="an-panel-sub">
+            <span>{uniqueProviders.length}</span> <span>provider terhubung</span>
+            {hiddenCount > 0 && <span className="ml-1 text-[var(--t-dim)]">· +{hiddenCount} lainnya</span>}
+          </p>
+        </div>
+        <div className="an-panel-actions">
+          {activeCount > 0 && (
+            <span className="an-chip ok">
+              <span className="size-1.5 shrink-0 rounded-full bg-[var(--t-ok)] animate-pulse" />
+              <span>{activeCount}</span> <span>active</span>
+            </span>
+          )}
+        </div>
+      </header>
+
+      {uniqueProviders.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 py-10 text-[var(--t-muted)]">
+          <span className="material-symbols-outlined text-[32px] opacity-25">device_hub</span>
+          <span className="text-xs font-mono">No provider connected</span>
+        </div>
+      ) : (
+        <div className="relative flex flex-1 items-center justify-center border-t border-[var(--t-line-soft)] bg-[var(--t-bg)] p-0">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "radial-gradient(ellipse 60% 70% at 50% 50%, color-mix(in srgb, var(--t-accent) 7%, transparent), transparent 70%)",
+            }}
+          />
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="relative z-10 block h-auto w-full"
+            style={{ maxHeight: H }}
+            preserveAspectRatio="xMidYMid meet"
+            role="img"
+            aria-label="Provider topology diagram"
+          >
+            <defs>
+              <pattern id="topo-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                <path d="M28 0H0V28" fill="none" stroke="var(--t-line)" strokeOpacity="0.28" strokeWidth="1" />
+              </pattern>
+              <radialGradient id="topo-hub-fill" cx="50%" cy="35%" r="75%">
+                <stop offset="0%" stopColor="var(--t-card)" />
+                <stop offset="100%" stopColor="var(--t-bg)" />
+              </radialGradient>
+              <radialGradient id="topo-hub-glow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="var(--t-accent)" stopOpacity="0.24" />
+                <stop offset="100%" stopColor="var(--t-accent)" stopOpacity="0" />
+              </radialGradient>
+              <filter id="topo-soft-glow" x="-60%" y="-60%" width="220%" height="220%">
+                <feGaussianBlur stdDeviation="3" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <rect width={W} height={H} fill="url(#topo-grid)" />
+
+            <circle cx={hubX} cy={hubY} r={120} fill="none" stroke="var(--t-line)" strokeOpacity="0.22" />
+            <circle cx={hubX} cy={hubY} r={82} fill="none" stroke="var(--t-line)" strokeOpacity="0.16" strokeDasharray="2 8" />
+
+            {nodes.map((node, index) => {
+              const providerKey = String(node.provider.provider || node.provider.id || node.provider.name || "").toLowerCase();
+              const active = activeSet.has(providerKey);
+              const isLast = !active && (providerMatches(node.provider, lastKey) || providerKey === lastKey);
+              const hasError = !active && (providerMatches(node.provider, errorKey) || providerKey === errorKey);
+              const config = getProviderConfig(node.provider.provider);
+              const color = config.color || "#6b7280";
+              const hubEdgeX = node.x < hubX ? hubX - hubWidth / 2 : hubX + hubWidth / 2;
+              const hubEdgeY = hubY + (node.y < hubY ? -hubHeight / 2 : hubHeight / 2);
+              const from = { x: node.x + (node.x < hubX ? nodeWidth / 2 + 4 : -nodeWidth / 2 - 4), y: node.y };
+              const to = { x: hubEdgeX + (node.x < hubX ? 6 : -6), y: hubEdgeY + (node.y < hubY ? -4 : 4) };
+              const d = cablePath(from, to);
+              const pathId = `topo-cable-${index}`;
+              return (
+                <g key={`cable-${providerKey}-${index}`}>
+                  <path id={pathId} d={d} fill="none" stroke={active ? "var(--t-line)" : color} strokeWidth={1.3} strokeOpacity={active ? 0.2 : 0.3} />
+                  {active && (
+                    <>
+                      <path d={d} fill="none" stroke={color} strokeWidth={2} strokeOpacity={0.55} strokeLinecap="round" />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth={2.4}
+                        strokeOpacity={0.95}
+                        strokeLinecap="round"
+                        strokeDasharray="10 14"
+                        style={{ animation: "topo-flow 1s linear infinite" }}
+                      />
+                    </>
+                  )}
+                </g>
+              );
+            })}
+
+            {pulses.map((pulse) => {
+              const node = nodes[pulse.index];
+              if (!node) return null;
+              const color = getProviderConfig(node.provider.provider).color || "#6b7280";
+              return (
+                <circle key={pulse.id} r={3.4} fill={color} filter="url(#topo-soft-glow)">
+                  <animateMotion dur="0.9s" begin="0s" fill="freeze">
+                    <mpath href={`#topo-cable-${pulse.index}`} />
+                  </animateMotion>
+                  <animate attributeName="r" values="4;3;2" dur="0.9s" fill="freeze" />
+                  <animate attributeName="opacity" values="1;1;0.4" dur="0.9s" fill="freeze" />
+                </circle>
+              );
+            })}
+
+            <g transform={`translate(${hubX}, ${hubY})`}>
+              {activeCount > 0 && <circle r={70} fill="url(#topo-hub-glow)" />}
+              <rect
+                x={-hubWidth / 2}
+                y={-hubHeight / 2}
+                width={hubWidth}
+                height={hubHeight}
+                rx={16}
+                fill="url(#topo-hub-fill)"
+                stroke={activeCount > 0 ? "var(--t-accent)" : "var(--t-line)"}
+                strokeWidth={1.6}
+                style={{
+                  filter: activeCount > 0
+                    ? "drop-shadow(0 0 12px color-mix(in srgb, var(--t-accent) 30%, transparent))"
+                    : "drop-shadow(0 2px 6px rgba(0,0,0,0.35))",
+                }}
+              />
+              <foreignObject x={-15} y={-24} width={30} height={30}>
+                <div style={{ width: "100%", height: "100%" }}>
+                  <Soft3DLogo className="size-[30px]" />
+                </div>
+              </foreignObject>
+              <text
+                x={0}
+                y={20}
+                textAnchor="middle"
+                fontSize={9}
+                fontWeight={700}
+                fill="var(--t-muted)"
+                style={{ fontFamily: "var(--t-mono)", letterSpacing: "0.08em" }}
+              >
+                ROUTERMOD
+              </text>
+              {activeCount > 0 && (
+                <g transform={`translate(${hubWidth / 2 - 10}, ${-hubHeight / 2 + 6})`}>
+                  <rect x={-10} y={-6} width={20} height={13} rx={6.5} fill="var(--t-accent)" />
+                  <text x={0} y={3.4} textAnchor="middle" fontSize={8} fontWeight={800} fill="#fff" style={{ fontFamily: "var(--t-mono)" }}>
+                    {activeCount}
+                  </text>
+                </g>
+              )}
+            </g>
+
+            {nodes.map((node, index) => {
+              const providerKey = String(node.provider.provider || node.provider.id || node.provider.name || "").toLowerCase();
+              const active = activeSet.has(providerKey);
+              const isLast = !active && (providerMatches(node.provider, lastKey) || providerKey === lastKey);
+              const hasError = !active && (providerMatches(node.provider, errorKey) || providerKey === errorKey);
+              const config = getProviderConfig(node.provider.provider);
+              const color = config.color || "#6b7280";
+              const label = (config.name !== node.provider.provider ? config.name : null)
+                || node.provider.nodeName
+                || node.provider.name
+                || node.provider.provider;
+              const statusColor = active ? "#22c55e" : hasError ? "#ef4444" : isLast ? "#f59e0b" : color;
+              const pulsing = pulses.some((pulse) => pulse.index === index);
+              return (
+                <g key={`node-${providerKey}-${index}`} transform={`translate(${node.x}, ${node.y})`}>
+                  {pulsing && (
+                    <rect
+                      x={-nodeWidth / 2 - 3}
+                      y={-nodeHeight / 2 - 3}
+                      width={nodeWidth + 6}
+                      height={nodeHeight + 6}
+                      rx={14}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={1.4}
+                    >
+                      <animate attributeName="stroke-opacity" values="0.9;0" dur="1.1s" fill="freeze" />
+                    </rect>
+                  )}
+                  <rect
+                    x={-nodeWidth / 2}
+                    y={-nodeHeight / 2}
+                    width={nodeWidth}
+                    height={nodeHeight}
+                    rx={12}
+                    fill="var(--t-card)"
+                    stroke={active ? color : hasError ? "#ef444488" : "var(--t-line)"}
+                    strokeWidth={active ? 1.6 : 1.1}
+                    style={{
+                      filter: active
+                        ? `drop-shadow(0 0 8px ${color}55)`
+                        : "drop-shadow(0 1px 3px rgba(0,0,0,0.3))",
+                    }}
+                  />
+                  <circle cx={-nodeWidth / 2 + 20} cy={0} r={12} fill={`${color}1f`} stroke={`${color}66`} strokeWidth={1} />
+                  <foreignObject x={-nodeWidth / 2 + 11} y={-9} width={18} height={18}>
+                    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                      <ProviderIcon
+                        providerId={node.provider.provider}
+                        imageUrl={getProviderImageUrl(node.provider)}
+                        color={color}
+                        size={13}
+                      />
+                    </div>
+                  </foreignObject>
+                  <text
+                    x={-nodeWidth / 2 + 38}
+                    y={4}
+                    fontSize={11.5}
+                    fontWeight={600}
+                    fill="var(--t-ink)"
+                    style={{ fontFamily: "var(--t-mono)" }}
+                  >
+                    {clampLabel(label, 13)}
+                    <title>{label}</title>
+                  </text>
+                  <circle cx={nodeWidth / 2 - 11} cy={-nodeHeight / 2 + 11} r={2.8} fill={statusColor}>
+                    {active && <animate attributeName="opacity" values="1;0.45;1" dur="1.6s" repeatCount="indefinite" />}
+                  </circle>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+      {uniqueProviders.length > 0 && (
+        <div className="flex flex-wrap items-center gap-4 border-t border-[var(--t-line-soft)] px-4 py-2.5 text-[10.5px] text-[var(--t-dim)]">
+          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-[var(--t-ok)]" /> Active</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-[#f59e0b]" /> Last used</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-[#ef4444]" /> Error</span>
+          <span className="ml-auto font-mono">{shown.length}/{uniqueProviders.length} nodes</span>
+        </div>
+      )}
       <style>{`
-        @keyframes topo-march { to { stroke-dashoffset: -18; } }
-        @keyframes topo-hub-pulse {
-          0%, 100% { opacity: 0.5; }
-          50% { opacity: 1; }
-        }
-        @keyframes topo-hub-ring {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        @keyframes topo-node-glow {
-          0%, 100% { opacity: 0.4; }
-          50% { opacity: 0.9; }
-        }
-        @keyframes topo-icon-pulse {
-          0%, 100% { r: 16; opacity: 0.7; }
-          50% { r: 19; opacity: 0.3; }
-        }
-        @keyframes topo-flow {
-          from { stroke-dashoffset: 0; }
-          to { stroke-dashoffset: 16px; }
-        }
+        @keyframes topo-flow { to { stroke-dashoffset: -24; } }
         @media (prefers-reduced-motion: reduce) {
-          .topo-flow, .topo-march { animation: none !important; }
-        }
-        @keyframes topo-star-drift {
-          from { transform: translate3d(0, 0, 0); }
-          to { transform: translate3d(-18px, 10px, 0); }
-        }
-        @keyframes topo-nebula {
-          0%, 100% { opacity: 0.24; transform: scale(1); }
-          50% { opacity: 0.42; transform: scale(1.08); }
-        }
-        @keyframes topo-orbit-drift {
-          0%, 100% { transform: translate(-50%, -50%) rotate(-4deg) scale(1); opacity: 0.45; }
-          50% { transform: translate(-50%, -50%) rotate(4deg) scale(1.04); opacity: 0.8; }
+          animateMotion, set, circle animate { display: none; }
         }
       `}</style>
-
-      <section className="an-panel flex flex-col min-w-0 overflow-hidden">
-
-        <header className="an-panel-head">
-          <span className="an-panel-ico" aria-hidden>
-            <span className="material-symbols-outlined">device_hub</span>
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="an-panel-title">Provider Topology</h2>
-            <p className="an-panel-sub">
-              <span>{providers.length}</span>{" "}
-              <span>provider terhubung</span>
-            </p>
-          </div>
-          <div className="an-panel-actions">
-            {isPowering && (
-              <span className="an-chip ok">
-                <span className="size-1.5 rounded-full bg-[var(--t-ok)] animate-pulse shrink-0" />
-                <span>{activeCount}</span>{" "}
-                <span>active</span>
-              </span>
-            )}
-          </div>
-        </header>
-
-        {providers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 py-8 text-[var(--t-muted)]">
-            <span className="material-symbols-outlined text-[32px] opacity-20">device_hub</span>
-            <span className="text-xs font-mono">No provider connected</span>
-          </div>
-        ) : (
-          <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden border-t border-[var(--t-line-soft)] bg-[radial-gradient(ellipse_at_center,rgba(31,100,180,0.11),transparent_52%),linear-gradient(145deg,#0b111a,#080a10_58%,#100d17)] p-0">
-            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-              <div className="absolute -left-16 top-1/2 h-48 w-48 -translate-y-1/2 rounded-full bg-cyan-400/10 blur-3xl" style={{ animation: "topo-nebula 8s ease-in-out infinite" }} />
-              <div className="absolute -right-16 top-1/3 h-56 w-56 rounded-full bg-rose-500/10 blur-3xl" style={{ animation: "topo-nebula 10s ease-in-out infinite reverse" }} />
-              <div className="absolute inset-0 opacity-35" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.75) 0 1px, transparent 1.5px)", backgroundSize: "43px 37px", animation: "topo-star-drift 18s linear infinite" }} />
-              <div className="absolute inset-0 opacity-15" style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.8) 0 1px, transparent 1.5px)", backgroundSize: "71px 59px", backgroundPosition: "19px 13px", animation: "topo-star-drift 26s linear infinite reverse" }} />
-              <div className="absolute left-1/2 top-1/2 h-[72%] w-[52%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border border-cyan-300/10" style={{ animation: "topo-orbit-drift 14s linear infinite" }} />
-            </div>
-            <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" style={{ maxHeight: 260 }} preserveAspectRatio="xMidYMid meet">
-              <defs>
-                <radialGradient id="hub-radial" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="var(--t-accent)" stopOpacity="0.18" />
-                  <stop offset="100%" stopColor="var(--t-accent)" stopOpacity="0.03" />
-                </radialGradient>
-                <linearGradient id="hub-glass" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#202b3b" stopOpacity="0.96" />
-                  <stop offset="55%" stopColor="var(--t-card)" stopOpacity="0.94" />
-                  <stop offset="100%" stopColor="#111722" stopOpacity="0.98" />
-                </linearGradient>
-                <filter id="node-shadow" x="-20%" y="-20%" width="140%" height="140%">
-                  <feDropShadow dx="1.5" dy="1.5" stdDeviation="0" floodColor="var(--t-line)" floodOpacity="1" />
-                </filter>
-                <filter id="glow-filter" x="-50%" y="-50%" width="200%" height="200%">
-                  <feGaussianBlur stdDeviation="3.5" result="blur" />
-                  <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
-              </defs>
-
-              <ellipse cx={cx} cy={cy} rx={Math.min(190, cx - 92)} ry={Math.min(112, cy - 52)}
-                fill="none" stroke="var(--t-line)" strokeWidth={1} strokeOpacity={0.5} />
-              <ellipse cx={cx} cy={cy} rx={Math.min(122, cx - 116)} ry={Math.min(72, cy - 76)}
-                fill="none" stroke="var(--t-line)" strokeWidth={1} strokeOpacity={0.28} />
-
-              {displayProviders.map((p, i) => {
-                const pos = nodePositions[i];
-                const pid = p.provider?.toLowerCase();
-                const active = activeSet.has(pid);
-                const config = getProviderConfig(p.provider);
-                const color = config.color || "#6b7280";
-                const dx = cx - pos.x;
-                const dy = cy - pos.y;
-                const len = Math.hypot(dx, dy) || 1;
-                const gapNode = 4;
-                const gapHubX = HUB_W / 2 + 3;
-                const gapHubY = HUB_H / 2 + 3;
-                const x1 = pos.x + (dx / len) * (NODE_W / 2 + gapNode) * (Math.abs(dx) / len > 0.3 ? 1 : 1);
-                const y1 = pos.y + (dy / len) * (NODE_H / 2 + gapNode);
-                const hubR = Math.min(gapHubX / Math.max(Math.abs(dx / len), 0.001), gapHubY / Math.max(Math.abs(dy / len), 0.001));
-                const x2 = cx - (dx / len) * Math.min(hubR, HUB_W / 2);
-                const y2 = cy - (dy / len) * Math.min(hubR, HUB_H / 2);
-                const isLast = !active && lastSet.has(pid);
-
-                return (
-                  <Cable key={`cable-${p.provider}`}
-                    x1={x1} y1={y1}
-                    x2={x2} y2={y2}
-                    color={color} active={active} delay={i * 0.28} isLast={isLast}
-                  />
-                );
-              })}
-
-              <g transform={`translate(${cx}, ${cy})`}>
-                {isPowering && (
-                  <circle r={36} fill="url(#hub-radial)" stroke="var(--t-accent)"
-                    strokeWidth={1.5} strokeOpacity={0.35}
-                    style={{ animation: "topo-hub-pulse 2.2s ease-in-out infinite" }} />
-                )}
-                {isPowering && (
-                  <circle r={30} fill="none" stroke="var(--t-accent)"
-                    strokeWidth={1} strokeOpacity={0.18} strokeDasharray="3 6"
-                    style={{ animation: "topo-hub-ring 10s linear infinite", transformOrigin: "center" }} />
-                )}
-                <circle r={Math.max(HUB_W, HUB_H) / 2}
-                  fill="url(#hub-glass)"
-                  stroke="var(--t-accent)"
-                  strokeWidth={2}
-                  filter="url(#node-shadow)"
-                  style={{
-                    filter: isPowering
-                      ? "drop-shadow(1.5px 1.5px 0 var(--t-line)) drop-shadow(0 0 10px color-mix(in srgb, var(--t-accent) 35%, transparent))"
-                      : "drop-shadow(1.5px 1.5px 0 var(--t-line))",
-                  }}
-                />
-                <foreignObject x={-16} y={-16} width={32} height={32}>
-                        <div style={{ width: "100%", height: "100%" }}>
-                    <Soft3DLogo className="size-8" />
-                  </div>
-                </foreignObject>
-                {isPowering && (
-                  <g transform={`translate(${HUB_W / 2 - 8}, ${-HUB_H / 2 - 6})`}>
-                    <rect x={-11} y={-7} width={22} height={14} rx={7}
-                      fill="var(--t-accent)" />
-                    <text x={0} y={3.5} textAnchor="middle" fontSize={8} fontWeight={900}
-                      fill="white" style={{ fontFamily: "monospace" }}>
-                      {activeCount}
-                    </text>
-                  </g>
-                )}
-              </g>
-
-              {displayProviders.map((p, i) => {
-                const pos = nodePositions[i];
-                const pid = p.provider?.toLowerCase();
-                const active = activeSet.has(pid);
-                const isLast = !active && lastSet.has(pid);
-                const hasError = !active && errorSet.has(pid);
-                const config = getProviderConfig(p.provider);
-                const color = config.color || "#6b7280";
-                const label = (config.name !== p.provider ? config.name : null) || p.nodeName || p.name || p.provider;
-                const labelShort =
-                  label.length > NODE_LABEL_MAX
-                    ? label.slice(0, NODE_LABEL_MAX - 1).trimEnd() + "…"
-                    : label;
-                const borderColor = active ? color : hasError ? "#ef4444" : isLast ? "#f59e0b" : "var(--t-line)";
-                const nodeBg = active ? `${color}0d` : hasError ? "#ef444408" : isLast ? "#f59e0b06" : "var(--t-raised)";
-
-                return (
-                  <g key={`node-${p.provider}`} transform={`translate(${pos.x}, ${pos.y})`}>
-                    {active && (
-                      <rect x={-NODE_W / 2 - 2} y={-NODE_H / 2 - 2}
-                        width={NODE_W + 4} height={NODE_H + 4} rx={10}
-                        fill="none" stroke={color} strokeWidth={1.2} strokeOpacity={0.4}
-                        style={{ animation: "topo-node-glow 2s ease-in-out infinite" }} />
-                    )}
-                    <rect x={-NODE_W / 2} y={-NODE_H / 2} width={NODE_W} height={NODE_H} rx={8}
-                      fill={nodeBg} stroke={borderColor} strokeWidth={1.8}
-                      style={{
-                        filter: active
-                          ? `drop-shadow(1.5px 1.5px 0 var(--t-line)) drop-shadow(0 0 6px ${color}40)`
-                          : "drop-shadow(1.5px 1.5px 0 var(--t-line))",
-                      }}
-                    />
-
-                    <g transform={`translate(${-NODE_W / 2 + NODE_PAD + 10}, 0)`}>
-                      {active && (
-                        <circle r={13} fill="none" stroke={color} strokeWidth={1} strokeOpacity={0.35}
-                          style={{ animation: "topo-icon-pulse 1.8s ease-in-out infinite" }} />
-                      )}
-                      <circle r={11} fill={color} fillOpacity={0.15}
-                        stroke={color} strokeWidth={active ? 1.6 : 1}
-                        strokeOpacity={active ? 0.9 : 0.4} />
-                      <foreignObject x={-NODE_ICON / 2 * 0.75} y={-NODE_ICON / 2 * 0.75}
-                        width={NODE_ICON * 0.75} height={NODE_ICON * 0.75}>
-                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          <ProviderIcon providerId={p.provider} imageUrl={getProviderImageUrl(p)} color={color} size={NODE_ICON * 0.7} />
-                        </div>
-                      </foreignObject>
-                    </g>
-
-                    <text x={-NODE_W / 2 + NODE_PAD + 10 + 17} y={4.5}
-                      textAnchor="start" fontSize={14} fontWeight={700}
-                      fill="var(--t-ink)" style={{ fontFamily: "var(--t-mono)" }}>
-                      {labelShort}
-                      <title>{label}</title>
-                    </text>
-
-                    {active && (
-                      <g transform={`translate(${NODE_W / 2 - 8}, ${-NODE_H / 2 + 8})`}>
-                        <circle r={3.5} fill="#22c55e"
-                          style={{ filter: "drop-shadow(0 0 3px #22c55e)" }}>
-                          <animate attributeName="r" values="2.5;4;2.5" dur="1.4s" repeatCount="indefinite" />
-                          <animate attributeName="opacity" values="0.7;1;0.7" dur="1.4s" repeatCount="indefinite" />
-                        </circle>
-                      </g>
-                    )}
-                    {hasError && (
-                      <g transform={`translate(${NODE_W / 2 - 8}, ${-NODE_H / 2 + 8})`}>
-                        <circle r={3} fill="#ef4444" />
-                      </g>
-                    )}
-                    {isLast && (
-                      <g transform={`translate(${NODE_W / 2 - 8}, ${-NODE_H / 2 + 8})`}>
-                        <circle r={3} fill="#f59e0b" />
-                      </g>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-        )}
-      </section>
-    </>
+    </section>
   );
 }
 
@@ -436,6 +470,7 @@ ProviderTopology.propTypes = {
     id: PropTypes.string,
     provider: PropTypes.string,
     name: PropTypes.string,
+    nodeName: PropTypes.string,
   })),
   activeRequests: PropTypes.arrayOf(PropTypes.shape({
     provider: PropTypes.string,
@@ -444,4 +479,5 @@ ProviderTopology.propTypes = {
   })),
   lastProvider: PropTypes.string,
   errorProvider: PropTypes.string,
+  pulseToken: PropTypes.string,
 };

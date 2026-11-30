@@ -571,6 +571,7 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const [tableView, setTableView] = useState("model");
   const [viewMode, setViewMode] = useState("costs");
   const [providers, setProviders] = useState([]);
+  const [extraProviders, setExtraProviders] = useState([]);
   const [periodLocal, setPeriodLocal] = useState("today");
   const isInitialLoad = useRef(true);
   const hasLoadedStats = useRef(false);
@@ -579,11 +580,34 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
   const setPeriod = setPeriodProp ?? setPeriodLocal;
 
   useEffect(() => {
+    if (!stats) return;
+    const known = new Set(
+      [...providers, ...extraProviders].map((item) => String(item.provider || item.id || "").toLowerCase())
+    );
+    const additions = [];
+    const remember = (provider) => {
+      const key = String(provider || "").toLowerCase();
+      if (!key || known.has(key)) return;
+      known.add(key);
+      additions.push({ provider, name: provider });
+    };
+    for (const request of (stats.activeRequests || [])) remember(request.provider);
+    for (const request of (stats.recentRequests || [])) remember(request.provider);
+    if (additions.length) setExtraProviders((previous) => [...previous, ...additions]);
+  }, [stats, providers, extraProviders]);
+
+  const topologyProviders = useMemo(
+    () => [...extraProviders, ...providers],
+    [extraProviders, providers]
+  );
+
+  useEffect(() => {
     Promise.all([
       fetch("/api/providers").then((r) => r.ok ? r.json() : null),
       fetch("/api/provider-nodes").then((r) => r.ok ? r.json() : null),
+      fetch("/api/usage/providers").then((r) => r.ok ? r.json() : null),
     ])
-      .then(([d, nodesData]) => {
+      .then(([d, nodesData, usageProviders]) => {
         const nodeNameMap = {};
         for (const node of (nodesData?.nodes || [])) {
           nodeNameMap[node.id] = node.name;
@@ -603,7 +627,19 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         const noAuthProviders = Object.values(FREE_PROVIDERS)
           .filter((p) => p.noAuth && !p.hidden && !seen.has(p.id) && isLLMProvider(p.id))
           .map((p) => ({ provider: p.id, name: p.name }));
-        setProviders([...unique, ...noAuthProviders]);
+        const extras = (usageProviders?.providers || [])
+          .filter((item) => item?.id && !seen.has(item.id))
+          .map((item) => ({ provider: item.id, name: item.name || item.id }));
+        const merged = [];
+        const pushUnique = (entry) => {
+          const id = String(entry.provider || entry.id || "").toLowerCase();
+          if (!id || merged.some((existing) => String(existing.provider || existing.id || "").toLowerCase() === id)) return;
+          merged.push(entry);
+        };
+        for (const entry of extras) pushUnique(entry);
+        for (const entry of unique) pushUnique(entry);
+        for (const entry of noAuthProviders) pushUnique(entry);
+        setProviders(merged);
       })
       .catch(() => {});
   }, []);
@@ -861,10 +897,11 @@ export default function UsageStats({ period: periodProp, setPeriod: setPeriodPro
         {loading ? spinner : (
           <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
             <ProviderTopology
-              providers={providers}
+              providers={topologyProviders}
               activeRequests={stats.activeRequests || []}
               lastProvider={stats.recentRequests?.[0]?.provider || ""}
               errorProvider={stats.errorProvider || ""}
+              pulseToken={`${stats.recentRequests?.[0]?.timestamp || ""}|${stats.recentRequests?.[0]?.provider || ""}`}
             />
             <RecentRequests requests={stats.recentRequests || []} admin={admin} />
           </div>

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import AntaresButton from "@/shared/components/AntaresButton";
 import AntaresModal from "@/shared/components/AntaresModal";
 import { onLocaleChange, translate } from "@/i18n/runtime";
+import InformationContent from "@/shared/components/InformationContent";
 
 const ACK_EVENT = "routermod:informations-read";
 
@@ -73,7 +74,7 @@ export default function KeyInformationsPopup() {
         {items.map((item) => (
           <li key={item.id} className="rounded-[12px] border border-[var(--t-line-soft)] bg-[var(--t-raised)] p-3.5">
             <h3 className="break-words text-sm font-semibold text-[var(--t-ink)]">{item.title}</h3>
-            <p className="mt-1.5 whitespace-pre-line break-words [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-[var(--t-muted)]">{item.body}</p>
+            <InformationContent html={item.body} className="mt-1.5" maxHeight={360} />
             <p className="mt-2 font-mono text-[10.5px] text-[var(--t-dim)]">
               {item.createdAt ? new Date(item.createdAt).toLocaleString() : ""}
             </p>

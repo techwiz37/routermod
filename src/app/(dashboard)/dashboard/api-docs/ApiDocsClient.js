@@ -43,6 +43,12 @@ const ENDPOINTS = [
     desc: "Generate images from text prompts",
     category: "Images",
   },
+  {
+    method: "GET",
+    path: "/v1/pricing",
+    desc: "List model prices in USD per 1M tokens",
+    category: "Pricing",
+  },
 ];
 
 function CodeBlock({ code, language = "bash" }) {

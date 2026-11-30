@@ -10,6 +10,7 @@ import AntaresPanel from "@/shared/components/AntaresPanel";
 import StarField from "@/shared/components/StarField";
 import { PagePendingMarker, usePageReady } from "@/shared/components/PageReadyContext";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
+import InformationContent from "@/shared/components/InformationContent";
 
 function formatDate(value, locale) {
   if (!value) return "";
@@ -165,7 +166,7 @@ export default function KeyInformationsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="mt-1.5 whitespace-pre-line break-words [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-[var(--t-muted)]">{item.body}</p>
+                      <InformationContent html={item.body} className="mt-1.5" />
                       <p className="mt-1.5 font-mono text-[10.5px] text-[var(--t-dim)]">{formatDate(item.createdAt, locale)}</p>
                     </li>
                   ))}

@@ -3,16 +3,53 @@ import { tokenWindowMs } from "@/shared/constants/keyQuota.js";
 
 if (!global._keyInFlight) global._keyInFlight = {};
 const inFlight = global._keyInFlight;
+const STALE_MS = Number(process.env.KEY_INFLIGHT_TTL_MS) || 15 * 60 * 1000;
+
+function normalizeEntry(key) {
+  const value = inFlight[key];
+  if (!value) return null;
+  if (typeof value === "number") {
+    return { starts: value > 0 ? Array.from({ length: value }, () => Date.now()) : [] };
+  }
+  if (!Array.isArray(value?.starts)) return null;
+  return value;
+}
+
+function prune(key) {
+  const entry = normalizeEntry(key);
+  if (!entry) {
+    delete inFlight[key];
+    return 0;
+  }
+  const now = Date.now();
+  const alive = entry.starts.filter((startedAt) => now - startedAt < STALE_MS);
+  if (!alive.length) {
+    delete inFlight[key];
+    return 0;
+  }
+  entry.starts = alive;
+  inFlight[key] = entry;
+  return alive.length;
+}
 
 export function trackKeyInFlight(key, delta) {
   if (!key || typeof key !== "string") return;
-  const next = Math.max(0, (inFlight[key] || 0) + delta);
-  if (next) inFlight[key] = next;
+  if (delta > 0) {
+    const entry = prune(key) ? normalizeEntry(key) : null;
+    const next = entry || { starts: [] };
+    next.starts.push(Date.now());
+    inFlight[key] = next;
+    return;
+  }
+  const entry = prune(key) ? normalizeEntry(key) : null;
+  if (!entry) return;
+  entry.starts.pop();
+  if (entry.starts.length) inFlight[key] = entry;
   else delete inFlight[key];
 }
 
 export function getKeyInFlight(key) {
-  return key ? inFlight[key] || 0 : 0;
+  return key ? prune(key) : 0;
 }
 
 export function getQuotaCycle(window, options = {}) {

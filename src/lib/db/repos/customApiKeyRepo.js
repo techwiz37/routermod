@@ -32,7 +32,8 @@ export async function replaceOwnApiKey(currentKey, newKey) {
       fail(403, "Perubahan key dinonaktifkan oleh admin.");
     }
     if (newKey === currentKey) fail(400, "API key baru harus berbeda dari key saat ini.");
-    if (getKeyInFlight(currentKey) > 0) fail(409, "Masih ada request aktif. Tunggu sampai selesai sebelum mengganti key.");
+    const inFlightCount = getKeyInFlight(currentKey);
+    if (inFlightCount > 0) fail(409, `Masih ada ${inFlightCount} request aktif untuk key ini. Tunggu sampai selesai lalu coba lagi.`);
     if (db.get("SELECT value FROM kv WHERE scope = ? AND key = ?", [RETIRED_SCOPE, fingerprint(newKey)]) ||
         db.get("SELECT id FROM apiKeys WHERE key = ?", [newKey]) ||
         db.get("SELECT id FROM usageHistory WHERE apiKey = ? LIMIT 1", [newKey])) {

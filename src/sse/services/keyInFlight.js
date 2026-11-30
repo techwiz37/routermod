@@ -13,6 +13,15 @@ export function trackKeyInFlightResponse(request, response) {
     trackKeyInFlight(apiKey, -1);
   };
 
+  const signal = request?.signal;
+  if (signal) {
+    if (signal.aborted) {
+      release();
+      return response;
+    }
+    signal.addEventListener("abort", release, { once: true });
+  }
+
   const body = response.body;
   if (!body) {
     release();

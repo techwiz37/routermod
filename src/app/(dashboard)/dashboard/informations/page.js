@@ -10,6 +10,7 @@ import Input from "@/shared/components/Input";
 import StarField from "@/shared/components/StarField";
 import { ConfirmModal } from "@/shared/components/Modal";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
+import InformationContent, { informationPreviewText } from "@/shared/components/InformationContent";
 
 const EMPTY_FORM = { title: "", body: "", isActive: true };
 
@@ -38,6 +39,8 @@ export default function InformationsPage() {
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
   const [locale, setLocale] = useState(getCurrentLocale());
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewBody, setPreviewBody] = useState("");
   const bodyRef = useRef(null);
 
   useEffect(() => onLocaleChange(() => setLocale(getCurrentLocale())), []);
@@ -55,6 +58,43 @@ export default function InformationsPage() {
     });
     return () => cancelAnimationFrame(frame);
   }, [editorOpen, form.body]);
+
+  useEffect(() => {
+    if (!previewOpen) return;
+    const timer = setTimeout(() => setPreviewBody(form.body), 350);
+    return () => clearTimeout(timer);
+  }, [previewOpen, form.body]);
+
+  function replaceRange(start, end, text) {
+    setForm((previous) => ({ ...previous, body: previous.body.slice(0, start) + text + previous.body.slice(end) }));
+    requestAnimationFrame(() => {
+      const element = bodyRef.current;
+      if (!element) return;
+      element.focus();
+      const position = start + text.length;
+      element.setSelectionRange(position, position);
+    });
+  }
+
+  function wrapSelection(prefix, suffix, placeholder) {
+    const element = bodyRef.current;
+    const start = element?.selectionStart ?? form.body.length;
+    const end = element?.selectionEnd ?? form.body.length;
+    const selected = form.body.slice(start, end) || placeholder;
+    replaceRange(start, end, `${prefix}${selected}${suffix}`);
+  }
+
+  function insertAnchor(className) {
+    const element = bodyRef.current;
+    const start = element?.selectionStart ?? form.body.length;
+    const end = element?.selectionEnd ?? form.body.length;
+    const selected = form.body.slice(start, end) || (className ? "Tombol" : "teks link");
+    const url = window.prompt(translate("Link URL"), "https://");
+    if (url === null) return;
+    const href = url.trim() || "https://";
+    const attribute = className ? ` class="${className}"` : "";
+    replaceRange(start, end, `<a${attribute} href="${href}" target="_blank" rel="noopener">${selected}</a>`);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,7 +264,7 @@ export default function InformationsPage() {
                       {item.isActive ? translate("Active") : translate("Inactive")}
                     </span>
                   </div>
-                  <p className="mt-1 line-clamp-3 whitespace-pre-line break-words [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-[var(--t-muted)]">{item.body}</p>
+                  <p className="mt-1 line-clamp-3 break-words [overflow-wrap:anywhere] text-[12.5px] leading-relaxed text-[var(--t-muted)]">{informationPreviewText(item.body)}</p>
                   <p className="mt-1.5 font-mono text-[10.5px] text-[var(--t-dim)]">
                     {translate("Published")} {formatDate(item.createdAt, locale)}
                     {item.updatedAt && item.updatedAt !== item.createdAt ? ` · ${translate("Updated")} ${formatDate(item.updatedAt, locale)}` : ""}
@@ -280,6 +320,37 @@ export default function InformationsPage() {
             <label htmlFor="information-body" className="text-sm font-medium text-[var(--t-ink)]">
               {translate("Message")}<span className="ml-1 text-[var(--t-danger)]">*</span>
             </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => wrapSelection("<b>", "</b>", translate("bold text"))} title={translate("Bold")} className="an-btn an-ghost h-8 min-w-8 px-2 text-[12px] font-bold">B</button>
+              <button type="button" onClick={() => wrapSelection("<i>", "</i>", translate("italic text"))} title={translate("Italic")} className="an-btn an-ghost h-8 min-w-8 px-2 text-[12px] italic">I</button>
+              <button type="button" onClick={() => wrapSelection("<u>", "</u>", translate("underlined text"))} title={translate("Underline")} className="an-btn an-ghost h-8 min-w-8 px-2 text-[12px] underline">U</button>
+              <span className="mx-0.5 h-5 w-px bg-[var(--t-line-soft)]" />
+              <button type="button" onClick={() => insertAnchor("")} title={translate("Insert link")} className="an-btn an-ghost h-8 gap-1 px-2 text-[12px]">
+                <span className="material-symbols-outlined text-[15px]">link</span>
+                {translate("Link")}
+              </button>
+              <button type="button" onClick={() => insertAnchor("rm-btn")} title={translate("Insert button")} className="an-btn an-ghost h-8 gap-1 px-2 text-[12px]">
+                <span className="material-symbols-outlined text-[15px]">smart_button</span>
+                {translate("Button")}
+              </button>
+              <button type="button" onClick={() => wrapSelection('<span class="rm-badge">', "</span>", "BADGE")} title={translate("Insert badge")} className="an-btn an-ghost h-8 gap-1 px-2 text-[12px]">
+                <span className="material-symbols-outlined text-[15px]">sell</span>
+                {translate("Badge")}
+              </button>
+              <span className="mx-0.5 h-5 w-px bg-[var(--t-line-soft)]" />
+              {["#ef4444", "#22c55e", "#3b82f6", "#f59e0b", "#a855f7", "#9ca3af"].map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  onClick={() => wrapSelection(`<span style="color:${hex}">`, "</span>", translate("colored text"))}
+                  title={hex}
+                  aria-label={`${translate("Text color")} ${hex}`}
+                  className="an-btn an-ghost size-8 p-0"
+                >
+                  <span className="block size-3.5 rounded-full" style={{ background: hex }} />
+                </button>
+              ))}
+            </div>
             <textarea
               id="information-body"
               ref={bodyRef}
@@ -290,7 +361,25 @@ export default function InformationsPage() {
               placeholder={translate("Write the announcement key owners need to see.")}
               className="w-full min-h-[9rem] resize-none overflow-y-auto rounded-[10px] border border-[var(--t-line)] bg-[var(--t-field)] px-3.5 py-2.5 text-[16px] sm:text-sm text-[var(--t-ink)] placeholder:text-[var(--t-dim)] focus:border-[var(--t-accent)] focus:shadow-[var(--t-focus)] focus:outline-none"
             />
-            <p className="text-[11px] text-[var(--t-dim)]">{form.body.length} / 20000</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-[var(--t-dim)]">{form.body.length} / 20000</p>
+              <button
+                type="button"
+                onClick={() => { setPreviewBody(form.body); setPreviewOpen((value) => !value); }}
+                className="an-btn an-ghost h-8 px-2.5 text-[12px] gap-1"
+              >
+                <span className="material-symbols-outlined text-[15px]">{previewOpen ? "visibility_off" : "visibility"}</span>
+                {translate(previewOpen ? "Hide preview" : "Preview")}
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--t-dim)]">
+              {translate("HTML, CSS, and JavaScript are supported. The content runs inside a sandboxed frame.")}
+            </p>
+            {previewOpen && (
+              <div className="rounded-[10px] border border-[var(--t-line)] bg-[var(--t-raised)] p-3">
+                <InformationContent html={previewBody} maxHeight={380} />
+              </div>
+            )}
           </div>
           <label className="flex items-center gap-2.5 text-sm text-[var(--t-ink)]">
             <AntaresSwitch on={form.isActive} onChange={(value) => setForm((previous) => ({ ...previous, isActive: value }))} ariaLabel={translate("Active")} />
