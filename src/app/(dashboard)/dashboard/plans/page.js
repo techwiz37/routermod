@@ -23,7 +23,7 @@ function rupiah(value, locale) {
   }).format(Number(value) || 0);
 }
 
-const EMPTY_FORM = () => ({ label: "", tokens: "", price: "", sortOrder: "", validityDays: "30", isReferral: false });
+const EMPTY_FORM = () => ({ label: "", tokens: "", price: "", sortOrder: "", validityDays: "30", isReferral: false, planType: "standard", balanceUsd: "" });
 
 export default function PlansPage() {
   const [plans, setPlans] = useState([]);
@@ -75,6 +75,8 @@ export default function PlansPage() {
       sortOrder: String(plan.sortOrder ?? 0),
       validityDays: String(plan.validityDays ?? 30),
       isReferral: plan.isReferral === true,
+      planType: plan.planType === "payg" ? "payg" : "standard",
+      balanceUsd: plan.planType === "payg" ? String(plan.balanceUsd ?? "") : "",
     });
     setFormError("");
     setEditorOpen(true);
@@ -85,21 +87,31 @@ export default function PlansPage() {
     if (saving) return;
     setFormError("");
     const label = form.label.trim();
-    const tokens = Math.floor(Number(form.tokens));
     const price = Math.floor(Number(form.price));
     const sortOrder = Math.floor(Number(form.sortOrder || 0));
-    const validityDays = Math.floor(Number(form.validityDays || 30));
+    const planType = form.planType === "payg" ? "payg" : "standard";
     if (!label) { setFormError(translate("Package label is required.")); return; }
-    if (!Number.isFinite(tokens) || tokens < 0) { setFormError(translate("Token amount cannot be negative.")); return; }
     if (!Number.isFinite(price) || price <= 0) { setFormError(translate("Price must be greater than zero.")); return; }
-    if (!Number.isFinite(validityDays) || validityDays < 1) { setFormError(translate("Token validity must be at least 1 day.")); return; }
+
+    let tokens = 0;
+    let validityDays = 30;
+    let balanceUsd = 0;
+    if (planType === "payg") {
+      balanceUsd = Math.round(Number(form.balanceUsd) * 10000) / 10000;
+      if (!Number.isFinite(balanceUsd) || balanceUsd <= 0) { setFormError(translate("Pay As You Go packages need a balance greater than zero.")); return; }
+    } else {
+      tokens = Math.floor(Number(form.tokens));
+      validityDays = Math.floor(Number(form.validityDays || 30));
+      if (!Number.isFinite(tokens) || tokens < 0) { setFormError(translate("Token amount cannot be negative.")); return; }
+      if (!Number.isFinite(validityDays) || validityDays < 1) { setFormError(translate("Token validity must be at least 1 day.")); return; }
+    }
 
     setSaving(true);
     try {
       const response = await fetch(editing ? `/api/plans/${editing.id}` : "/api/plans", {
         method: editing ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label, tokens, price, sortOrder, validityDays, isActive: editing ? editing.isActive : true, isReferral: form.isReferral === true }),
+        body: JSON.stringify({ label, price, sortOrder, planType, isActive: editing ? editing.isActive : true, isReferral: form.isReferral === true, ...(planType === "payg" ? { balanceUsd } : { tokens, validityDays }) }),
         cache: "no-store",
       });
       const data = await response.json();
@@ -228,9 +240,11 @@ export default function PlansPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-[7px] border border-[var(--t-line)] bg-[var(--t-raised)] px-2 py-0.5 font-mono text-[12px] font-semibold text-[var(--t-ink)]">{plan.label}</span>
                     <span className="rounded-full border border-[var(--t-line)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--t-muted)]">
-                      {plan.tokens === 0
-                        ? translate("Unlimited")
-                        : `${compact(plan.tokens, locale)} ${translate("tokens")}`}
+                      {plan.planType === "payg"
+                        ? `USD ${Number(plan.balanceUsd || 0).toFixed(2)} ${translate("balance")}`
+                        : plan.tokens === 0
+                          ? translate("Unlimited")
+                          : `${compact(plan.tokens, locale)} ${translate("tokens")}`}
                     </span>
                     <span className="rounded-full border border-[var(--t-line)] px-2 py-0.5 text-[10.5px] text-[var(--t-muted)]">
                       {rupiah(plan.price, locale)}
@@ -246,8 +260,16 @@ export default function PlansPage() {
                     </span>
                   </div>
                   <p className="mt-1.5 font-mono text-[10.5px] text-[var(--t-dim)]">
-                    {translate("Sort order")} {plan.sortOrder} · {translate("Valid for {days} days").replace("{days}", String(plan.validityDays))}
+                    {plan.planType === "payg"
+                      ? `${translate("Sort order")} ${plan.sortOrder} · ${translate("Pay As You Go")}`
+                      : `${translate("Sort order")} ${plan.sortOrder} · ${translate("Valid for {days} days").replace("{days}", String(plan.validityDays))}`}
                   </p>
+                  {plan.planType === "payg" && (
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-[6px] border border-[var(--t-accent)]/40 bg-[var(--t-accent)]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--t-accent)]">
+                      <span className="material-symbols-outlined text-[12px]">payments</span>
+                      {translate("Pay As You Go")}
+                    </span>
+                  )}
                   {plan.isReferral === true && (
                     <span className="mt-1 inline-flex items-center gap-1 rounded-[6px] border border-[var(--t-accent)]/40 bg-[var(--t-accent)]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--t-accent)]">
                       <span className="material-symbols-outlined text-[12px]">share</span>
@@ -309,19 +331,60 @@ export default function PlansPage() {
             placeholder={translate("Example: 5M")}
             required
           />
-          <Input
-            variant="antares"
-            id="plan-tokens"
-            label={translate("Token amount")}
-            type="number"
-            min={0}
-            step={1}
-            value={form.tokens}
-            onChange={(event) => setForm((previous) => ({ ...previous, tokens: event.target.value }))}
-            placeholder="5000000"
-            hint={tokenHint}
-            required
-          />
+          <div className="flex flex-col gap-1.5">
+            <label className="text-[13px] font-medium text-[var(--t-ink)]">{translate("Plan type")}</label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { value: "standard", label: translate("Standard"), icon: "token" },
+                { value: "payg", label: translate("Pay As You Go"), icon: "payments" },
+              ].map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setForm((previous) => ({ ...previous, planType: option.value }))}
+                  className={`flex items-center justify-center gap-1.5 h-10 rounded-[10px] border text-[12.5px] font-semibold transition ${form.planType === option.value ? "border-[var(--t-accent)] bg-[var(--t-accent)]/10 text-[var(--t-accent)]" : "border-[var(--t-line)] bg-[var(--t-raised)] text-[var(--t-muted)] hover:text-[var(--t-ink)]"}`}
+                >
+                  <span className="material-symbols-outlined text-[16px]">{option.icon}</span>
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {form.planType === "payg" && (
+              <p className="text-[11.5px] leading-4 text-[var(--t-muted)]">
+                {translate("Buyers get API keys with a USD balance deducted per request. These keys never expire.")}
+              </p>
+            )}
+          </div>
+          {form.planType !== "payg" && (
+            <Input
+              variant="antares"
+              id="plan-tokens"
+              label={translate("Token amount")}
+              type="number"
+              min={0}
+              step={1}
+              value={form.tokens}
+              onChange={(event) => setForm((previous) => ({ ...previous, tokens: event.target.value }))}
+              placeholder="5000000"
+              hint={tokenHint}
+              required
+            />
+          )}
+          {form.planType === "payg" && (
+            <Input
+              variant="antares"
+              id="plan-balance"
+              label={translate("Balance (USD)")}
+              type="number"
+              min={0}
+              step="0.0001"
+              value={form.balanceUsd}
+              onChange={(event) => setForm((previous) => ({ ...previous, balanceUsd: event.target.value }))}
+              placeholder="5"
+              hint={translate("USD balance credited to the key after payment.")}
+              required
+            />
+          )}
           <Input
             variant="antares"
             id="plan-price"
@@ -346,19 +409,21 @@ export default function PlansPage() {
             placeholder="0"
             hint={translate("Smaller numbers appear first. Leave empty for 0.")}
           />
-          <Input
-            variant="antares"
-            id="plan-validity"
-            label={translate("Token validity (days)")}
-            type="number"
-            min={1}
-            step={1}
-            value={form.validityDays}
-            onChange={(event) => setForm((previous) => ({ ...previous, validityDays: event.target.value }))}
-            placeholder="30"
-            hint={translate("How long the purchased or topup tokens stay usable. Default 30 days.")}
-            required
-          />
+          {form.planType !== "payg" && (
+            <Input
+              variant="antares"
+              id="plan-validity"
+              label={translate("Token validity (days)")}
+              type="number"
+              min={1}
+              step={1}
+              value={form.validityDays}
+              onChange={(event) => setForm((previous) => ({ ...previous, validityDays: event.target.value }))}
+              placeholder="30"
+              hint={translate("How long the purchased or topup tokens stay usable. Default 30 days.")}
+              required
+            />
+          )}
           <label className="flex cursor-pointer items-start gap-2 rounded-[10px] border border-[var(--t-line)] bg-[var(--t-raised)] p-3">
             <input
               type="checkbox"

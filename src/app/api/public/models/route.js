@@ -1,4 +1,4 @@
-import { getProviderConnections, getSettings } from "@/lib/localDb";
+import { getProviderConnections, getSettings, getModelAliases, getCustomModels } from "@/lib/localDb";
 import { getProviderNodes } from "@/lib/db/repos/nodesRepo.js";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getPricing } from "@/lib/db/repos/pricingRepo.js";
@@ -182,14 +182,37 @@ function normalizePricing(pricing) {
 
 export async function GET() {
   try {
-    const [connections, settings, nodes, telemetry, pricingTable, testResults] = await Promise.all([
+    const [connections, settings, nodes, telemetry, pricingTable, testResults, modelAliases, customModels] = await Promise.all([
       getProviderConnections({ isActive: true }),
       getSettings(),
       getProviderNodes(),
       loadTelemetry(),
       getPricing().catch(() => ({})),
       getModelTestResults().catch(() => ({})),
+      getModelAliases().catch(() => ({})),
+      getCustomModels().catch(() => []),
     ]);
+    // Custom models expose a public custom id (`name`) while the price is pinned
+    // to the original upstream id (`id`), so renaming the custom id never loses
+    // the price. Map public custom id -> original id.
+    const originalIdByCustomId = new Map();
+    for (const custom of customModels || []) {
+      const original = String(custom?.id || "").trim();
+      const name = String(custom?.name || "").trim();
+      if (!original || !name) continue;
+      if (!originalIdByCustomId.has(name)) originalIdByCustomId.set(name, original);
+    }
+    // Index every priced model name across providers, so an original id can
+    // inherit its price even when it is priced under a different provider key.
+    const pricingByModel = new Map();
+    for (const [providerKey, models] of Object.entries(pricingTable || {})) {
+      if (!models || typeof models !== "object") continue;
+      for (const [modelName, entry] of Object.entries(models)) {
+        if (!entry || typeof entry !== "object") continue;
+        if (!pricingByModel.has(modelName)) pricingByModel.set(modelName, []);
+        pricingByModel.get(modelName).push({ providerKey, entry });
+      }
+    }
     const providerPrefixes = settings?.providerPrefixes || {};
     const providerVisibility = settings?.providerVisibility || {};
     const isProviderPublic = (providerId) => !providerId || providerVisibility[providerId] !== false;
@@ -268,12 +291,65 @@ export async function GET() {
         if (!provider) return null;
         const alias = modelParts(model.id).alias;
         const raw = modelParts(model.id).model;
-        const pricing = normalizePricing(
+        // Pricing is pinned to the original model id: a custom id (model alias)
+        // inherits the price of the upstream model it points to, so renaming or
+        // re-aliasing never loses the price.
+        const directPricing = normalizePricing(
           pricingTable?.[alias]?.[raw]
           || pricingTable?.[provider.id]?.[raw]
           || resolvePricing(alias, raw)
           || resolvePricing(provider.id, raw),
         );
+        let pricing = directPricing;
+        if (!pricing) {
+          const target = modelAliases?.[model.id];
+          if (typeof target === "string" && target.includes("/")) {
+            const slashAt = target.indexOf("/");
+            const targetAlias = target.slice(0, slashAt).trim();
+            const targetRaw = target.slice(slashAt + 1).trim();
+            if (targetAlias && targetRaw && !(targetAlias === alias && targetRaw === raw)) {
+              pricing = normalizePricing(
+                pricingTable?.[targetAlias]?.[targetRaw]
+                || resolvePricing(targetAlias, targetRaw),
+              );
+            }
+          }
+        }
+        if (!pricing) {
+          // Custom model: inherit the price of the original upstream model.
+          const originalId = originalIdByCustomId.get(model.id) || originalIdByCustomId.get(raw);
+          if (originalId) {
+            const nestedSlash = originalId.indexOf("/");
+            const nestedAlias = nestedSlash > 0 ? originalId.slice(0, nestedSlash) : "";
+            const originalRaw = nestedSlash > 0 ? originalId.slice(nestedSlash + 1) : originalId;
+            const lookups = [];
+            if (nestedAlias) lookups.push([nestedAlias, originalRaw]);
+            lookups.push([alias, originalRaw], [provider.id, originalRaw], [alias, originalId], [provider.id, originalId]);
+            for (const [providerKey, modelKey] of lookups) {
+              pricing = normalizePricing(pricingTable?.[providerKey]?.[modelKey])
+                || normalizePricing(resolvePricing(providerKey, modelKey));
+              if (pricing) break;
+            }
+            // The original model may be priced under a different provider key
+            // (e.g. renamed node prefix); prefer the closest provider match.
+            if (!pricing) {
+              const variants = [originalRaw];
+              const bracket = originalRaw.match(/\[([^\]]+)\]/);
+              if (bracket) {
+                variants.push(originalRaw.replace(/\[([^\]]+)\]/g, "-$1"));
+                variants.push(originalRaw.replace(/\[([^\]]+)\]/g, ""));
+              }
+              for (const variant of variants) {
+                const hits = pricingByModel.get(variant);
+                if (!hits?.length) continue;
+                const rank = (providerKey) => (providerKey === nestedAlias ? 0 : providerKey === alias || providerKey === provider.id ? 1 : 2);
+                hits.sort((a, b) => rank(a.providerKey) - rank(b.providerKey) || String(a.providerKey).localeCompare(String(b.providerKey)));
+                pricing = normalizePricing(hits[0].entry);
+                if (pricing) break;
+              }
+            }
+          }
+        }
         const entry = telemetryFor(telemetry, { ...model, provider });
         const test = testsByKey[`${provider.id}|${raw}`] || testsByKey[`${alias}|${raw}`] || null;
         const kind = model.kind || "llm";

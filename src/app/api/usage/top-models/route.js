@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdapter } from "@/lib/db/driver";
+import { getSettings } from "@/lib/localDb";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +10,12 @@ export async function GET(request) {
     const requestedLimit = Number(searchParams.get("limit") || 10);
     const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 10)) : 10;
 
+    // "Member only" setting: when enabled, only member/ models are included.
+    const memberOnly = (await getSettings())?.memberOnlyStats === true;
+    const memberClause = memberOnly ? `AND lower(trim(model)) LIKE 'member/%'` : "";
+
     const db = await getAdapter();
-    
+
     const end = new Date();
     const start = new Date(end.getTime() - 30 * 24 * 60 * 60 * 1000);
     const sorted = db.all(`
@@ -19,6 +24,7 @@ export async function GET(request) {
       FROM usageHistory
       WHERE timestamp >= ? AND timestamp <= ?
         AND lower(trim(status)) IN ('ok', '200 ok')
+        ${memberClause}
       GROUP BY model
       ORDER BY totalRequests DESC, totalTokens DESC, model ASC
       LIMIT ?

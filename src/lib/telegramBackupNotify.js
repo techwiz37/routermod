@@ -156,6 +156,22 @@ function formatWhen() {
   }) + " UTC";
 }
 
+async function resolveServerIp() {
+  try {
+    const response = await fetch("https://api.ipify.org?format=json", {
+      signal: AbortSignal.timeout(3000),
+    });
+    const data = await response.json();
+    if (data?.ip && typeof data.ip === "string") return data.ip;
+  } catch {}
+  for (const addresses of Object.values(os.networkInterfaces())) {
+    for (const entry of addresses || []) {
+      if (entry.family === "IPv4" && !entry.internal) return entry.address;
+    }
+  }
+  return "unknown";
+}
+
 export async function notifyBackup({ name, size, count, filePath } = {}) {
   try {
     const credentials = loadCredentials();
@@ -172,10 +188,12 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
     const actualSize = filePath && fs.existsSync(filePath) ? fs.statSync(filePath).size : size;
 
     const chatId = await resolveChatId(credentials.token);
+    const serverIp = await resolveServerIp();
     const caption = [
       "RouterMod database backup",
       "",
       "Status: verified",
+      `Server IP: ${serverIp}`,
       `File: ${reportName || name || "unknown"}`,
       `Size: ${formatSize(actualSize)}`,
       `Retained: ${count ?? "?"} backups`,

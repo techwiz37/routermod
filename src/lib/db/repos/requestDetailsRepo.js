@@ -161,6 +161,14 @@ export async function getRequestDetails(filter = {}) {
   const conds = [];
   const params = [];
 
+  // "Member only" setting: when enabled, only member/ models are included.
+  try {
+    const { getSettings } = await import("./settingsRepo.js");
+    if ((await getSettings())?.memberOnlyStats === true) {
+      conds.push("lower(trim(model)) LIKE 'member/%'");
+    }
+  } catch {}
+
   if (filter.provider) { conds.push("provider = ?"); params.push(filter.provider); }
   if (filter.model) { conds.push("model = ?"); params.push(filter.model); }
   if (filter.connectionId) { conds.push("connectionId = ?"); params.push(filter.connectionId); }

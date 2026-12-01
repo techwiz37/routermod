@@ -228,7 +228,11 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
               name: entry.name,
               priority: 1,
               testStatus: isValid ? "active" : "unknown",
-              ...(entry.providerSpecificData ? { providerSpecificData: entry.providerSpecificData } : {}),
+              ...(() => {
+              const specific = { ...(entry.providerSpecificData || {}) };
+              if (isCompatible && selectedBaseUrl) specific.baseUrl = selectedBaseUrl;
+              return Object.keys(specific).length ? { providerSpecificData: specific } : {};
+            })(),
             }),
           });
           if (res.ok) success++; else failed++;
@@ -292,6 +296,25 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           <div className="flex gap-2">
             <Button size="sm" variant={mode === "single" ? "primary" : "ghost"} onClick={() => { setMode("single"); setBulkProgress(null); }}>Single</Button>
             <Button size="sm" variant={mode === "bulk" ? "primary" : "ghost"} onClick={() => { setMode("bulk"); setBulkProgress(null); }}>Bulk Add</Button>
+          </div>
+        )}
+
+        {}
+        {showEndpointSelect && (
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Endpoint")}</label>
+            <AntaresSelect
+              value={selectedBaseUrl}
+              onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
+              ariaLabel={translate("Endpoint")}
+              portal
+              maxVisible={10}
+              buttonClassName="h-[42px] font-mono"
+              options={compatibleBaseUrls.map((url) => ({ value: url, label: url }))}
+            />
+            <p className="text-xs text-text-muted">
+              {translate("This connection will route through the selected base URL.")}
+            </p>
           </div>
         )}
 
@@ -400,21 +423,6 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           <p className="text-xs text-text-muted">
             Use a direct xAI API key from console.x.ai. This is separate from Grok Build OAuth.
           </p>
-        )}
-        {showEndpointSelect && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Endpoint")}</label>
-            <AntaresSelect
-              value={selectedBaseUrl}
-              onChange={(e) => setFormData({ ...formData, baseUrl: e.target.value })}
-              ariaLabel={translate("Endpoint")}
-              buttonClassName="h-[42px] font-mono"
-              options={compatibleBaseUrls.map((url) => ({ value: url, label: url }))}
-            />
-            <p className="text-xs text-text-muted">
-              {translate("This connection will route through the selected base URL.")}
-            </p>
-          </div>
         )}
         {isCookie && authHint && (
           <p className="text-xs text-text-muted">

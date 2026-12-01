@@ -61,6 +61,9 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
   const [spendLimit, setSpendLimit] = useState(() => apiKey.spendLimit || 0);
   const [tokensPerMinute, setTokensPerMinute] = useState(() => apiKey.tokensPerMinuteLimit || 0);
 
+  const [plan, setPlan] = useState(() => (apiKey.plan === "payg" ? "payg" : "standard"));
+  const [balance, setBalance] = useState(() => (apiKey.plan === "payg" ? (apiKey.balance ?? 0) : 0));
+
   const [expiresAmount, setExpiresAmount] = useState(() => splitExpiry(apiKey.expiresAt).amount);
   const [expiresUnit, setExpiresUnit] = useState(() => splitExpiry(apiKey.expiresAt).unit);
   const [expiresTouched, setExpiresTouched] = useState(false);
@@ -109,6 +112,8 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
           spendLimit: Math.max(0, Number(spendLimit) || 0),
           tokensPerMinuteLimit: Math.max(0, Number(tokensPerMinute) || 0),
           maxConcurrentLimit: Math.max(0, Number(maxConcurrent) || 0),
+          plan,
+          ...(plan === "payg" ? { balance: Math.max(0, Number(balance) || 0) } : {}),
           maintenanceEnabled: maintenance,
           maintenanceMessage: maintenanceMessage,
           changeKeyEnabled: changeKey,
@@ -247,6 +252,41 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
             <p className="leading-relaxed">
               {translate("Use 0 for unlimited requests. Each window resets automatically (per minute, hour, day, and month).")}
             </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-[var(--t-ink)]">{translate("Plan")}</label>
+              <AntaresSelect
+                value={plan}
+                onChange={(e) => setPlan(e.target.value)}
+                ariaLabel={translate("Plan")}
+                buttonClassName="h-[42px]"
+                options={[
+                  { value: "standard", label: translate("Standard") },
+                  { value: "payg", label: translate("Pay As You Go") },
+                ]}
+              />
+            </div>
+            {plan === "payg" && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-medium text-[var(--t-ink)]">
+                  {translate("Balance (USD)")}
+                </label>
+                <Input
+                  variant="antares"
+                  type="number"
+                  min="0"
+                  step="0.0001"
+                  value={balance}
+                  onChange={(e) => setBalance(e.target.value)}
+                  placeholder="0"
+                />
+                <p className="text-[11px] text-[var(--t-muted)]">
+                  {translate("Deducted per request based on usage. Requests are blocked when the balance runs out. No expiry.")}
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

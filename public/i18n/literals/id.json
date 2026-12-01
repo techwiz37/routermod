@@ -2739,5 +2739,22 @@
   "cancelled": "dibatalkan",
   "Manage Transactions": "Kelola Transaksi",
   "Pay the exact amount shown. Tokens are credited automatically once the payment is detected within 20 minutes. If not detected, the invoice is marked failed.": "Bayar nominal tepat yang tertera. Token otomatis ditambahkan setelah pembayaran terdeteksi dalam 20 menit. Jika tidak terdeteksi, invoice dinyatakan gagal.",
-  "This invoice failed because payment was not detected within 20 minutes. Create a new invoice to continue.": "Invoice ini gagal karena pembayaran tidak terdeteksi dalam 20 menit. Buat invoice baru untuk melanjutkan."
+  "This invoice failed because payment was not detected within 20 minutes. Create a new invoice to continue.": "Invoice ini gagal karena pembayaran tidak terdeteksi dalam 20 menit. Buat invoice baru untuk melanjutkan.",
+  "Plan": "Plan",
+  "Standard": "Standar",
+  "Pay As You Go": "Bayar Sesuai Pemakaian",
+  "Balance (USD)": "Saldo (USD)",
+  "Balance": "Saldo",
+  "Deducted per request based on usage. Requests are blocked when the balance runs out. No expiry.": "Dipotong per request sesuai pemakaian. Request diblokir saat saldo habis. Tanpa kedaluwarsa.",
+  "Pay As You Go — balance is deducted per request, no expiry": "Bayar Sesuai Pemakaian — saldo dipotong per request, tanpa kedaluwarsa",
+  "Plan type": "Jenis plan",
+  "Buyers get API keys with a USD balance deducted per request. These keys never expire.": "Pembeli mendapat API key dengan saldo USD yang dipotong per request. Key ini tidak pernah kedaluwarsa.",
+  "USD balance credited to the key after payment.": "Saldo USD yang masuk ke key setelah pembayaran.",
+  "Pay As You Go packages need a balance greater than zero.": "Paket Bayar Sesuai Pemakaian butuh saldo lebih dari nol.",
+  "Pay As You Go is only available once your token quota is used up.": "Bayar Sesuai Pemakaian hanya tersedia saat kuota token kamu sudah habis.",
+  "No expiry — deducted per request": "Tanpa kedaluwarsa — dipotong per request",
+  "balance": "saldo",
+  "Showing {from}–{to} of {total} keys": "Menampilkan {from}–{to} dari {total} key",
+  "Per page": "Per halaman",
+  "Keys per page": "Key per halaman"
 }

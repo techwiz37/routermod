@@ -18,8 +18,10 @@ import m019 from "./019-promo-max-claims.js";
 import m020 from "./020-plan-validity-days.js";
 import m021 from "./021-referrals.js";
 import m022 from "./022-plan-referral-flag.js";
+import m023 from "./023-key-payg-plan.js";
+import m024 from "./024-plans-payg-type.js";
 
-export const MIGRATIONS = [m001, m002, m003, m004, m007, m008, m009, m010, m011, m012, m013, m014, m015, m016, m017, m018, m019, m020, m021, m022].sort((a, b) => a.version - b.version);
+export const MIGRATIONS = [m001, m002, m003, m004, m007, m008, m009, m010, m011, m012, m013, m014, m015, m016, m017, m018, m019, m020, m021, m022, m023, m024].sort((a, b) => a.version - b.version);
 
 export function latestVersion() {
   return MIGRATIONS.length ? MIGRATIONS[MIGRATIONS.length - 1].version : 0;

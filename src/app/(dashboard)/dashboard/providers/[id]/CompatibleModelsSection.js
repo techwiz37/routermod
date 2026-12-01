@@ -550,7 +550,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
           <span className="material-symbols-outlined text-[16px]">delete_sweep</span>
           {translate("Delete All Models")}
         </button>
-        <TestAllModelsButton key={providerStorageAlias} providerAlias={providerStorageAlias} models={testModels || allModels} onModelsDeleted={onModelsDeleted} />
+        <TestAllModelsButton key={providerStorageAlias} providerAlias={providerStorageAlias} models={testModels || allModels} onModelsDeleted={onModelsDeleted} baseUrls={nodeBaseUrls} />
 
         {!canImport && !onAdd && (
           <p className="text-xs text-text-muted">

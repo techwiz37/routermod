@@ -34,6 +34,8 @@ export function rowToKeyPurchaseInvoice(row, { includeKey = false } = {}) {
     amount: Number(row.amount) || 0,
     tokens: Number(row.packageTokens) || 0,
     validityDays: Math.max(1, Number(row.validityDays) || 30),
+    planType: row.planType === "payg" ? "payg" : "standard",
+    balanceUsd: Number(row.balanceUsd) || 0,
     packageId: row.packageId || "",
     name: row.name || "",
     status: row.status || "pending",
@@ -67,12 +69,15 @@ export async function createKeyPurchaseInvoice({ sessionId, pkg, name }) {
   if (existing) return { invoice: rowToKeyPurchaseInvoice(existing), reused: true };
 
   const displayName = sanitizeKeyName(name) || `${pkg.label} Key`;
+  const isPayg = pkg.planType === "payg";
   const row = {
     id: randomUUID(),
     sessionId,
     packageId: pkg.id,
-    packageTokens: pkg.tokens,
-    validityDays: Math.max(1, Number(pkg.validityDays) || 30),
+    packageTokens: isPayg ? 0 : pkg.tokens,
+    validityDays: isPayg ? 0 : Math.max(1, Number(pkg.validityDays) || 30),
+    planType: isPayg ? "payg" : "standard",
+    balanceUsd: isPayg ? (Number(pkg.balanceUsd) || 0) : 0,
     amount: pkg.price,
     name: displayName,
     status: "pending",
@@ -80,9 +85,9 @@ export async function createKeyPurchaseInvoice({ sessionId, pkg, name }) {
     expiresAt: iso(now + INVOICE_TTL_MS),
   };
   db.run(
-    `INSERT INTO keyPurchaseInvoices(id, sessionId, packageId, packageTokens, validityDays, amount, name, status, createdAt, expiresAt)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [row.id, row.sessionId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.name, row.status, row.createdAt, row.expiresAt]
+    `INSERT INTO keyPurchaseInvoices(id, sessionId, packageId, packageTokens, validityDays, amount, name, status, createdAt, expiresAt, planType, balanceUsd)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.sessionId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.name, row.status, row.createdAt, row.expiresAt, row.planType, row.balanceUsd]
   );
   return { invoice: rowToKeyPurchaseInvoice(row), reused: false };
 }
@@ -135,19 +140,25 @@ function createPurchasedKey(db, invoice, machineId, nowMs) {
   const keyId = randomUUID();
   const { key } = generateApiKeyWithMachine(machineId);
   const createdAt = iso(nowMs);
-  const validityMs = Math.max(1, Number(invoice.validityDays) || 30) * DAY_MS;
-  const expiresAt = iso(nowMs + validityMs);
+  const isPayg = invoice.planType === "payg";
   const name = sanitizeKeyName(invoice.name) || "Purchased Key";
+
+  // Pay As You Go keys get a USD balance and never expire; standard keys get
+  // a token limit that expires after the package's validity period.
+  const plan = isPayg ? "payg" : "standard";
+  const balance = isPayg ? Math.max(0, Number(invoice.balanceUsd) || 0) : 0;
+  const tokenLimit = isPayg ? 0 : invoice.packageTokens;
+  const expiresAt = isPayg ? null : iso(nowMs + Math.max(1, Number(invoice.validityDays) || 30) * DAY_MS);
 
   db.run(
     `INSERT INTO apiKeys(
        id, key, name, machineId, isActive, createdAt,
        accessRestricted, accessAllow,
-       tokenLimit, tokenLimitWindow, tokenResetEnabled, tokenCycleStart, expiresAt
-     ) VALUES(?, ?, ?, ?, 1, ?, 0, NULL, ?, '30d', 0, ?, ?)`,
-    [keyId, key, name, machineId, createdAt, invoice.packageTokens, createdAt, expiresAt]
+       tokenLimit, tokenLimitWindow, tokenResetEnabled, tokenCycleStart, expiresAt, plan, balance
+     ) VALUES(?, ?, ?, ?, 1, ?, 0, NULL, ?, '30d', 0, ?, ?, ?, ?)`,
+    [keyId, key, name, machineId, createdAt, tokenLimit, createdAt, expiresAt, plan, balance]
   );
-  return { keyId, key, name, expiresAt };
+  return { keyId, key, name, expiresAt, plan, balance };
 }
 
 export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() } = {}) {
@@ -233,6 +244,8 @@ export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() 
           name: created.name,
           tokens: Number(current.packageTokens) || 0,
           keyExpiresAt: created.expiresAt,
+          planType: created.plan === "payg" ? "payg" : "standard",
+          balanceUsd: created.balance || 0,
         };
       });
     } catch {

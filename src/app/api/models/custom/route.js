@@ -212,6 +212,7 @@ export async function DELETE(request) {
     const id = searchParams.get("id");
     const type = searchParams.get("type") || "llm";
     const all = searchParams.get("all") === "true";
+    const scopeBaseUrl = searchParams.get("baseUrl") || "";
     const builtin = searchParams.get("builtin") === "true";
     const preserveAliases = searchParams.get("preserveAliases") === "true";
     if (!providerAlias || (!id && !all)) {
@@ -222,6 +223,7 @@ export async function DELETE(request) {
       const customModels = await getCustomModels();
       const ids = customModels
         .filter((model) => model.providerAlias === providerAlias && (model.type || model.kind || "llm") === type)
+        .filter((model) => !scopeBaseUrl || (typeof model.baseUrl === "string" ? model.baseUrl : "") === scopeBaseUrl)
         .map((model) => model.id)
         .filter(Boolean);
       for (const modelId of ids) {
@@ -230,10 +232,13 @@ export async function DELETE(request) {
       }
 
       const aliases = await getModelAliases();
+      const deletedIds = new Set(ids);
       for (const [alias, fullModel] of Object.entries(aliases || {})) {
         if (!fullModel.startsWith(`${providerAlias}/`)) continue;
+        const upstreamId = fullModel.slice(providerAlias.length + 1);
+        if (scopeBaseUrl && !deletedIds.has(upstreamId)) continue;
         await deleteModelAlias(alias);
-        await deleteModelName(providerAlias, fullModel.slice(providerAlias.length + 1));
+        await deleteModelName(providerAlias, upstreamId);
       }
       if (ids.length) await markModelsDeleted(providerAlias, ids);
       return NextResponse.json({ success: true, deleted: ids.length });

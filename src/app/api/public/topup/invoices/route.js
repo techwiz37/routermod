@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { getApiKeyByKey, validateApiKey } from "@/lib/localDb";
+import { getAdapter } from "@/lib/db/driver.js";
+import { getQuotaCycle } from "@/lib/db/repos/keyUsageRepo.js";
 import { getPaymentConfig } from "@/lib/db/repos/paymentRepo.js";
 import { createTopupInvoice, getPendingInvoiceForKey, cancelTopupInvoice, listInvoicesForKey } from "@/lib/db/repos/topupRepo.js";
 import { pickMerchantName } from "@/lib/payment/qris.js";
 import { renderQrDataUrl } from "@/lib/payment/qrImage.js";
 import { findActivePlan } from "@/lib/db/repos/plansRepo.js";
 import { isReferralPlan } from "@/lib/referral/plans.js";
+import { isPaygPlan } from "@/shared/constants/planType.js";
 import { KEY_SESSION_COOKIE } from "@/lib/auth/keySession.js";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +27,31 @@ async function qrisForInvoice(invoice) {
     dataUrl: await renderQrDataUrl(config.qrisTemplate),
     merchant: config.qrisMerchant || pickMerchantName(config.qrisTemplate),
   };
+}
+
+// Pay As You Go topups are only available once the key's token quota is used
+// up (or the key has no quota left at all). Keys that still have tokens must
+// keep using standard token packages.
+async function paygTopupBlocked(record, apiKey) {
+  if (record.plan === "payg") return false;
+  const tokenLimit = Math.max(0, Number(record.effectiveTokenLimit ?? record.tokenLimit) || 0);
+  if (tokenLimit === 0) return true; // unlimited tokens — quota never runs out
+  try {
+    const cycle = getQuotaCycle(record.tokenLimitWindow || "24h", {
+      cycleStart: record.tokenCycleStart || record.createdAt,
+      resetEnabled: record.tokenResetEnabled !== false,
+    });
+    const db = await getAdapter();
+    const totals = db.get(
+      `SELECT COALESCE(SUM(promptTokens), 0) + COALESCE(SUM(completionTokens), 0) AS used
+         FROM usageHistory WHERE apiKey = ? AND timestamp >= ?`,
+      [apiKey, cycle.start]
+    );
+    const used = Number(totals?.used) || 0;
+    return used < tokenLimit; // still has tokens left
+  } catch {
+    return true; // fail closed — do not allow PAYG conversion when unsure
+  }
 }
 
 async function activeKey(key) {
@@ -79,6 +107,12 @@ export async function POST(request) {
     if (!pkg) return json({ error: "Choose a valid token package.", code: "invalid_package" }, 400);
     if (isReferralPlan(pkg)) {
       return json({ error: "That package is not available here.", code: "invalid_package" }, 400);
+    }
+    if (isPaygPlan(pkg) && (await paygTopupBlocked(record, key))) {
+      return json({
+        error: "Pay As You Go is only available once your token quota is used up. Use a token package while you still have tokens.",
+        code: "payg_unavailable",
+      }, 400);
     }
 
     const config = await getPaymentConfig();

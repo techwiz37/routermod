@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdapter } from "@/lib/db/driver.js";
-import { getApiKeyByKey, validateApiKey } from "@/lib/localDb";
+import { getApiKeyByKey, validateApiKey, getSettings } from "@/lib/localDb";
 import { maskApiKey } from "@/shared/utils/customApiKey.js";
 import { KEY_SESSION_COOKIE } from "@/lib/auth/keySession.js";
 
@@ -44,6 +44,9 @@ export async function GET(request) {
     const isAdmin = !!adminKey && sessionKey === adminKey;
 
     const db = await getAdapter();
+    // "Member only" setting: when enabled, only member/ models are included.
+    const memberOnly = (await getSettings())?.memberOnlyStats === true;
+    const memberClause = memberOnly ? `AND LOWER(TRIM(model)) LIKE 'member/%'` : "";
     const models = db.all(
       `SELECT model,
               COUNT(*) AS requests,
@@ -51,6 +54,7 @@ export async function GET(request) {
               COALESCE(SUM(cost), 0) AS cost
        FROM usageHistory
        WHERE model IS NOT NULL AND TRIM(model) <> ''
+         ${memberClause}
        GROUP BY model
        ORDER BY requests DESC, tokens DESC, model ASC
        LIMIT ?`,

@@ -6,12 +6,19 @@ import { testModel } from "@/shared/utils/testModel";
 import { forgetModelTest } from "@/store/modelTestStore";
 import { isClientPolicyFailure } from "@/shared/utils/modelTestFailure";
 
-export default function TestAllModelsButton({ models = [], providerAlias, kind = "llm", onModelsDeleted }) {
+export default function TestAllModelsButton({ models = [], providerAlias, kind = "llm", onModelsDeleted, baseUrls = [] }) {
   const running = useRef(false);
   const stopped = useRef(false);
   const mounted = useRef(true);
   const [progress, setProgress] = useState(null);
   const dialog = useRef(null);
+  const scopeDialog = useRef(null);
+  const [scopeUrl, setScopeUrl] = useState("__all__");
+  const scopeTitleId = useId();
+  const cleanBaseUrls = (Array.isArray(baseUrls) ? baseUrls : []).filter((url) => typeof url === "string" && url.trim());
+  const scopedModels = scopeUrl === "__all__"
+    ? models
+    : models.filter((model) => typeof model !== "string" && (model.baseUrl || "") === scopeUrl);
   const logEnd = useRef(null);
   const followLog = useRef(true);
   const titleId = useId();
@@ -28,9 +35,9 @@ export default function TestAllModelsButton({ models = [], providerAlias, kind =
     return () => { mounted.current = false; stopped.current = true; };
   }, []);
 
-  const run = async () => {
+  const run = async (modelList = models) => {
     if (running.current || deleting.current) return;
-    const ids = [...new Set(models.map((model) => typeof model === "string" ? model : model.id).filter(Boolean))];
+    const ids = [...new Set(modelList.map((model) => typeof model === "string" ? model : model.id).filter(Boolean))];
     if (!ids.length) return;
     running.current = true;
     stopped.current = false;
@@ -127,7 +134,14 @@ export default function TestAllModelsButton({ models = [], providerAlias, kind =
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <button type="button" onClick={run} disabled={!models.length || progress?.active || deleteState.active}
+      <button type="button" onClick={() => {
+        if (cleanBaseUrls.length > 1) {
+          setScopeUrl("__all__");
+          scopeDialog.current?.showModal();
+          return;
+        }
+        run();
+      }} disabled={!models.length || progress?.active || deleteState.active}
         aria-busy={progress?.active || false}
         className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-border bg-surface px-4 py-2 text-xs font-bold text-text-main transition-colors hover:bg-surface-2 active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40">
         <span aria-hidden="true" className="material-symbols-outlined text-[16px]">science</span>
@@ -156,6 +170,45 @@ export default function TestAllModelsButton({ models = [], providerAlias, kind =
           {translate("Failed tests")} ({progress.failed})
         </button>}
       </>}
+      <dialog ref={scopeDialog} aria-labelledby={scopeTitleId}
+        className="m-auto w-[calc(100%_-_2rem)] max-w-md overflow-hidden rounded-lg border border-border bg-surface p-0 text-text-main shadow-xl backdrop:bg-black/70">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+          <h2 id={scopeTitleId} className="text-sm font-semibold">{translate("Test All Models")}</h2>
+          <button type="button" autoFocus aria-label={translate("Close")} onClick={() => scopeDialog.current?.close()}
+            className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-surface-2 active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+            <span aria-hidden="true" className="material-symbols-outlined text-lg">close</span>
+          </button>
+        </div>
+        <div className="flex flex-col gap-2 p-4">
+          <p className="text-xs text-text-muted">{translate("This provider has multiple endpoints. Choose which models to test.")}</p>
+          <label className="flex cursor-pointer items-start gap-2.5 rounded border border-border px-3 py-2 hover:bg-surface-2">
+            <input type="radio" name="test-all-models-scope" className="mt-0.5" checked={scopeUrl === "__all__"} onChange={() => setScopeUrl("__all__")} />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold">{translate("All endpoints")}</span>
+              <span className="block text-[11px] text-text-muted">{translate("Test every model of this provider.")}</span>
+            </span>
+          </label>
+          {cleanBaseUrls.map((url) => (
+            <label key={url} className="flex cursor-pointer items-start gap-2.5 rounded border border-border px-3 py-2 hover:bg-surface-2">
+              <input type="radio" name="test-all-models-scope" className="mt-0.5" checked={scopeUrl === url} onChange={() => setScopeUrl(url)} />
+              <span className="min-w-0">
+                <span className="block break-all font-mono text-xs font-semibold">{url}</span>
+                <span className="block text-[11px] text-text-muted">{translate("Only models imported from this endpoint.")}</span>
+              </span>
+            </label>
+          ))}
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={() => scopeDialog.current?.close()}
+              className="min-h-11 cursor-pointer rounded border border-border px-4 text-xs hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2">
+              {translate("Cancel")}
+            </button>
+            <button type="button" onClick={() => { scopeDialog.current?.close(); run(scopedModels); }} disabled={!scopedModels.length}
+              className="min-h-11 cursor-pointer rounded border border-primary bg-primary px-4 text-xs font-bold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40">
+              {translate("Start testing")} ({scopedModels.length})
+            </button>
+          </div>
+        </div>
+      </dialog>
       <dialog ref={dialog} aria-labelledby={titleId} onClose={() => setConfirmDelete(false)}
         className="m-auto w-[calc(100%_-_2rem)] max-w-3xl overflow-hidden rounded-lg border border-border bg-surface p-0 text-text-main shadow-xl backdrop:bg-black/70">
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">

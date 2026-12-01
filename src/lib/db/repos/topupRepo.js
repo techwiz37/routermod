@@ -22,6 +22,8 @@ export function rowToInvoice(row) {
     amount: Number(row.amount) || 0,
     tokens: Number(row.packageTokens) || 0,
     validityDays: Math.max(1, Number(row.validityDays) || 30),
+    planType: row.planType === "payg" ? "payg" : "standard",
+    balanceUsd: Number(row.balanceUsd) || 0,
     packageId: row.packageId || "",
     status: row.status || "pending",
     mutationId: row.mutationId || null,
@@ -52,22 +54,25 @@ export async function createTopupInvoice({ apiKey, keyId, pkg }) {
   );
   if (existing) return { invoice: rowToInvoice(existing), reused: true };
 
+  const isPayg = pkg.planType === "payg";
   const row = {
     id: randomUUID(),
     apiKey,
     keyId: keyId || null,
     packageId: pkg.id,
-    packageTokens: pkg.tokens,
-    validityDays: Math.max(1, Number(pkg.validityDays) || 30),
+    packageTokens: isPayg ? 0 : pkg.tokens,
+    validityDays: isPayg ? 0 : Math.max(1, Number(pkg.validityDays) || 30),
+    planType: isPayg ? "payg" : "standard",
+    balanceUsd: isPayg ? (Number(pkg.balanceUsd) || 0) : 0,
     amount: pkg.price,
     status: "pending",
     createdAt: iso(now),
     expiresAt: iso(now + INVOICE_TTL_MS),
   };
   db.run(
-    `INSERT INTO topupInvoices(id, apiKey, keyId, packageId, packageTokens, validityDays, amount, status, createdAt, expiresAt)
-     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [row.id, row.apiKey, row.keyId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.status, row.createdAt, row.expiresAt]
+    `INSERT INTO topupInvoices(id, apiKey, keyId, packageId, packageTokens, validityDays, amount, status, createdAt, expiresAt, planType, balanceUsd)
+     VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.apiKey, row.keyId, row.packageId, row.packageTokens, row.validityDays, row.amount, row.status, row.createdAt, row.expiresAt, row.planType, row.balanceUsd]
   );
   return { invoice: rowToInvoice(row), reused: false };
 }
@@ -143,6 +148,21 @@ export function matchMutations(mutations, invoices) {
     matches.push({ invoice: entry.invoice, mutation });
   }
   return matches;
+}
+
+// Credit a Pay As You Go topup: convert the key to the PAYG plan and add USD
+// balance instead of tokens. Clears the token quota/expiry so only the balance
+// governs usage from then on.
+function creditPaygBalance(db, apiKey, balanceUsd) {
+  const keyRow = db.get(`SELECT id FROM apiKeys WHERE key = ?`, [apiKey]);
+  if (!keyRow) return null;
+  const amount = Math.max(0, Number(balanceUsd) || 0);
+  db.run(
+    `UPDATE apiKeys SET plan = 'payg', balance = balance + ?, expiresAt = NULL, tokenLimit = 0, topupTokens = 0, topupExpiresAt = NULL WHERE key = ?`,
+    [amount, apiKey]
+  );
+  const updated = db.get(`SELECT balance FROM apiKeys WHERE key = ?`, [apiKey]);
+  return { plan: "payg", balanceUsd: Number(updated?.balance) || amount, keyExtendedTo: null };
 }
 
 function creditTopup(db, apiKey, tokens, validityDays, nowMs) {
@@ -223,14 +243,19 @@ export async function settleTopupInvoices(mutations, { nowMs = Date.now() } = {}
           amount: current.amount,
           nowMs,
         });
-        const credit = creditTopup(db, current.apiKey, current.packageTokens, current.validityDays, nowMs);
+        const isPaygInvoice = current.planType === "payg";
+        const credit = isPaygInvoice
+          ? creditPaygBalance(db, current.apiKey, current.balanceUsd)
+          : creditTopup(db, current.apiKey, current.packageTokens, current.validityDays, nowMs);
         return {
           invoiceId: current.id,
           mutationId: String(match.mutation.id_trx),
           apiKey: current.apiKey,
-          tokens: Number(current.packageTokens) || 0,
-          topupExpiresAt: credit?.expiresAt || null,
-          keyExtendedTo: credit?.keyExtendedTo || null,
+          tokens: isPaygInvoice ? 0 : (Number(current.packageTokens) || 0),
+          planType: isPaygInvoice ? "payg" : "standard",
+          paygBalance: isPaygInvoice ? (credit?.balanceUsd || 0) : null,
+          topupExpiresAt: isPaygInvoice ? null : (credit?.expiresAt || null),
+          keyExtendedTo: isPaygInvoice ? null : (credit?.keyExtendedTo || null),
         };
       });
     } catch {

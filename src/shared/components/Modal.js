@@ -128,6 +128,7 @@ export function ConfirmModal({
   cancelText = "Cancel",
   variant = "danger",
   loading = false,
+  children,
 }) {
   return (
     <AntaresModal
@@ -151,6 +152,7 @@ export function ConfirmModal({
     >
       <SurfaceSkinContext.Provider value="antares">
         <p className="text-sm text-[var(--t-muted)]">{message}</p>
+        {children}
       </SurfaceSkinContext.Provider>
     </AntaresModal>
   );

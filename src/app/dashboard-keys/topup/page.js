@@ -161,6 +161,12 @@ export default function TopupTokenPage() {
   const locale = getCurrentLocale();
   const packValidity = (days) => (days === 1 ? translate("Valid 1 day") : translate("Valid {days} days").replace("{days}", String(days)));
   const keyExpiresAt = topup.keyExpiresAt || data?.key?.expiresAt || null;
+  const keyPlan = data?.limits?.plan === "payg" ? "payg" : "standard";
+  // Pay As You Go packages are only available once the key's token quota is used up.
+  // (Expired keys cannot reach this page — the key session rejects them.)
+  const paygBlocked = (pkg) =>
+    pkg.planType === "payg" && keyPlan !== "payg"
+      && (remaining === null || remaining > 0);
 
   const rupiah = (value) => new Intl.NumberFormat(locale === "id" ? "id-ID" : locale, {
     style: "currency",
@@ -170,7 +176,7 @@ export default function TopupTokenPage() {
 
   const createInvoice = async (packageId) => {
     const pkg = plans.find((entry) => entry.id === packageId);
-    if (!pkg) return;
+    if (!pkg || paygBlocked(pkg)) return;
     setCreating(true);
     setNotice(null);
     try {
@@ -327,18 +333,32 @@ export default function TopupTokenPage() {
                 <div className="topup-packs" role="radiogroup" aria-label={translate("Choose a token package")}>
                   {plans.map((pkg) => {
                     const isSelected = selected === pkg.id;
+                    const isPayg = pkg.planType === "payg";
+                    const blocked = paygBlocked(pkg);
                     return (
                       <button
                         key={pkg.id}
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
-                        className={`topup-pack${isSelected ? " is-selected" : ""}`}
-                        onClick={() => setSelected(pkg.id)}
+                        disabled={blocked}
+                        className={`topup-pack${isSelected ? " is-selected" : ""}${blocked ? " is-disabled" : ""}`}
+                        onClick={() => { if (!blocked) setSelected(pkg.id); }}
+                        title={blocked ? translate("Pay As You Go is only available once your token quota is used up.") : undefined}
                       >
-                        <span className="topup-pack-tokens">{pkg.tokens === 0 ? translate("Unlimited") : compact(pkg.tokens, locale)}<small> {translate("tokens")}</small></span>
+                        <span className="topup-pack-tokens">
+                          {isPayg ? (
+                            <><small>USD </small>{Number(pkg.balanceUsd || 0).toFixed(2)}<small> {translate("balance")}</small></>
+                          ) : (
+                            <>{pkg.tokens === 0 ? translate("Unlimited") : compact(pkg.tokens, locale)}<small> {translate("tokens")}</small></>
+                          )}
+                        </span>
                         <span className="topup-pack-price">{rupiah(pkg.price)}</span>
-                        <span className="topup-pack-note">{packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}</span>
+                        <span className="topup-pack-note">
+                          {isPayg
+                            ? translate("No expiry — deducted per request")
+                            : packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}
+                        </span>
                         <span className="material-symbols-outlined topup-pack-check" aria-hidden="true">
                           {isSelected ? "check_circle" : "radio_button_unchecked"}
                         </span>

@@ -29,7 +29,7 @@ import Tooltip from "./components/Tooltip";
 import SecurityWarning from "./components/SecurityWarning";
 import KeyAccessControls from "./components/KeyAccessControls";
 import KeyLiveStats from "./components/KeyLiveStats";
-import KeyCardSlider from "./components/KeyCardSlider";
+import KeyListPager from "./components/KeyListPager";
 import IpBlacklistModal from "./components/IpBlacklistModal";
 import KeyConfigModal from "./components/KeyConfigModal";
 import DashboardProviderOverview from "./components/DashboardProviderOverview";
@@ -1065,8 +1065,10 @@ export default function APIPageClient({ machineId }) {
            <>
              {(() => {
                return (
-                 <KeyCardSlider>
-                   {filteredKeys.map((key) => (
+                 <KeyListPager search={keySearch}>
+                   {filteredKeys.map((key) => {
+                     const isPayg = key.plan === "payg";
+                     return (
                  <div
                    key={key.id}
                    className={`key-card ${key.isActive === false ? "is-paused" : ""}`}
@@ -1080,27 +1082,37 @@ export default function APIPageClient({ machineId }) {
                          </div>
                          <div className="min-w-0">
                            <h3 className="truncate text-sm font-semibold text-[var(--t-ink)]" title={key.name}>{key.name}</h3>
-                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                           <div className="key-card-meta">
                              <span className={`an-chip ${key.isActive === false ? "danger" : "ok"}`}>
                                <span className="size-1.5 rounded-full bg-current" />
                                {key.isActive === false ? translate("Paused") : translate("Active")}
                              </span>
-                             <span className="truncate text-[11px] text-[var(--t-muted)]">
+                             <span className="key-meta-item">
+                               <span className="material-symbols-outlined text-[13px]" aria-hidden="true">calendar_today</span>
                                {translate("Created")} {new Date(key.createdAt).toLocaleDateString()}
                              </span>
+                             {isPayg && (
+                               <span
+                                 className={`key-meta-item tabular-nums ${Number(key.balance) > 0 ? "text-[var(--t-ink)]" : "text-[var(--t-danger)]"}`}
+                                 title={translate("Pay As You Go — balance is deducted per request, no expiry")}
+                               >
+                                 <span className="material-symbols-outlined text-[13px]" aria-hidden="true">payments</span>
+                                 PAYG ${Number(key.balance || 0).toFixed(2)}
+                               </span>
+                             )}
                              {(() => {
                                const expiry = key.expiresAt || key.effectiveExpiresAt;
                                if (!expiry) return null;
                                const explicit = Boolean(key.expiresAt);
                                const remaining = new Date(expiry).getTime() - now;
                                const tone = remaining <= 0
-                                 ? "bg-[var(--t-danger-soft)] text-[var(--t-danger)]"
+                                 ? "text-[var(--t-danger)]"
                                  : remaining < 86400000
-                                   ? "bg-[var(--t-raised)] text-[#f0a13a]"
-                                   : "bg-[var(--t-field)] text-[var(--t-muted)]";
+                                   ? "text-[#f0a13a]"
+                                   : "text-[var(--t-muted)]";
                                return (
-                                 <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium tabular-nums ${tone}`} title={`${translate("Expires")}: ${new Date(expiry).toLocaleString()}`}>
-                                   <span className="material-symbols-outlined text-[12px]">schedule</span>
+                                 <span className={`key-meta-item tabular-nums ${tone}`} title={`${translate("Expires")}: ${new Date(expiry).toLocaleString()}`}>
+                                   <span className="material-symbols-outlined text-[13px]" aria-hidden="true">schedule</span>
                                    {remaining <= 0
                                      ? translate(explicit ? "Expired — removing" : "Expired")
                                      : `${translate("Expires in")} ${formatRemaining(remaining)}`}
@@ -1111,25 +1123,7 @@ export default function APIPageClient({ machineId }) {
                          </div>
                        </div>
 
-                       <div className="flex shrink-0 flex-wrap items-center gap-0.5 sm:gap-1">
-                         <button
-                           onClick={() => toggleKeyVisibility(key.id)}
-                           className="inline-flex size-8 items-center justify-center rounded-lg border border-transparent text-[var(--t-muted)] transition-all hover:border-[var(--t-line)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)] focus-visible:outline-2 focus-visible:outline-[var(--t-accent)]"
-                           title={visibleKeys.has(key.id) ? translate("Hide key") : translate("Show key")}
-                         >
-                           <span className="material-symbols-outlined text-[16px]">
-                             {visibleKeys.has(key.id) ? "visibility_off" : "visibility"}
-                           </span>
-                         </button>
-                         <button
-                           onClick={() => copy(key.key, key.id)}
-                           className="inline-flex size-8 items-center justify-center rounded-lg border border-transparent text-[var(--t-muted)] transition-all hover:border-[var(--t-line)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)] focus-visible:outline-2 focus-visible:outline-[var(--t-accent)]"
-                           title={translate("Copy key")}
-                         >
-                           <span className="material-symbols-outlined text-[16px]">
-                             {copied === key.id ? "check" : "content_copy"}
-                           </span>
-                         </button>
+                       <div className="key-card-actions">
                          <Toggle
                            size="sm"
                            checked={key.isActive ?? true}
@@ -1149,20 +1143,22 @@ export default function APIPageClient({ machineId }) {
                            }}
                            title={key.isActive ? translate("Pause key") : translate("Resume key")}
                          />
-                         <div className="mx-0.5 hidden h-5 w-px bg-[var(--t-line)] sm:block" />
+                         <span className="key-card-divider" aria-hidden="true" />
                          <button
                            onClick={() => openKeyConfig(key)}
-                           className="inline-flex size-8 items-center justify-center rounded-lg border border-transparent text-[var(--t-accent)] transition-all hover:border-[var(--t-accent)]/40 hover:bg-[var(--t-accent-soft)] focus-visible:outline-2 focus-visible:outline-[var(--t-accent)]"
+                           className="key-action-btn text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)]"
                            title={translate("Configure API key")}
+                           aria-label={translate("Configure API key")}
                          >
-                           <span className="material-symbols-outlined text-[17px]">settings</span>
+                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">settings</span>
                          </button>
                          <button
                            onClick={() => setBlacklistKey(key)}
-                           className={`relative inline-flex size-8 items-center justify-center rounded-lg border border-transparent transition-all focus-visible:outline-2 focus-visible:outline-[var(--t-accent)] ${key.ipBlacklist?.length ? "text-[var(--t-danger)] hover:bg-[var(--t-danger)]/10" : "text-[var(--t-muted)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)]"}`}
+                           className={`key-action-btn ${key.ipBlacklist?.length ? "text-[var(--t-danger)] hover:bg-[var(--t-danger)]/10" : "text-[var(--t-muted)] hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)]"}`}
                            title={key.ipBlacklist?.length ? `${translate("IP Blacklist")} (${key.ipBlacklist.length})` : translate("IP Blacklist")}
+                           aria-label={key.ipBlacklist?.length ? `${translate("IP Blacklist")} (${key.ipBlacklist.length})` : translate("IP Blacklist")}
                          >
-                           <span className="material-symbols-outlined text-[17px]">block</span>
+                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">block</span>
                            {key.ipBlacklist?.length > 0 && (
                              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-[var(--t-danger)] text-white text-[9px] leading-[15px] text-center font-bold">
                                {key.ipBlacklist.length > 99 ? "99+" : key.ipBlacklist.length}
@@ -1172,19 +1168,21 @@ export default function APIPageClient({ machineId }) {
                          <button
                            onClick={() => fetchModelsForKey(key)}
                            disabled={fetchingModelKey === key.id || !key.isActive}
-                           className="inline-flex size-8 items-center justify-center rounded-lg border border-transparent text-[var(--t-accent)] transition-all hover:border-[var(--t-accent)]/40 hover:bg-[var(--t-accent-soft)] focus-visible:outline-2 focus-visible:outline-[var(--t-accent)] disabled:opacity-40 disabled:cursor-not-allowed"
+                           className="key-action-btn text-[var(--t-accent)] hover:bg-[var(--t-accent-soft)] disabled:opacity-40 disabled:cursor-not-allowed"
                            title={translate("Fetch models")}
+                           aria-label={translate("Fetch models")}
                          >
-                           <span className="material-symbols-outlined text-[17px]">
+                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                              {fetchingModelKey === key.id ? "progress_activity" : "model_training"}
                            </span>
                          </button>
                          <button
                            onClick={() => handleDeleteKey(key.id)}
-                           className="inline-flex size-8 items-center justify-center rounded-lg border border-transparent text-[var(--t-danger)] transition-all hover:border-[var(--t-danger)]/40 hover:bg-[var(--t-danger)]/10 focus-visible:outline-2 focus-visible:outline-[var(--t-danger)]"
+                           className="key-action-btn text-[var(--t-danger)] hover:bg-[var(--t-danger)]/10"
                            title={translate("Delete key")}
+                           aria-label={translate("Delete key")}
                          >
-                           <span className="material-symbols-outlined text-[17px]">delete</span>
+                           <span className="material-symbols-outlined text-[17px]" aria-hidden="true">delete</span>
                          </button>
                        </div>
                      </div>
@@ -1192,17 +1190,28 @@ export default function APIPageClient({ machineId }) {
 
                    <div className="key-card-body">
                      {}
-                     <div className="flex min-w-0 items-center gap-2 rounded-[10px] border border-[var(--t-line-soft)] bg-[var(--t-field)] px-3 py-2.5 transition-colors focus-within:border-[var(--t-accent)]">
-                       <span className="material-symbols-outlined shrink-0 text-[16px] text-[var(--t-muted)]">key</span>
+                     <div className="key-card-keyrow">
+                       <span className="material-symbols-outlined shrink-0 text-[16px] text-[var(--t-muted)]" aria-hidden="true">key</span>
                        <code className="min-w-0 flex-1 truncate font-mono text-[11px] leading-relaxed text-[var(--t-muted)]">
                          {visibleKeys.has(key.id) ? key.key : maskKey(key.key)}
                        </code>
                        <button
-                         onClick={() => copy(key.key, key.id)}
-                         className="shrink-0 rounded-md p-1 text-[var(--t-muted)] transition-colors hover:bg-[var(--t-raised)] hover:text-[var(--t-ink)]"
-                         title={translate("Copy key")}
+                         onClick={() => toggleKeyVisibility(key.id)}
+                         className="key-inline-btn"
+                         title={visibleKeys.has(key.id) ? translate("Hide key") : translate("Show key")}
+                         aria-label={visibleKeys.has(key.id) ? translate("Hide key") : translate("Show key")}
                        >
-                         <span className="material-symbols-outlined text-[15px]">
+                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                           {visibleKeys.has(key.id) ? "visibility_off" : "visibility"}
+                         </span>
+                       </button>
+                       <button
+                         onClick={() => copy(key.key, key.id)}
+                         className="key-inline-btn"
+                         title={translate("Copy key")}
+                         aria-label={translate("Copy key")}
+                       >
+                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                            {copied === key.id ? "check" : "content_copy"}
                          </span>
                        </button>
@@ -1225,8 +1234,9 @@ export default function APIPageClient({ machineId }) {
                      </div>
                    </div>
                  </div>
-                   ))}
-                 </KeyCardSlider>
+                     );
+                     })}
+                 </KeyListPager>
                );
              })()}
            </>

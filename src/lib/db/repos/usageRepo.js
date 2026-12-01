@@ -290,6 +290,16 @@ export async function saveRequestUsage(entry) {
         ]
       );
 
+      // Pay As You Go: deduct the request cost from the key balance.
+      if (entry.apiKey && (entry.cost || 0) > 0) {
+        try {
+          const keyRow = db.get(`SELECT id, plan FROM apiKeys WHERE key = ?`, [entry.apiKey]);
+          if (keyRow?.plan === "payg") {
+            db.run(`UPDATE apiKeys SET balance = balance - ? WHERE id = ?`, [entry.cost, keyRow.id]);
+          }
+        } catch {}
+      }
+
       const dateKey = getLocalDateKey(entry.timestamp);
       const row = db.get(`SELECT data FROM usageDaily WHERE dateKey = ?`, [dateKey]);
       const day = row ? parseJson(row.data, {}) : {
@@ -862,11 +872,20 @@ export async function appendRequestLog(entry = {}) {
 
 export async function getRecentLogs(limit = 200, options = {}) {
   try {
+    // "Member only" setting: when enabled, only member/ models are included.
+    let memberOnly = false;
+    try {
+      const { getSettings } = await import("./settingsRepo.js");
+      memberOnly = (await getSettings())?.memberOnlyStats === true;
+    } catch {}
+    const memberClause = memberOnly ? `AND lower(trim(model)) LIKE 'member/%'` : "";
+
     const db = await getAdapter();
     const rows = db.all(
       `SELECT timestamp, provider, model, connectionId, promptTokens, completionTokens, status, tokens, clientIp, apiKey
        FROM usageHistory
        WHERE (COALESCE(promptTokens, 0) > 0 OR COALESCE(completionTokens, 0) > 0)
+       ${memberClause}
        ORDER BY id DESC LIMIT ?`,
       [limit],
     );

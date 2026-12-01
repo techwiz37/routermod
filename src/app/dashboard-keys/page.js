@@ -160,6 +160,16 @@ export default function DashboardKeysPage() {
               {data?.key ? (
                 <div className="key-dashboard-key-meta">
                   <KeyExpiry expiresAt={data.key.expiresAt} />
+                  {data.key.plan === "payg" && (
+                    <span
+                      className={`key-dashboard-expiry${Number(data.key.balance) > 0 ? "" : " is-expired"}`}
+                      title={translate("Pay As You Go — balance is deducted per request, no expiry")}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">payments</span>
+                      <span className="key-dashboard-expiry-label">{translate("Balance")}</span>
+                      <time>{usdStat.format(data.key.balance || 0)}</time>
+                    </span>
+                  )}
                 </div>
               ) : null}
             </div>

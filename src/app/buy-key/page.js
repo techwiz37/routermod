@@ -49,6 +49,12 @@ const COPY = {
     invoiceCode: "Invoice code",
     tokens: "Tokens",
     unlimited: "Unlimited",
+    paygBalance: "balance",
+    paygNote: "No expiry — deducted per request",
+    planLabel: "Plan",
+    paygLabel: "Pay As You Go",
+    paygBalanceLabel: "Balance",
+    noExpiry: "No expiry",
     keyName: "Key name",
     created: "Created",
     expires: "Expires",
@@ -149,6 +155,12 @@ const COPY = {
     invoiceCode: "Kode invoice",
     tokens: "Token",
     unlimited: "Unlimited",
+    paygBalance: "saldo",
+    paygNote: "Tanpa kedaluwarsa — dipotong per request",
+    planLabel: "Plan",
+    paygLabel: "Bayar Sesuai Pemakaian",
+    paygBalanceLabel: "Saldo",
+    noExpiry: "Tanpa kedaluwarsa",
     keyName: "Nama key",
     created: "Dibuat",
     expires: "Kedaluwarsa",
@@ -532,6 +544,7 @@ export default function BuyKeyPage() {
                 <div className="topup-packs" role="radiogroup" aria-label={t.packagesTitle}>
                   {plans.map((pkg) => {
                     const isSelected = selected === pkg.id;
+                    const isPayg = pkg.planType === "payg";
                     return (
                       <button
                         key={pkg.id}
@@ -541,9 +554,17 @@ export default function BuyKeyPage() {
                         className={`topup-pack${isSelected ? " is-selected" : ""}`}
                         onClick={() => setSelected(pkg.id)}
                       >
-                        <span className="topup-pack-tokens">{pkg.tokens === 0 ? t.unlimited : compact(pkg.tokens, locale)}<small> {t.tokens}</small></span>
+                        <span className="topup-pack-tokens">
+                          {isPayg ? (
+                            <><small>USD </small>{Number(pkg.balanceUsd || 0).toFixed(2)}<small> {t.paygBalance}</small></>
+                          ) : (
+                            <>{pkg.tokens === 0 ? t.unlimited : compact(pkg.tokens, locale)}<small> {t.tokens}</small></>
+                          )}
+                        </span>
                         <span className="topup-pack-price">{rupiah(pkg.price)}</span>
-                        <span className="topup-pack-note">{packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}</span>
+                        <span className="topup-pack-note">
+                          {isPayg ? t.paygNote : packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}
+                        </span>
                         <span className="material-symbols-outlined topup-pack-check" aria-hidden="true">
                           {isSelected ? "check_circle" : "radio_button_unchecked"}
                         </span>
@@ -668,9 +689,19 @@ export default function BuyKeyPage() {
                             </AntaresButton>
                           </div>
                           <dl className="buy-key-keymeta">
-                            <div><dt>{t.tokenLimit}</dt><dd>{activeInvoice.tokens === 0 ? t.unlimited : compact(activeInvoice.tokens, locale)}</dd></div>
-                            <div><dt>{t.tokenReset}</dt><dd>{t.resetOff}</dd></div>
-                            <div><dt>{t.validUntil}</dt><dd>{displayDate(activeInvoice.deliveredAt ? new Date(Date.parse(activeInvoice.deliveredAt) + (activeInvoice.validityDays || TOPUP_VALIDITY_DAYS) * 86400000).toISOString() : null, locale, true)}</dd></div>
+                            {activeInvoice.planType === "payg" ? (
+                              <>
+                                <div><dt>{t.planLabel}</dt><dd>{t.paygLabel}</dd></div>
+                                <div><dt>{t.paygBalanceLabel}</dt><dd>USD {Number(activeInvoice.balanceUsd || 0).toFixed(2)}</dd></div>
+                                <div><dt>{t.validUntil}</dt><dd>{t.noExpiry}</dd></div>
+                              </>
+                            ) : (
+                              <>
+                                <div><dt>{t.tokenLimit}</dt><dd>{activeInvoice.tokens === 0 ? t.unlimited : compact(activeInvoice.tokens, locale)}</dd></div>
+                                <div><dt>{t.tokenReset}</dt><dd>{t.resetOff}</dd></div>
+                                <div><dt>{t.validUntil}</dt><dd>{displayDate(activeInvoice.deliveredAt ? new Date(Date.parse(activeInvoice.deliveredAt) + (activeInvoice.validityDays || TOPUP_VALIDITY_DAYS) * 86400000).toISOString() : null, locale, true)}</dd></div>
+                              </>
+                            )}
                           </dl>
                           <p className="buy-key-warning">{t.saveWarning}</p>
                         </div>

@@ -431,6 +431,21 @@ export default function ProfilePage() {
     }
   };
 
+  const updateMemberOnlyStats = async (memberOnlyStats) => {
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberOnlyStats }),
+      });
+      if (res.ok) {
+        setSettings(prev => ({ ...prev, memberOnlyStats }));
+      }
+    } catch (err) {
+      console.error("Failed to update member only stats:", err);
+    }
+  };
+
   const updateOidcForm = (field, value) => {
     setOidcForm((prev) => ({ ...prev, [field]: value }));
   };
@@ -1896,6 +1911,32 @@ export default function ProfilePage() {
             <Toggle
               checked={observabilityEnabled}
               onChange={updateObservabilityEnabled}
+              disabled={loading}
+            />
+          </div>
+        </section>
+
+        {}
+        <section className="an-panel">
+          <header className="an-panel-head">
+            <span className="an-panel-ico" aria-hidden>
+              <span className="material-symbols-outlined">filter_alt</span>
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="an-panel-title">Public Stats</h2>
+              <p className="an-panel-sub">Top models and request logs on public pages</p>
+            </div>
+          </header>
+          <div className="an-panel-pad flex items-start sm:items-center justify-between gap-4">
+            <div className="flex-1 min-w-0">
+              <p className="font-medium text-sm sm:text-base">Member only</p>
+              <p className="text-xs sm:text-sm text-text-muted">
+                When ON, top models (login page &amp; leaderboard) and request logs (login page &amp; usage) only show member provider models. When OFF, all providers are shown.
+              </p>
+            </div>
+            <Toggle
+              checked={settings.memberOnlyStats === true}
+              onChange={() => updateMemberOnlyStats(!settings.memberOnlyStats)}
               disabled={loading}
             />
           </div>

@@ -84,6 +84,7 @@ function keyPolicyMessages(locale) {
       window: (limit, label, reset) => `Batas request API key ${limit}/${label} telah tercapai. ${reset}`,
       tokenQuota: (used, limit, window) => `Kuota token API key telah habis (${used}/${limit} token per ${window}).`,
       spend: (used, limit, window) => `Batas biaya API key telah tercapai ($${used}/$${limit} per ${window}).`,
+      payg: (balance) => `Saldo API key Pay As You Go tidak cukup ($${balance}). Isi saldo untuk melanjutkan.`,
       tokenRate: (used, limit) => `Batas token per menit API key telah tercapai (${used}/${limit}). Silakan coba lagi sebentar.`,
       windows: {
         minute: { label: "menit", reset: "Silakan coba lagi sebentar." },
@@ -100,6 +101,7 @@ function keyPolicyMessages(locale) {
     window: (limit, label, reset) => `The API key request limit of ${limit} per ${label} has been reached. ${reset}`,
     tokenQuota: (used, limit, window) => `The API key token quota has been exhausted (${used}/${limit} tokens per ${window}).`,
     spend: (used, limit, window) => `The API key spending limit has been reached ($${used}/$${limit} per ${window}).`,
+    payg: (balance) => `Insufficient balance for this Pay As You Go API key ($${balance}). Top up the balance to continue.`,
     tokenRate: (used, limit) => `The API key tokens-per-minute limit has been reached (${used}/${limit}). Please try again shortly.`,
     windows: {
       minute: { label: "minute", reset: "Please try again shortly." },
@@ -190,15 +192,24 @@ export async function enforceKeyPolicy(request) {
   }
   const ipBlocked = await ipBlacklistResponse(request, record);
   if (ipBlocked) return ipBlocked;
-  const expiry = record.effectiveExpiresAt || record.expiresAt;
-  if (expiry && new Date(expiry).getTime() <= Date.now()) {
-    try {
-      const { updateApiKey } = await import("@/lib/db/repos/apiKeysRepo.js");
-      await updateApiKey(record.id, { isActive: false });
-    } catch (error) {
-      log.warn("AUTH", `Could not mark expired API key inactive: ${error.message}`);
+  if (record.plan === "payg") {
+    // Pay As You Go: no expiry, but the balance must be positive to make requests.
+    const balance = Number(record.balance) || 0;
+    if (balance <= 0) {
+      log.warn("AUTH", `Rejected request: Pay As You Go key "${record.name || record.id}" has insufficient balance (${balance})`);
+      return errorResponse(HTTP_STATUS.PAYMENT_REQUIRED, messages.payg(balance.toFixed(4)));
     }
-    return errorResponse(HTTP_STATUS.UNAUTHORIZED, messages.expired);
+  } else {
+    const expiry = record.effectiveExpiresAt || record.expiresAt;
+    if (expiry && new Date(expiry).getTime() <= Date.now()) {
+      try {
+        const { updateApiKey } = await import("@/lib/db/repos/apiKeysRepo.js");
+        await updateApiKey(record.id, { isActive: false });
+      } catch (error) {
+        log.warn("AUTH", `Could not mark expired API key inactive: ${error.message}`);
+      }
+      return errorResponse(HTTP_STATUS.UNAUTHORIZED, messages.expired);
+    }
   }
   if (record.maintenanceEnabled) {
     return errorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, record.maintenanceMessage || messages.maintenance);
@@ -237,6 +248,9 @@ export async function enforceKeyPolicy(request) {
   const tokenLimit = Math.max(0, Number(record.effectiveTokenLimit ?? record.tokenLimit) || 0);
   const tokensPerMinuteLimit = Math.max(0, Number(record.tokensPerMinuteLimit) || 0);
   const spendLimit = Math.max(0, Number(record.spendLimit) || 0);
+  // Pay As You Go keys are governed purely by their balance — leftover token
+  // quotas and spend limits from the standard plan do not apply.
+  const isPaygKey = record.plan === "payg";
 
   if (tokenLimit > 0 || tokensPerMinuteLimit > 0 || spendLimit > 0) {
     const tokenWindow = record.tokenLimitWindow || "24h";
@@ -256,13 +270,13 @@ export async function enforceKeyPolicy(request) {
     const usedTokens = (Number(totals?.promptTokens) || 0) + (Number(totals?.completionTokens) || 0);
     const usedCost = Number(totals?.cost) || 0;
 
-    if (tokenLimit > 0 && usedTokens >= tokenLimit) {
+    if (!isPaygKey && tokenLimit > 0 && usedTokens >= tokenLimit) {
       return errorResponse(
         HTTP_STATUS.RATE_LIMITED,
         messages.tokenQuota(formatTokens(usedTokens), formatTokens(tokenLimit), tokenPeriodLabel(tokenWindow))
       );
     }
-    if (spendLimit > 0 && usedCost >= spendLimit) {
+    if (!isPaygKey && spendLimit > 0 && usedCost >= spendLimit) {
       return errorResponse(
         HTTP_STATUS.RATE_LIMITED,
         messages.spend(usedCost.toFixed(4), spendLimit.toFixed(2), tokenWindow)

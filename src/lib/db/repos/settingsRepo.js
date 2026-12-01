@@ -27,6 +27,7 @@ const DEFAULT_SETTINGS = {
   },
   requireLogin: true,
   requireApiKey: true,
+  memberOnlyStats: false,
   referralGithubClientId: "",
   referralGithubClientSecret: "",
   referralGithubFollowTarget: "techwiz37",

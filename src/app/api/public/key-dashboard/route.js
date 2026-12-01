@@ -23,11 +23,14 @@ function cookieOptions(request) {
 
 export function publicKeyPayload(record, key) {
   const expiresAt = record.effectiveExpiresAt || record.expiresAt || null;
+  const isPayg = record.plan === "payg";
   return {
     name: record.name,
     masked: maskApiKey(key),
     createdAt: record.createdAt || null,
     expiresAt,
+    plan: isPayg ? "payg" : "standard",
+    ...(isPayg ? { balance: Number(record.balance) || 0 } : {}),
     tokenLimit: record.tokenLimit || 0,
     tokenLimitWindow: record.tokenLimitWindow || "24h",
     tokenResetEnabled: record.tokenResetEnabled !== false,

@@ -127,6 +127,7 @@ function ProviderDetail({ providerId }) {
   const [disabledModelIds, setDisabledModelIds] = useState([]);
   const [deletedModelIds, setDeletedModelIds] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
+  const [deleteAllScope, setDeleteAllScope] = useState(null);
   const [showAgRiskModal, setShowAgRiskModal] = useState(false);
   const [oneByOneRunning, setOneByOneRunning] = useState(false);
   const [oneByOneStopping, setOneByOneStopping] = useState(false);
@@ -783,25 +784,43 @@ function ProviderDetail({ providerId }) {
     }
   };
 
+  const runDeleteAllModels = async (providerAliasOverride, baseUrl = "") => {
+    try {
+      const params = new URLSearchParams({ providerAlias: providerAliasOverride, type: "llm", all: "true" });
+      if (baseUrl) params.set("baseUrl", baseUrl);
+      const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || translate("Failed to delete models"));
+      addNotification({ type: "success", title: translate("OK"), message: translate("All models deleted"), duration: 3000 });
+      await Promise.all([fetchCustomModels(), fetchAliases(), fetchModelNames()]);
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("customModelChanged"));
+    } catch (error) {
+      addNotification({ type: "error", title: translate("Error"), message: error.message || translate("Failed to delete models"), duration: 5000 });
+    }
+  };
+
+  const providerBaseUrls = (providerNode?.baseUrls || []).filter((url) => typeof url === "string" && url.trim());
+
   const handleDeleteAllModels = async (providerAliasOverride = providerStorageAlias) => {
+    if (providerBaseUrls.length > 1) {
+      setDeleteAllScope({ url: "__all__" });
+      return;
+    }
     setConfirmState({
       title: translate("Delete All Models"),
       message: translate("Delete all custom and imported models for this provider? This cannot be undone."),
       onConfirm: async () => {
         setConfirmState(null);
-        try {
-          const params = new URLSearchParams({ providerAlias: providerAliasOverride, type: "llm", all: "true" });
-          const res = await fetch(`/api/models/custom?${params}`, { method: "DELETE" });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || translate("Failed to delete models"));
-          addNotification({ type: "success", title: translate("OK"), message: translate("All models deleted"), duration: 3000 });
-          await Promise.all([fetchCustomModels(), fetchAliases(), fetchModelNames()]);
-          if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("customModelChanged"));
-        } catch (error) {
-          addNotification({ type: "error", title: translate("Error"), message: error.message || translate("Failed to delete models"), duration: 5000 });
-        }
+        await runDeleteAllModels(providerAliasOverride);
       },
     });
+  };
+
+  const confirmDeleteAllScoped = async () => {
+    const scope = deleteAllScope;
+    setDeleteAllScope(null);
+    const baseUrl = scope?.url && scope.url !== "__all__" ? scope.url : "";
+    await runDeleteAllModels(providerStorageAlias, baseUrl);
   };
 
   const handleEditCustomModel = async ({ modelId, newId, name, caps }) => {
@@ -2735,6 +2754,48 @@ function ProviderDetail({ providerId }) {
         message={confirmState?.message}
         variant="danger"
       />
+
+      {}
+      <ConfirmModal
+        isOpen={!!deleteAllScope}
+        onClose={() => setDeleteAllScope(null)}
+        onConfirm={confirmDeleteAllScoped}
+        title={translate("Delete All Models")}
+        message={translate("This provider has multiple endpoints. Choose which models to delete.")}
+        confirmText={translate("Delete")}
+        variant="danger"
+      >
+        <div className="mt-3 flex flex-col gap-1.5">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--t-line)] bg-[var(--t-field)] px-3 py-2 transition-colors hover:border-[var(--t-hover-line)]">
+            <input
+              type="radio"
+              name="delete-all-models-scope"
+              className="mt-0.5 accent-[var(--t-accent)]"
+              checked={deleteAllScope?.url === "__all__"}
+              onChange={() => setDeleteAllScope({ url: "__all__" })}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs font-medium text-[var(--t-ink)]">{translate("All endpoints")}</span>
+              <span className="block text-[11px] leading-snug text-[var(--t-muted)]">{translate("Delete every custom and imported model of this provider.")}</span>
+            </span>
+          </label>
+          {providerBaseUrls.map((url) => (
+            <label key={url} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--t-line)] bg-[var(--t-field)] px-3 py-2 transition-colors hover:border-[var(--t-hover-line)]">
+              <input
+                type="radio"
+                name="delete-all-models-scope"
+                className="mt-0.5 accent-[var(--t-accent)]"
+                checked={deleteAllScope?.url === url}
+                onChange={() => setDeleteAllScope({ url })}
+              />
+              <span className="min-w-0">
+                <span className="block break-all font-mono text-xs font-medium text-[var(--t-ink)]">{url}</span>
+                <span className="block text-[11px] leading-snug text-[var(--t-muted)]">{translate("Only models imported from this endpoint.")}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </ConfirmModal>
       </SurfaceSkinContext.Provider>
     </div>
   );

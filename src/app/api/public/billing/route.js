@@ -162,6 +162,8 @@ export async function GET(request) {
       monthLimit: numberOrZero(record.monthLimit),
       tokensPerMinuteLimit: numberOrZero(record.tokensPerMinuteLimit),
       maxConcurrentLimit: numberOrZero(record.maxConcurrentLimit),
+      plan: record.plan === "payg" ? "payg" : "standard",
+      ...(record.plan === "payg" ? { paygBalance: numberOrZero(record.balance) } : {}),
     };
 
     const totals = {

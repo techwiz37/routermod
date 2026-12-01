@@ -6,7 +6,7 @@ export async function cleanupExpiredKeys() {
     const now = new Date().toISOString();
     
     const expiredKeys = db.all(
-      `SELECT id, name, key FROM apiKeys WHERE expiresAt IS NOT NULL AND expiresAt < ?`,
+      `SELECT id, name, key FROM apiKeys WHERE expiresAt IS NOT NULL AND expiresAt < ? AND (plan IS NULL OR plan <> 'payg')`,
       [now]
     );
     

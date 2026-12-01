@@ -380,6 +380,10 @@ export default function StatsModels() {
   const [attempt, setAttempt] = useState(0);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [liveCheck, setLiveCheck] = useState(EMPTY_LIVE_CHECK);
+  // The live probe is expensive (one request per candidate model). It runs once
+  // per page load; re-running it requires an explicit "re-test" click.
+  const [liveRunId, setLiveRunId] = useState(0);
+  const startedLiveRunRef = useRef(null);
   const copyTimer = useRef(0);
 
   useEffect(() => {
@@ -436,6 +440,8 @@ export default function StatsModels() {
 
   useEffect(() => {
     if (!recommendationsOnly || !payload?.models?.length) return undefined;
+    if (startedLiveRunRef.current === liveRunId) return undefined;
+    startedLiveRunRef.current = liveRunId;
 
     const candidates = liveProbeCandidates(payload.models);
     if (candidates.length === 0) return undefined;
@@ -528,7 +534,7 @@ export default function StatsModels() {
       disposed = true;
       controller.abort();
     };
-  }, [recommendationsOnly, payload]);
+  }, [recommendationsOnly, payload, liveRunId]);
 
   const providers = useMemo(() => {
     const withModels = new Set(
@@ -558,7 +564,17 @@ export default function StatsModels() {
 
   const { models: filteredModels, usedFallback: recommendationFallback } = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
-    const price = (model) => (typeof model.pricing?.input === "number" ? model.pricing.input : Infinity);
+    const priceOf = (model) => (typeof model.pricing?.input === "number" && Number.isFinite(model.pricing.input) ? model.pricing.input : null);
+    const costOf = (model) => (typeof model.pricing?.output === "number" && Number.isFinite(model.pricing.output) ? model.pricing.output : null);
+    // Models without a known value always sink to the bottom, in both directions.
+    const byNumber = (pick, direction) => (a, b) => {
+      const va = pick(a);
+      const vb = pick(b);
+      if (va == null && vb == null) return a.name.localeCompare(b.name);
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (va - vb) * direction || a.name.localeCompare(b.name);
+    };
     const base = (payload?.models || []).filter((model) => {
       const hasTelemetry = Boolean(model.stats)
         && ((typeof model.stats.successRate === "number" && model.stats.successRate > 0)
@@ -591,7 +607,10 @@ export default function StatsModels() {
           || a.name.localeCompare(b.name);
       }
       if (sortBy === "name") return a.name.localeCompare(b.name);
-      if (sortBy === "price") return price(a) - price(b) || a.name.localeCompare(b.name);
+      if (sortBy === "price-asc") return byNumber(priceOf, 1)(a, b);
+      if (sortBy === "price-desc") return byNumber(priceOf, -1)(a, b);
+      if (sortBy === "cost-asc") return byNumber(costOf, 1)(a, b);
+      if (sortBy === "cost-desc") return byNumber(costOf, -1)(a, b);
       return a.provider.name.localeCompare(b.provider.name) || a.name.localeCompare(b.name);
     });
     return { models: sorted, usedFallback: selected.usedFallback };
@@ -715,7 +734,10 @@ export default function StatsModels() {
                   options={[
                     { value: "provider", label: t("modelsSortProvider") },
                     { value: "name", label: t("modelsSortName") },
-                    { value: "price", label: t("modelsSortPrice") },
+                    { value: "price-asc", label: t("modelsSortPriceCheapest") },
+                    { value: "price-desc", label: t("modelsSortPriceExpensive") },
+                    { value: "cost-asc", label: t("modelsSortCostCheapest") },
+                    { value: "cost-desc", label: t("modelsSortCostExpensive") },
                   ]}
                 />
               </div>
@@ -729,7 +751,12 @@ export default function StatsModels() {
                   checked={recommendationsOnly}
                   onChange={(event) => {
                     setRecommendationsOnly(event.target.checked);
-                    if (!event.target.checked) setLiveCheck(EMPTY_LIVE_CHECK);
+                    if (!event.target.checked && liveCheck.status === "running") {
+                      // Discard only an in-flight probe; finished results are
+                      // kept so re-enabling does not fire the probe again.
+                      setLiveCheck(EMPTY_LIVE_CHECK);
+                      startedLiveRunRef.current = null;
+                    }
                     setPage(1);
                   }}
                   label={t("modelsRecommendationsOnly")}
@@ -747,6 +774,19 @@ export default function StatsModels() {
                     <span className="material-symbols-outlined text-[14px]" aria-hidden="true">bolt</span>
                     {t("modelsLiveOk").replace("{count}", String(liveCheck.ok))}
                   </div>
+                )}
+                {recommendationsOnly && (liveCheck.status === "ready" || liveCheck.status === "error") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLiveCheck(EMPTY_LIVE_CHECK);
+                      setLiveRunId((current) => current + 1);
+                    }}
+                    className="landing-btn landing-btn-ghost ml-1 h-8 gap-1.5 px-2.5 text-xs"
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+                    {t("modelsLiveReload")}
+                  </button>
                 )}
               </div>
             </div>
