@@ -355,6 +355,16 @@ export async function GET() {
         const test = testsByKey[`${provider.id}|${raw}`] || testsByKey[`${alias}|${raw}`] || null;
         const kind = model.kind || "llm";
         const resolvedCaps = { ...(KIND_CAPABILITIES[kind] || {}), ...(model.capabilities || {}) };
+        // Explicit caps set on the custom model entry always win.
+        const customEntryCaps = (customModels || []).find((entry) => {
+          const name = String(entry?.name || "").trim();
+          return name && (name === model.id || name === raw) && entry.caps && typeof entry.caps === "object";
+        })?.caps;
+        if (customEntryCaps) {
+          for (const key of ["vision", "pdf", "audioInput", "videoInput", "imageOutput", "audioOutput", "search", "tools", "reasoning"]) {
+            if (typeof customEntryCaps[key] === "boolean") resolvedCaps[key] = customEntryCaps[key];
+          }
+        }
         // Effective capabilities: a custom id pointing at another provider
         // alias inherits that provider's modality limits — the chain is only
         // as capable as its weakest hop (matches the routing-time check).
