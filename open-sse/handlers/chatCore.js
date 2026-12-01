@@ -202,6 +202,17 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   {
     const customCaps = await getCustomModelCaps(provider, model);
     if (customCaps) modelCaps = { ...modelCaps, ...customCaps };
+    // A custom id that points at another provider alias (e.g. member/foo →
+    // fr/bar) is only as capable as its weakest hop: if the upstream provider
+    // cannot accept images/PDF/audio, strip them here instead of forwarding
+    // a request that the upstream will reject.
+    const nestedSlash = typeof model === "string" ? model.indexOf("/") : -1;
+    if (nestedSlash > 0) {
+      const upstreamCaps = getCapabilitiesForModel(model.slice(0, nestedSlash), model.slice(nestedSlash + 1));
+      for (const modality of ["vision", "pdf", "audioInput", "videoInput"]) {
+        if (upstreamCaps[modality] === false) modelCaps[modality] = false;
+      }
+    }
   }
 
   const modalityWarnings = [];

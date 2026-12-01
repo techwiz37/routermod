@@ -3,6 +3,7 @@ import { getProviderNodes } from "@/lib/db/repos/nodesRepo.js";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getPricing } from "@/lib/db/repos/pricingRepo.js";
 import { getModelTestResults } from "@/lib/db/repos/modelTestRepo.js";
+import { getCapabilitiesForModel } from "open-sse/providers/capabilities.js";
 import { AI_PROVIDERS, getProviderAlias } from "@/shared/constants/providers";
 import { PROVIDER_ID_TO_ALIAS } from "@/shared/constants/models";
 import { getPricingForModel as resolvePricing } from "open-sse/providers/pricing.js";
@@ -354,6 +355,21 @@ export async function GET() {
         const test = testsByKey[`${provider.id}|${raw}`] || testsByKey[`${alias}|${raw}`] || null;
         const kind = model.kind || "llm";
         const resolvedCaps = { ...(KIND_CAPABILITIES[kind] || {}), ...(model.capabilities || {}) };
+        // Effective capabilities: a custom id pointing at another provider
+        // alias inherits that provider's modality limits — the chain is only
+        // as capable as its weakest hop (matches the routing-time check).
+        const chainTarget = originalIdByCustomId.get(model.id)
+          || originalIdByCustomId.get(raw)
+          || modelAliases?.[model.id];
+        if (typeof chainTarget === "string") {
+          const chainSlash = chainTarget.indexOf("/");
+          if (chainSlash > 0) {
+            const upstreamCaps = getCapabilitiesForModel(chainTarget.slice(0, chainSlash), chainTarget.slice(chainSlash + 1));
+            for (const modality of ["vision", "pdf", "audioInput", "videoInput"]) {
+              if (upstreamCaps[modality] === false) resolvedCaps[modality] = false;
+            }
+          }
+        }
 
         const total = entry?.total || 0;
         const successRate = total > 0
