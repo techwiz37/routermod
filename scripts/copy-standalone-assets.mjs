@@ -36,6 +36,16 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
     cpSync(serverWrapperSource, serverWrapperDestination, { force: true });
     console.log(`[standalone-assets] Copied custom-server.js to ${serverWrapperDestination}`);
   }
+
+  // Runtime scripts the standalone server spawns itself.
+  const runtimeScripts = ["freepi-fleet.mjs"];
+  const scriptsDestination = resolve(standaloneDir, "scripts");
+  for (const script of runtimeScripts) {
+    const source = resolve(projectRoot, "scripts", script);
+    if (!existsSync(source)) continue;
+    cpSync(source, resolve(scriptsDestination, script), { force: true });
+    console.log(`[standalone-assets] Copied scripts/${script} to ${scriptsDestination}`);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(dirname(fileURLToPath(import.meta.url)), "copy-standalone-assets.mjs")) {

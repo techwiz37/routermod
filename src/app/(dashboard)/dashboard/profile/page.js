@@ -813,15 +813,38 @@ export default function ProfilePage() {
       const raw = await file.text();
       const payload = JSON.parse(raw);
 
-      const res = await fetch("/api/settings/database", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, password }),
-      });
+      let confirmConnectionReplacement = false;
+      while (true) {
+        const res = await fetch("/api/settings/database", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...payload, password, confirmConnectionReplacement }),
+        });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to import database");
+        const data = await res.json().catch(() => ({}));
+        if (
+          !res.ok &&
+          data.code === "CONNECTION_REPLACEMENT_CONFIRMATION_REQUIRED" &&
+          !confirmConnectionReplacement
+        ) {
+          const providerSummary = Object.entries(data.removedByProvider || {})
+            .map(([provider, count]) => `${provider}: ${count}`)
+            .join("\n");
+          const message = [
+            `This backup will remove ${data.removedConnections} existing provider connection(s).`,
+            providerSummary,
+            "Continue and replace them?",
+          ].filter(Boolean).join("\n\n");
+          if (!window.confirm(message)) {
+            throw new Error("Import cancelled; existing connections were kept.");
+          }
+          confirmConnectionReplacement = true;
+          continue;
+        }
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to import database");
+        }
+        break;
       }
 
       await reloadSettings();

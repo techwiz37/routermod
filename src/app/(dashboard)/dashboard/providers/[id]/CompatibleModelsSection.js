@@ -65,7 +65,7 @@ function CompatibleModelRow({ modelId, modelName, fullModel, canonicalModel, cop
         </span>
         <div className="flex-1 min-w-0">
           <div className="min-w-0">
-            <p className="break-all text-sm font-medium"><span className="text-primary">#{prefix || "model"}</span><span className="px-1 text-text-muted">-</span>{modelName || modelId}</p>
+            <p className="break-all text-sm font-medium"><span className="text-primary">#{prefix || "model"}</span><span className="px-1 text-text-muted">-</span>{fullModel || modelName || modelId}</p>
             <div className="flex flex-wrap items-center gap-1 mt-1">
               <ModelCapabilities model={canonicalModel || fullModel} caps={caps} />
               {isDisabled && (
@@ -214,6 +214,7 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
   const [modelTestResults, setModelTestResults] = useState({});
   const [modelsPage, setModelsPage] = useState(1);
   const [modelQuery, setModelQuery] = useState("");
+  const [endpointFilter, setEndpointFilter] = useState("");
   const [revealTargets, setRevealTargets] = useState(null);
   const listRef = useRef(null);
   const addNotification = useNotificationStore((s) => s.addNotification);
@@ -265,8 +266,19 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     return customName ? { ...row, name: customName } : row;
   });
 
-  const visibleModels = modelQuery.trim()
+  const endpointFilterActive = availableEndpoints.length > 1 && endpointFilter !== "";
+  const visibleModels = (modelQuery.trim() || endpointFilterActive)
     ? allModels.filter((model) => {
+        if (endpointFilterActive) {
+          const modelUrl = String(model.baseUrl || "").trim();
+          if (endpointFilter === "__default__") {
+            // Models without an explicit baseUrl are served by the primary endpoint.
+            if (modelUrl) return false;
+          } else if (modelUrl.toLowerCase() !== endpointFilter.toLowerCase()) {
+            return false;
+          }
+        }
+        if (!modelQuery.trim()) return true;
         const needle = modelQuery.trim().toLowerCase();
         return [model.id, model.name, model.alias, model.fullModel]
           .some((value) => String(value ?? "").toLowerCase().includes(needle));
@@ -282,12 +294,14 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
     setModelsPage(1);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRevealTargets(null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setEndpointFilter("");
   }, [providerStorageAlias]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setModelsPage(1);
-  }, [modelQuery]);
+  }, [modelQuery, endpointFilter]);
 
   const modelIdSignature = visibleModels.map((model) => model.id).join("\u0000");
   useEffect(() => {
@@ -563,12 +577,33 @@ export default function CompatibleModelsSection({ providerStorageAlias, provider
       {!hideModelList && allModels.length > 0 && (
         <div className="flex flex-col gap-3" ref={listRef}>
           {showSearch && (
-            <ModelSearchInput
-              value={modelQuery}
-              onChange={setModelQuery}
-              count={visibleModels.length}
-              total={allModels.length}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <ModelSearchInput
+                value={modelQuery}
+                onChange={setModelQuery}
+                count={visibleModels.length}
+                total={allModels.length}
+                className="min-w-0 flex-1 basis-full sm:basis-auto"
+              />
+              {availableEndpoints.length > 1 && (
+                <label className="flex min-w-0 items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[16px] text-text-muted" aria-hidden="true">link</span>
+                  <span className="sr-only">{translate("Filter by endpoint")}</span>
+                  <select
+                    value={endpointFilter}
+                    onChange={(e) => setEndpointFilter(e.target.value)}
+                    aria-label={translate("Filter by endpoint")}
+                    className="h-10 max-w-full min-w-0 rounded border border-border bg-bg px-2 font-mono text-xs text-text-main outline-none transition-colors focus:border-primary/70 focus:ring-1 focus:ring-primary/30"
+                  >
+                    <option value="">{translate("All endpoints")}</option>
+                    {availableEndpoints.map((url) => (
+                      <option key={url} value={url}>{url}</option>
+                    ))}
+                    <option value="__default__">{translate("Primary endpoint (default)")}</option>
+                  </select>
+                </label>
+              )}
+            </div>
           )}
           <div className="flex flex-col gap-3">
             {pagedModels.map(({ id, alias, source, name, isFree, caps, baseUrl }) => {

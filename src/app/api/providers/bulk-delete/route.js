@@ -18,8 +18,21 @@ export async function POST(request) {
     const before = await getProviderConnections();
     const existingIds = new Set(before.map((c) => String(c.id)));
     const validIds = ids.filter((id) => existingIds.has(id));
+    const validIdSet = new Set(validIds);
+    const affectedProviders = before.reduce((counts, connection) => {
+      if (!validIdSet.has(String(connection.id))) return counts;
+      const provider = connection.provider || "unknown";
+      counts[provider] = (counts[provider] || 0) + 1;
+      return counts;
+    }, {});
 
     const deleted = await deleteProviderConnectionsByIds(validIds);
+    if (deleted > 0) {
+      console.warn("[Providers][BulkDelete] Connections deleted:", JSON.stringify({
+        deleted,
+        providers: affectedProviders,
+      }));
+    }
 
     return NextResponse.json({
       success: true,

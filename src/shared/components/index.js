@@ -36,7 +36,7 @@ export { default as GitLabAuthModal } from "./GitLabAuthModal";
 export { default as EditConnectionModal } from "./EditConnectionModal";
 export { default as AddCustomEmbeddingModal } from "./AddCustomEmbeddingModal";
 export { default as NoAuthProxyCard } from "./NoAuthProxyCard";
-export { default as FreePiConnectCard } from "./FreePiConnectCard";
+export { default as FreePiOAuthModal } from "./FreePiOAuthModal";
 export { default as RouterModProxyCard } from "./RouterModProxyCard";
 export { default as SegmentedControl } from "./SegmentedControl";
 export { default as Tooltip } from "./Tooltip";

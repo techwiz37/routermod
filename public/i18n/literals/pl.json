@@ -207,5 +207,8 @@
   "Stop Testing...": "Stopping...",
   "Test Selesai": "Test Complete",
   "Use 5–128 characters: letters, numbers, hyphens (-), or underscores (_). The rmod- prefix is optional. Avoid easily guessed words.": "Użyj 5–128 znaków: liter, cyfr, myślników (-) lub podkreśleń (_). Prefiks rmod- jest opcjonalny. Unikaj łatwych do odgadnięcia słów.",
-  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "Klucz API musi mieć 5–128 znaków i zawierać wyłącznie litery, cyfry, myślniki (-) lub podkreślenia (_)."
+  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "Klucz API musi mieć 5–128 znaków i zawierać wyłącznie litery, cyfry, myślniki (-) lub podkreślenia (_).",
+  "Bulk added keys will use endpoint": "Masowo dodane klucze będą używać endpointu",
+  "All endpoints": "Wszystkie endpointy",
+  "Filter by endpoint": "Filtruj według endpointu"
 }

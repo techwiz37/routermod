@@ -34,7 +34,7 @@ export default function GetStarted() {
             {STEPS.map((s) => (
               <div key={s.n} className="an-card flex items-start gap-3 p-3">
                 <span className="an-ic !size-8 !w-8 !h-8 flex-none font-mono text-[11px]" aria-hidden>
-                  <span className="material-symbols-outlined text-[14px]">{s.n}</span>
+                  {s.n}
                 </span>
                 <div className="min-w-0">
                   <h3 className="an-card-title">{s.title}</h3>
@@ -53,7 +53,7 @@ export default function GetStarted() {
                 <span className="material-symbols-outlined">terminal</span>
               </span>
               <div className="min-w-0">
-                <h2 className="an-card-title">Terminal</h2>
+                <h3 className="an-card-title">Terminal</h3>
                 <p className="lf-card-desc">npx routermod</p>
               </div>
             </div>

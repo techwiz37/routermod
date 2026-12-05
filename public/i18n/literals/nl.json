@@ -207,5 +207,8 @@
   "Stop Testing...": "Stopping...",
   "Test Selesai": "Test Complete",
   "Use 5–128 characters: letters, numbers, hyphens (-), or underscores (_). The rmod- prefix is optional. Avoid easily guessed words.": "Gebruik 5–128 tekens: letters, cijfers, koppeltekens (-) of underscores (_). Het voorvoegsel rmod- is optioneel. Vermijd gemakkelijk te raden woorden.",
-  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "De API-sleutel moet 5–128 tekens lang zijn en mag alleen letters, cijfers, koppeltekens (-) of underscores (_) bevatten."
+  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "De API-sleutel moet 5–128 tekens lang zijn en mag alleen letters, cijfers, koppeltekens (-) of underscores (_) bevatten.",
+  "Bulk added keys will use endpoint": "Bulk toegevoegde sleutels gebruiken endpoint",
+  "All endpoints": "Alle endpoints",
+  "Filter by endpoint": "Filteren op endpoint"
 }

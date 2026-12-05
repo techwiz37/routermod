@@ -283,7 +283,7 @@ const KeyConfigForm = forwardRef(function KeyConfigForm({ apiKey, onClose, onSav
                   placeholder="0"
                 />
                 <p className="text-[11px] text-[var(--t-muted)]">
-                  {translate("Deducted per request based on usage. Requests are blocked when the balance runs out. No expiry.")}
+                  {translate("Deducted per request based on usage. Requests are blocked when the balance runs out. Pay As You Go keys expire after 3 days.")}
                 </p>
               </div>
             )}

@@ -8,6 +8,7 @@ import AntaresStat from "@/shared/components/AntaresStat";
 import AntaresButton from "@/shared/components/AntaresButton";
 import AntaresSelect from "@/shared/components/AntaresSelect";
 import AntaresNotice from "@/shared/components/AntaresNotice";
+import { ConfirmModal } from "@/shared/components";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import StarField from "@/shared/components/StarField";
 import { getCurrentLocale, onLocaleChange, translate } from "@/i18n/runtime";
@@ -22,6 +23,11 @@ const TONE = {
   warn:    { bar: "#f0a13a",         label: "#f0a13a" },
   danger:  { bar: "var(--t-danger)", label: "var(--t-danger)" },
 };
+
+// Quota visuals read at a glance: red = used, green = still remaining.
+const USED_COLOR = "var(--t-danger)";
+const REMAIN_COLOR = "var(--t-ok)";
+const REMAIN_BG = "color-mix(in srgb, var(--t-ok) 16%, transparent)";
 
 function compact(value, locale) {
   return new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(value || 0);
@@ -60,6 +66,26 @@ function parseQuotaRemaining(quota) {
   return { percent, remaining, used, limit };
 }
 
+// Live request/token counters (FreePi moves these in real time even when the
+// credit allowance stays untouched by free-lane models).
+function renderActivity(activity, locale) {
+  if (!activity) return null;
+  const requests = Number(activity.requests) || 0;
+  const tokens = (Number(activity.promptTokens) || 0) + (Number(activity.completionTokens) || 0);
+  if (requests <= 0 && tokens <= 0) return null;
+  const parts = [];
+  if (requests > 0) parts.push(`${new Intl.NumberFormat(locale).format(requests)} ${translate("requests")}`);
+  if (tokens > 0) parts.push(`${compact(tokens, locale)} ${translate("tokens today")}`);
+  if (parts.length === 0) return null;
+  return <p className="quota-gauge-sub">{parts.join(" · ")}</p>;
+}
+
+function getCodexResetCreditCount(quotaData) {
+  const value = quotaData?.raw?.resetCredits?.availableCount;
+  const count = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(count) ? Math.max(0, count) : 0;
+}
+
 function normalizeQuotas(raw) {
   if (Array.isArray(raw)) {
     return raw.map((q) => ({
@@ -80,8 +106,7 @@ function normalizeQuotas(raw) {
   return [];
 }
 
-function QuotaBar({ percent, tone, className = "" }) {
-  const color = TONE[tone] || TONE.default;
+function QuotaBar({ percent, className = "" }) {
   return (
     <div
       className={`quota-track ${className}`}
@@ -89,15 +114,16 @@ function QuotaBar({ percent, tone, className = "" }) {
       aria-valuenow={Math.round(percent)}
       aria-valuemin={0}
       aria-valuemax={100}
+      style={{ background: REMAIN_BG }}
     >
       <div
         className="quota-track-fill"
-        style={{ width: `${Math.max(0, Math.min(100, percent))}%`, background: color.bar }}
+        style={{ width: `${Math.max(0, Math.min(100, percent))}%`, background: USED_COLOR }}
       />
     </div>
   );
 }
-QuotaBar.propTypes = { percent: PropTypes.number, tone: PropTypes.string, className: PropTypes.string };
+QuotaBar.propTypes = { percent: PropTypes.number, className: PropTypes.string };
 
 function StatCell({ label, value, foot, color }) {
   return (
@@ -115,7 +141,7 @@ StatCell.propTypes = {
   color: PropTypes.string,
 };
 
-function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, locale }) {
+function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, onReset, resetting, locale }) {
   const provider = AI_PROVIDERS[connection.provider];
   const providerName = provider?.name || connection.provider;
   const quotas = quotaData?.quotas || [];
@@ -131,6 +157,8 @@ function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, l
   const extraQuotas = quotas.slice(1);
   const visibleExtras = showAllExtras ? extraQuotas : extraQuotas.slice(0, EXTRA_QUOTA_PREVIEW);
   const hasMoreExtras = extraQuotas.length > EXTRA_QUOTA_PREVIEW;
+  const isCodex = connection.provider === "codex";
+  const resetCreditCount = getCodexResetCreditCount(quotaData);
 
   return (
     <AntaresPanel className="quota-provider-card" padded={false}>
@@ -144,6 +172,24 @@ function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, l
             <p className="quota-card-account" title={accountLabel}>{accountLabel}</p>
           </div>
           <span className="quota-refresh">
+            {isCodex && (
+              <AntaresButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                icon={resetting ? "progress_activity" : "restart_alt"}
+                onClick={() => onReset(connection, resetCreditCount)}
+                disabled={resetting || resetCreditCount <= 0 || loading}
+                title={resetCreditCount > 0
+                  ? `${translate("Use one Codex reset credit")} · ${resetCreditCount}`
+                  : translate("No Codex reset credits available")}
+                aria-label={resetCreditCount > 0
+                  ? `${translate("Use one Codex reset credit")} (${resetCreditCount})`
+                  : translate("No Codex reset credits available")}
+              >
+                <span className="tabular-nums">{resetCreditCount}</span>
+              </AntaresButton>
+            )}
             <AntaresButton
               type="button"
               size="sm"
@@ -192,10 +238,10 @@ function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, l
                 className="quota-ring"
                 role="img"
                 aria-label={`${Math.round(percent)}% ${translate("used")}`}
-                style={{ background: `conic-gradient(${accent.bar} ${Math.round(percent) * 3.6}deg, var(--t-raised) 0deg)` }}
+                style={{ background: limit > 0 ? `conic-gradient(${USED_COLOR} ${Math.round(percent) * 3.6}deg, ${REMAIN_COLOR} 0deg)` : REMAIN_BG }}
               >
                 <div className="quota-ring-inner">
-                  <span className="quota-ring-value" style={{ color: accent.label }}>
+                  <span className="quota-ring-value" style={{ color: limit > 0 ? USED_COLOR : "var(--t-ink)" }}>
                     {limit > 0 ? `${Math.round(percent)}%` : "∞"}
                   </span>
                   <span className="quota-ring-caption">{translate("USED")}</span>
@@ -209,14 +255,15 @@ function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, l
                 <p className="quota-gauge-sub">
                   {limit > 0 ? `${compact(used, locale)} ${translate("used")}` : translate("No limit")}
                 </p>
+                {renderActivity(quotaData?.raw?.activity, locale)}
               </div>
             </div>
 
             <div className="quota-cells">
               <StatCell label={translate("Used")} value={limit > 0 ? compact(used, locale) : "—"}
-                foot={limit > 0 ? `${Math.round(percent)}%` : translate("No limit")} color={accent.label} />
+                foot={limit > 0 ? `${Math.round(percent)}%` : translate("No limit")} color={USED_COLOR} />
               <StatCell label={translate("Left")} value={limit > 0 ? compact(remaining, locale) : translate("Unlimited")}
-                foot={limit > 0 ? `of ${compact(limit, locale)}` : ""} color="var(--t-ok)" />
+                foot={limit > 0 ? `of ${compact(limit, locale)}` : ""} color={REMAIN_COLOR} />
               <StatCell label={translate("Resets")} value={formatResetCountdown(mainQuota?.resetsAt)}
                 foot={translate("Next cycle")} color="var(--t-ink)" />
             </div>
@@ -238,7 +285,7 @@ function ProviderQuotaCard({ connection, quotaData, loading, error, onRefresh, l
                             {qState.limit > 0 ? `${compact(qState.used, locale)} / ${compact(qState.limit, locale)}` : translate("Unlimited")}
                           </span>
                         </div>
-                        {qState.limit > 0 && <QuotaBar className="mt-1.5" percent={qState.percent} tone={toneFor(qState.percent)} />}
+                        {qState.limit > 0 && <QuotaBar className="mt-1.5" percent={qState.percent} />}
                       </div>
                     );
                   })}
@@ -270,6 +317,8 @@ ProviderQuotaCard.propTypes = {
   loading: PropTypes.bool,
   error: PropTypes.string,
   onRefresh: PropTypes.func.isRequired,
+  onReset: PropTypes.func.isRequired,
+  resetting: PropTypes.bool,
   locale: PropTypes.string,
 };
 
@@ -283,6 +332,8 @@ export default function QuotaPageClient() {
   const [providerFilter, setProviderFilter] = useState("all");
   const [providerOptions, setProviderOptions] = useState([]);
   const [connectionsLoading, setConnectionsLoading] = useState(true);
+  const [resettingId, setResettingId] = useState(null);
+  const [resetConfirm, setResetConfirm] = useState(null);
   const intervalRef = useRef(null);
   const locale = getCurrentLocale();
 
@@ -335,6 +386,30 @@ export default function QuotaPageClient() {
   const refreshProvider = useCallback((connectionId, provider) => {
     fetchQuota(connectionId, provider, { force: true });
   }, [fetchQuota]);
+
+  const requestReset = useCallback((connection, creditCount) => {
+    if (connection.provider !== "codex") return;
+    setResetConfirm({ connection, creditCount });
+  }, []);
+
+  const confirmReset = useCallback(async () => {
+    const connection = resetConfirm?.connection;
+    if (!connection || resettingId) return;
+    setResettingId(connection.id);
+    try {
+      const response = await fetch(`/api/usage/${connection.id}/codex-reset-credits`, { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.message || result.error || result.code || "Failed to reset limit");
+      }
+      await fetchQuota(connection.id, connection.provider, { force: true });
+    } catch (error) {
+      setErrors((prev) => ({ ...prev, [connection.id]: error.message || "Failed to reset limit" }));
+    } finally {
+      setResettingId(null);
+      setResetConfirm(null);
+    }
+  }, [resetConfirm, resettingId, fetchQuota]);
 
   const refreshAll = useCallback(() => {
     connections.forEach((conn) => fetchQuota(conn.id, conn.provider, { force: true }));
@@ -463,10 +538,24 @@ export default function QuotaPageClient() {
         <div className="quota-grid">
           {connections.map((conn) => (
             <ProviderQuotaCard key={conn.id} connection={conn} quotaData={quotaData[conn.id]}
-              loading={loading[conn.id]} error={errors[conn.id]} onRefresh={refreshProvider} locale={locale} />
+              loading={loading[conn.id]} error={errors[conn.id]} onRefresh={refreshProvider}
+              onReset={requestReset} resetting={resettingId === conn.id} locale={locale} />
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        isOpen={Boolean(resetConfirm)}
+        onClose={() => { if (!resettingId) setResetConfirm(null); }}
+        onConfirm={confirmReset}
+        title={translate("Reset Codex limit?")}
+        message={translate("Use 1 Codex reset credit for this account. This cannot be undone. Remaining credits: {count}")
+          .replace("{count}", resetConfirm?.creditCount ?? 0)}
+        confirmText={translate("Reset limit")}
+        cancelText={translate("Cancel")}
+        variant="danger"
+        loading={Boolean(resettingId)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import "open-sse/index.js";
 import { getSettings, getProviderConnections, updateProviderConnection } from "@/lib/localDb";
 import { getClaudeUsage } from "open-sse/services/usage/claude.js";
 import { getCodexUsage } from "open-sse/services/usage/codex.js";
+import { getAntigravityUsage } from "open-sse/services/usage/google.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { CLAUDE_CLI_SPOOF_HEADERS } from "open-sse/providers/shared.js";
 import { proxyAwareFetch } from "open-sse/utils/proxyFetch.js";
@@ -16,12 +17,16 @@ const CLAUDE_PING_URL = "https://api.anthropic.com/v1/messages?beta=true";
 
 const providerHandlers = {
   claude: {
-    getUsage: getClaudeUsage,
+    getUsage: (connection, proxyOptions) => getClaudeUsage(connection.accessToken, proxyOptions),
     sendPing: sendClaudePing,
   },
   codex: {
-    getUsage: getCodexUsage,
+    getUsage: (connection, proxyOptions) => getCodexUsage(connection.accessToken, proxyOptions),
     sendPing: sendCodexPing,
+  },
+  antigravity: {
+    getUsage: (connection, proxyOptions) => getAntigravityUsage(connection.accessToken, connection.providerSpecificData, proxyOptions),
+    sendPing: sendAntigravityPing,
   },
 };
 
@@ -81,6 +86,30 @@ function isBlockingQuotaName(name, sessionKey) {
 
 function hasExhaustedBlockingQuota(quotas, sessionKey) {
   return Object.entries(quotas || {}).some(([name, quota]) => isBlockingQuotaName(name, sessionKey) && isQuotaExhausted(quota));
+}
+
+// Providers with per-model quotas (antigravity) report no single session
+// window: pick the exhausted quota whose reset lands soonest, so the ping
+// fires exactly when that model's allowance comes back.
+function pickEarliestResetQuota(quotas) {
+  const now = Date.now();
+  let best = null;
+  let bestMs = Infinity;
+  for (const quota of Object.values(quotas || {})) {
+    if (!isQuotaExhausted(quota) || !quota?.resetAt) continue;
+    const ms = new Date(quota.resetAt).getTime();
+    if (!Number.isFinite(ms) || ms <= now) continue;
+    if (ms < bestMs) {
+      best = quota;
+      bestMs = ms;
+    }
+  }
+  return best;
+}
+
+function selectTrackedQuota(providerConfig, quotas) {
+  if (providerConfig.quotaKey === "auto") return pickEarliestResetQuota(quotas);
+  return quotas?.[providerConfig.quotaKey];
 }
 
 function shouldPingForReset(providerConfig, cachedReset, resetAt, now) {
@@ -183,6 +212,32 @@ async function sendCodexPing(connection, providerConfig, proxyOptions, deps) {
   return true;
 }
 
+async function sendAntigravityPing(connection, providerConfig, proxyOptions, deps) {
+  const executor = deps.getExecutor("antigravity");
+  const { response } = await executor.execute({
+    model: providerConfig.pingModel,
+    stream: true,
+    credentials: {
+      accessToken: connection.accessToken,
+      connectionId: connection.id,
+      providerSpecificData: connection.providerSpecificData,
+    },
+    proxyOptions,
+    log: console,
+    body: {
+      model: providerConfig.pingModel,
+      contents: [{ role: "user", parts: [{ text: providerConfig.pingText }] }],
+    },
+  });
+  if (!response.ok) {
+    try { await response.body?.cancel?.(); } catch {  }
+    return false;
+  }
+
+  await drainResponseBody(response);
+  return true;
+}
+
 function shouldSkipAfterFailure(state, key, nowMs = Date.now()) {
   const failedAt = state.failureCache[key];
   return failedAt && nowMs - failedAt < C.failureCooldownMs;
@@ -209,9 +264,9 @@ async function pingConnection(conn, provider, providerConfig, handler, deps, sta
     return;
   }
 
-  const usage = await handler.getUsage(connection.accessToken, proxyOptions);
+  const usage = await handler.getUsage(connection, proxyOptions);
   const quotas = usage?.quotas || {};
-  const quota = quotas?.[providerConfig.quotaKey];
+  const quota = selectTrackedQuota(providerConfig, quotas);
   let resetAt = quota?.resetAt;
   if (resetAt) state.resetCache[key] = resetAt;
 

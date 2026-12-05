@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import LandingShell from "./components/LandingShell";
 import HeroSection from "./components/HeroSection";
@@ -57,9 +58,13 @@ function ClosingCTA() {
 }
 
 export default function LandingPage() {
+  useEffect(() => {
+    window.__routermodHydrated = true;
+    window.dispatchEvent(new Event("routermod:hydrated"));
+  }, []);
+
   return (
     <>
-      <link rel="preload" href="/api/public/models" as="fetch" crossOrigin="anonymous" />
       <LandingShell>
         <HeroSection />
         <HowItWorks />

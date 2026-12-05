@@ -27,7 +27,7 @@ let freepiBridgeChild = null;
 let freepiBridgeRestartTimer = null;
 let freepiBridgePollTimer = null;
 let freepiBridgeStopping = false;
-let freepiBridgeLastLogAt = 0;
+let freepiBridgeLastState = "";
 
 function startBackgroundConnectionHealthFromCustomServer() {
   if (backgroundHealthStarted) return;
@@ -239,6 +239,15 @@ function isBridgeHealthy(healthUrl) {
   });
 }
 
+function freepiFleetScript() {
+  return [
+    process.env.FREEPI_FLEET_SCRIPT,
+    path.join(__dirname, "scripts", "freepi-fleet.mjs"),
+    path.resolve(__dirname, "..", "..", "scripts", "freepi-fleet.mjs"),
+    path.resolve(process.cwd(), "scripts", "freepi-fleet.mjs"),
+  ].find((p) => p && fs.existsSync(p)) || null;
+}
+
 async function spawnFreepiBridge() {
   const cfg = freepiBridgeConfig();
   if (!cfg.binary) {
@@ -251,17 +260,37 @@ async function spawnFreepiBridge() {
     console.log("[FreePiBridge] no FreePi token yet — connect FreePi from the Providers page first");
     return;
   }
-  const child = spawn(cfg.binary, ["start", "--port", process.env.FREEPI_BRIDGE_PORT || "8787"], {
-    cwd: path.dirname(cfg.binary),
-    stdio: "ignore",
-    detached: false,
-  });
+
+  // The fleet owns the bridge port and fans requests over every FreePi session it
+  // can find (one bridge instance per session), so the provider no longer depends
+  // on a single account. Falls back to a plain bridge when the script is missing.
+  const fleet = freepiFleetScript();
+  const child = fleet
+    ? spawn(process.execPath, [fleet], {
+        cwd: path.dirname(fleet),
+        stdio: "ignore",
+        detached: false,
+        env: {
+          ...process.env,
+          FREEPI_BRIDGE_BIN: cfg.binary,
+          FREEPI_BRIDGE_PORT: process.env.FREEPI_BRIDGE_PORT || "8787",
+        },
+      })
+    : spawn(cfg.binary, ["start", "--port", process.env.FREEPI_BRIDGE_PORT || "8787"], {
+        cwd: path.dirname(cfg.binary),
+        stdio: "ignore",
+        detached: false,
+      });
   freepiBridgeChild = child;
-  console.log(`[FreePiBridge] starting ${cfg.binary} (pid ${child.pid || "?"})`);
+  freepiBridgeLastState = "starting";
+  console.log(fleet
+    ? `[FreePiBridge] starting session fleet via ${fleet} (pid ${child.pid || "?"})`
+    : `[FreePiBridge] starting ${cfg.binary} (pid ${child.pid || "?"})`);
   child.on("error", (err) => console.error("[FreePiBridge] spawn failed:", err.message));
   child.on("exit", (code) => {
     if (freepiBridgeChild !== child || freepiBridgeStopping) return;
     freepiBridgeChild = null;
+    freepiBridgeLastState = "stopped";
     console.warn(`[FreePiBridge] exited (code ${code}) — restarting in 10s`);
     clearTimeout(freepiBridgeRestartTimer);
     freepiBridgeRestartTimer = setTimeout(() => {
@@ -272,25 +301,77 @@ async function spawnFreepiBridge() {
   });
 }
 
-function freepiHasToken() {
-  return !!(process.env.FREEPI_TOKEN
-    || fs.existsSync(path.join(os.homedir(), ".free-pi", "agent", "credentials.json")));
+function freepiSessionsDir() {
+  return process.env.FREEPI_SESSIONS_DIR || path.join(os.homedir(), ".freepi-bridge", "sessions");
 }
+
+function freepiHasToken() {
+  if (process.env.FREEPI_TOKEN || process.env.FREEPI_SESSIONS) return true;
+  try {
+    if (fs.readdirSync(freepiSessionsDir()).some((entry) => entry.endsWith(".json") && !entry.startsWith("."))) return true;
+  } catch {}
+  return fs.existsSync(path.join(os.homedir(), ".free-pi", "agent", "credentials.json"));
+}
+
+// The fleet only discovers sessions at boot, so watch the session folder and
+// restart it when accounts are added or removed from the dashboard/CLI.
+function freepiSessionsFingerprint() {
+  const parts = [];
+  try {
+    const dir = freepiSessionsDir();
+    for (const entry of fs.readdirSync(dir).sort()) {
+      if (!entry.endsWith(".json") || entry.startsWith(".")) continue;
+      const stat = fs.statSync(path.join(dir, entry));
+      parts.push(`${entry}:${stat.size}:${stat.mtimeMs}`);
+    }
+  } catch {}
+  const cli = path.join(os.homedir(), ".free-pi", "agent", "credentials.json");
+  try {
+    const stat = fs.statSync(cli);
+    parts.push(`cli:${stat.size}:${stat.mtimeMs}`);
+  } catch {}
+  return `${parts.join("|")}#${process.env.FREEPI_SESSIONS || ""}#${process.env.FREEPI_TOKEN ? "env" : ""}`;
+}
+
+function restartFreepiBridgeForSessionChange() {
+  const child = freepiBridgeChild;
+  freepiBridgeChild = null;
+  freepiBridgeLastState = "stopped";
+  clearTimeout(freepiBridgeRestartTimer);
+  freepiBridgeRestartTimer = null;
+  if (child && child.pid) {
+    try { process.kill(-child.pid, "SIGTERM"); } catch { try { child.kill("SIGTERM"); } catch {} }
+  }
+}
+
+let freepiSessionFingerprintLast = null;
 
 async function startFreepiBridgeSupervisor() {
   if (freepiBridgeStopping || process.env.DISABLE_FREEPI_BRIDGE) return;
   const cfg = freepiBridgeConfig();
+
+  const fingerprint = freepiSessionsFingerprint();
+  if (freepiSessionFingerprintLast === null) freepiSessionFingerprintLast = fingerprint;
+  else if (fingerprint !== freepiSessionFingerprintLast) {
+    freepiSessionFingerprintLast = fingerprint;
+    console.log("[FreePiBridge] FreePi accounts changed — reloading session fleet");
+    restartFreepiBridgeForSessionChange();
+    return;
+  }
+  // Never stack a second fleet while one is already spawned (the health probe
+  // briefly fails while bridges boot).
+  if (freepiBridgeChild) return;
   if (await isBridgeHealthy(cfg.healthUrl)) {
-    if (Date.now() - freepiBridgeLastLogAt > 60000) {
+    if (freepiBridgeLastState !== "healthy") {
       console.log("[FreePiBridge] healthy — bridge running");
-      freepiBridgeLastLogAt = Date.now();
+      freepiBridgeLastState = "healthy";
     }
     return;
   }
   if (!freepiHasToken()) {
-    if (Date.now() - freepiBridgeLastLogAt > 60000) {
+    if (freepiBridgeLastState !== "waiting-auth") {
       console.log("[FreePiBridge] waiting for FreePi sign-in from the Providers page");
-      freepiBridgeLastLogAt = Date.now();
+      freepiBridgeLastState = "waiting-auth";
     }
     return;
   }

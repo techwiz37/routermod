@@ -6,6 +6,7 @@ import {
   deleteProviderConnection,
 } from "@/models";
 import { toProviderConnectionResponse, usesAwsCredentialForm } from "@/lib/providerConnectionResponse";
+import { removeFreePiConnection } from "@/lib/freepiConnection";
 import { getRequestLocale, localizedProviderMessage } from "@/lib/i18n/requestLocale";
 
 function normalizeProxyConfig(body = {}) {
@@ -172,10 +173,28 @@ export async function DELETE(request, { params }) {
   try {
     const { id } = await params;
 
+    const connection = await getProviderConnectionById(id);
+
+    // FreePi is multi-account: remove the session file of this account along
+    // with its row, so it does not come back on the next sync.
+    if (connection?.provider === "freepi") {
+      await removeFreePiConnection(connection);
+      console.warn("[Providers][Delete] FreePi account removed:", JSON.stringify({
+        connectionId: id,
+        name: connection?.name || null,
+      }));
+      return NextResponse.json({ message: localizedProviderMessage(locale, "connectionDeleted") });
+    }
+
     const deleted = await deleteProviderConnection(id);
     if (!deleted) {
       return NextResponse.json({ error: localizedProviderMessage(locale, "connectionNotFound") }, { status: 404 });
     }
+
+    console.warn("[Providers][Delete] Connection deleted:", JSON.stringify({
+      provider: connection?.provider || "unknown",
+      connectionId: id,
+    }));
 
     return NextResponse.json({ message: localizedProviderMessage(locale, "connectionDeleted") });
   } catch (error) {

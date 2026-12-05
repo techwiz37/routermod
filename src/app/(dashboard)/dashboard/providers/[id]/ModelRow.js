@@ -99,7 +99,6 @@ export default function ModelRow({
 }) {
   const publicId = alias || fullModel;
   const rawModel = thinkingSuffix ? `${publicId}(${thinkingSuffix})` : publicId;
-  const displayName = model.name || alias || null;
   const displayModel = rawModel;
   const modelPath = publicId;
   const [editing, setEditing] = useState(false);
@@ -125,7 +124,7 @@ export default function ModelRow({
           <span className="w-full min-w-0 break-all text-xs font-semibold text-text-main">
             <span className="text-primary">#{prefix || "model"}</span>
             <span className="px-1 text-text-muted">-</span>
-            {displayName || displayModel}
+            {displayModel}
           </span>
           <code className="w-full min-w-0 break-all rounded bg-sidebar px-1.5 py-0.5 font-mono text-[10px] text-text-muted/70">
             {modelPath}

@@ -12,7 +12,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 import { fetchProviderFavicon } from "@/shared/utils/providerFavicon";
-import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, FreePiConnectCard, RouterModProxyCard, ConfirmModal, PageLoader } from "@/shared/components";
+import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Toggle, Select, EditConnectionModal, NoAuthProxyCard, FreePiOAuthModal, RouterModProxyCard, ConfirmModal, PageLoader } from "@/shared/components";
 import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
@@ -52,11 +52,12 @@ const ONE_BY_ONE_DELAY_MS = 1000;
 
 const MCODE_LEASE_PROVIDERS = new Set(["minimax-code", "minimax-code-global"]);
 
-const LIVE_MODEL_CATALOG_PROVIDERS = new Set(["cursor", "zed", "claude", "commandcode"]);
+const LIVE_MODEL_CATALOG_PROVIDERS = new Set(["cursor", "zed", "claude", "commandcode", "freepi"]);
 
 const AUTO_PING_SETTINGS_KEYS = {
   claude: "claudeAutoPing",
   codex: "codexAutoPing",
+  antigravity: "antigravityAutoPing",
 };
 
 function sleep(ms) {
@@ -73,6 +74,7 @@ function ProviderDetail({ providerId }) {
   const { getCaps } = useModelCaps();
   const [connections, setConnections] = useState([]);
   const [connectionsPage, setConnectionsPage] = useState(1);
+  const [endpointFilterKey, setEndpointFilterKey] = useState("all");
   const [loading, setLoading] = useState(true);
   usePageReady(loading);
   const [providerNode, setProviderNode] = useState(null);
@@ -81,6 +83,7 @@ function ProviderDetail({ providerId }) {
   const [showXiaomiMimoModal, setShowXiaomiMimoModal] = useState(false);
   const [showIFlowCookieModal, setShowIFlowCookieModal] = useState(false);
   const [showAddApiKeyModal, setShowAddApiKeyModal] = useState(false);
+  const [showFreePiModal, setShowFreePiModal] = useState(false);
   const [addConnectionError, setAddConnectionError] = useState("");
   const [showBulkImportCodex, setShowBulkImportCodex] = useState(false);
   const [showBulkImportGrokCli, setShowBulkImportGrokCli] = useState(false);
@@ -142,11 +145,20 @@ function ProviderDetail({ providerId }) {
 
   const AG_RISK_STORAGE_KEY = "ag_risk_confirmed";
 
+  // Pure helpers from providerId; the OAuth node variant is folded into
+  // isOAuth below once providerNode is resolved.
+  const isOAuthProvider = !!OAUTH_PROVIDERS[providerId] || !!FREE_PROVIDERS[providerId];
+
   const openOAuthConnection = () => {
     setShowOAuthModal(true);
   };
 
   const triggerOAuthConnection = () => {
+    if (providerId === "freepi") {
+      // FreePi accepts GitHub and Google accounts, so let the user pick one.
+      setShowFreePiModal(true);
+      return;
+    }
     if (providerId === "antigravity" && typeof window !== "undefined") {
       const confirmed = window.localStorage.getItem(AG_RISK_STORAGE_KEY) === "true";
       if (!confirmed) {
@@ -158,7 +170,7 @@ function ProviderDetail({ providerId }) {
       setShowXiaomiMimoModal(true);
       return;
     }
-    if (isOAuth) {
+    if (isOAuthProvider) {
       openOAuthConnection();
       return;
     }
@@ -172,7 +184,7 @@ function ProviderDetail({ providerId }) {
   };
 
   const triggerAddConnection = () => {
-    if (isOAuth) {
+    if (isOAuthProvider) {
       triggerOAuthConnection();
       return;
     }
@@ -184,7 +196,7 @@ function ProviderDetail({ providerId }) {
       window.localStorage.setItem(AG_RISK_STORAGE_KEY, "true");
     }
     setShowAgRiskModal(false);
-    if (isOAuth) {
+    if (isOAuthProvider) {
       openOAuthConnection();
       return;
     }
@@ -203,7 +215,7 @@ function ProviderDetail({ providerId }) {
       }
     : (OAUTH_PROVIDERS[providerId] || APIKEY_PROVIDERS[providerId] || FREE_PROVIDERS[providerId] || FREE_TIER_PROVIDERS[providerId] || WEB_COOKIE_PROVIDERS[providerId]);
   const authModes = providerInfo?.authModes || [];
-  const isOAuth = !!OAUTH_PROVIDERS[providerId] || !!FREE_PROVIDERS[providerId] || authModes.includes("oauth");
+  const isOAuth = isOAuthProvider || authModes.includes("oauth");
   const supportsApiKeyAuth = !!APIKEY_PROVIDERS[providerId] || authModes.includes("apikey");
   const isFreeNoAuth = !!FREE_PROVIDERS[providerId]?.noAuth;
   const staticModels = getModelsByProviderId(providerId);
@@ -470,6 +482,7 @@ function ProviderDetail({ providerId }) {
       if (connectionsRes.ok) {
         const filtered = (connectionsData.connections || []).filter(c => c.provider === providerId);
         setConnections(filtered);
+        setConnectionsPage(prev => Math.min(prev, Math.max(1, Math.ceil(filtered.length / 25))));
       }
       if (proxyPoolsRes.ok) {
         setProxyPools(proxyPoolsData.proxyPools || []);
@@ -1280,6 +1293,14 @@ function ProviderDetail({ providerId }) {
     setShowOAuthModal(false);
   };
 
+  const handleFreePiAuthSuccess = () => {
+    fetchConnections();
+    setShowFreePiModal(false);
+    fetch("/api/providers/freepi/start", { method: "POST" }).catch((error) => {
+      console.log("FreePi bridge start failed:", error);
+    });
+  };
+
   const handleIFlowCookieSuccess = () => {
     fetchConnections();
     setShowIFlowCookieModal(false);
@@ -1303,6 +1324,7 @@ function ProviderDetail({ providerId }) {
 
       if (res.ok) {
         await fetchConnections();
+        setConnectionsPage(1);
         setShowAddApiKeyModal(false);
         return;
       }
@@ -1471,14 +1493,69 @@ function ProviderDetail({ providerId }) {
 
 
   const isSelected = (connectionId) => selectedConnectionIds.includes(connectionId);
-  const connectionPageCount = Math.max(1, Math.ceil(connections.length / 25));
+
+  // Summary of how many connections sit on each configured base URL. Helps verify
+  // that a bulk add actually landed on the endpoint that was selected.
+  const connectionBaseUrlOf = (conn) => (typeof conn.providerSpecificData?.baseUrl === "string"
+    ? conn.providerSpecificData.baseUrl.trim()
+    : "");
+  const nodeBaseUrlList = (Array.isArray(providerNode?.baseUrls) && providerNode.baseUrls.length
+    ? providerNode.baseUrls
+    : (providerNode?.baseUrl ? [providerNode.baseUrl] : []))
+    .filter((url) => typeof url === "string" && url.trim());
+  const endpointSummary = nodeBaseUrlList.map((url, i) => {
+    const key = url.replace(/\/+$/, "").toLowerCase();
+    const count = connections.filter((conn) => connectionBaseUrlOf(conn).replace(/\/+$/, "").toLowerCase() === key).length;
+    let label = url;
+    try {
+      label = new URL(url).host;
+    } catch { /* keep raw url */ }
+    return { index: i + 1, url, label, count };
+  });
+  const endpointFilter = endpointFilterKey || "all";
+  const endpointFilterLabel = endpointFilter === "all"
+    ? translate("All endpoints")
+    : (() => {
+      const entry = endpointSummary.find((item) => item.url === endpointFilter);
+      if (!entry) return translate("All endpoints");
+      return `URL ${entry.index} · ${entry.label}`;
+    })();
+  const endpointFilterOptions = [
+    { value: "all", label: `${translate("All endpoints")} · ${connections.length}` },
+    ...endpointSummary.map((entry) => ({
+      value: entry.url,
+      label: `URL ${entry.index} · ${entry.label} · ${entry.count}`,
+    })),
+  ];
+  const visibleConnections = endpointFilter === "all"
+    ? connections
+    : connections.filter((conn) => connectionBaseUrlOf(conn).replace(/\/+$/, "").toLowerCase() === endpointFilter.replace(/\/+$/, "").toLowerCase());
+  const connectionPageCount = Math.max(1, Math.ceil(visibleConnections.length / 25));
   const currentConnectionPage = Math.min(connectionsPage, connectionPageCount);
   const connectionOffset = (currentConnectionPage - 1) * 25;
+  const endpointFilterControl = nodeBaseUrlList.length > 1 ? (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="material-symbols-outlined shrink-0 text-[15px] text-[var(--t-dim)]">filter_alt</span>
+      <AntaresSelect
+        value={endpointFilter}
+        onChange={(e) => {
+          setEndpointFilterKey(e.target.value);
+          setConnectionsPage(1);
+        }}
+        ariaLabel={translate("Filter by endpoint")}
+        buttonClassName="h-8 min-w-0 text-[11px]"
+        options={endpointFilterOptions}
+        portal
+        maxVisible={10}
+      />
+    </div>
+  ) : null;
+
 
   const connectionsList = (
     <>
     <div className="flex min-w-0 flex-col gap-2">
-      {connections
+      {visibleConnections
         .slice(connectionOffset, connectionOffset + 25).map((conn, pageIndex) => {
           const index = connectionOffset + pageIndex;
           return (
@@ -1543,7 +1620,6 @@ function ProviderDetail({ providerId }) {
           </div>
         ); })}
     </div>
-    <ModelListPagination page={currentConnectionPage} totalPages={connectionPageCount} onPageChange={setConnectionsPage} />
     </>
   );
 
@@ -2266,10 +2342,15 @@ function ProviderDetail({ providerId }) {
 
       <RouterModProxyCard providerId={providerId} />
 
-      {}
-      {providerId === "freepi" ? (
-        <FreePiConnectCard providerId={providerId} />
-      ) : isFreeNoAuth ? (
+      {providerId === "freepi" && (
+        <FreePiOAuthModal
+          isOpen={showFreePiModal}
+          onSuccess={handleFreePiAuthSuccess}
+          onClose={() => setShowFreePiModal(false)}
+        />
+      )}
+
+      {isFreeNoAuth && providerId !== "freepi" ? (
         <NoAuthProxyCard providerId={providerId} />
       ) : (
         <AntaresPanel
@@ -2428,10 +2509,13 @@ function ProviderDetail({ providerId }) {
                 />
                 <span className="ml-auto font-mono text-[10.5px] text-[var(--t-dim)]">
                   {selectedConnectionIds.length
-                    ? `${selectedConnectionIds.length} / ${connections.length}`
-                    : `${connections.length}`}
+                    ? `${selectedConnectionIds.length} / ${visibleConnections.length}`
+                    : `${visibleConnections.length}`}
                 </span>
               </div>
+              {endpointFilterControl && (
+                <div className="mb-2 px-1">{endpointFilterControl}</div>
+              )}
               <div className="an-conn-list scrollbar-none mt-2 max-h-[520px] overflow-y-auto pr-0.5">
                 {connectionsList}
               </div>

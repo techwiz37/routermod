@@ -121,3 +121,6 @@ free-proxy-list.txt
 
 __pycache__/
 *.pyc
+
+# crash dumps
+core.*

@@ -80,7 +80,24 @@ export const QUOTA_AUTOPING_CONFIG = {
       pingInstructions: "Reply with OK.",
       pingReasoningEffort: "none",
     },
+    antigravity: {
+      settingsKey: "antigravityAutoPing",
+      // Antigravity quotas are per model family; "auto" pings when the
+      // exhausted quota with the earliest reset comes due.
+      quotaKey: "auto",
+      minPingIntervalMs: 600000,
+      pingModel: "gemini-3.8-flash-low",
+      pingText: "hi",
+    },
   },
+};
+
+export const SOLANA_MODEL_SYNC_CONFIG = {
+  provider: "solana",
+  providerAlias: "sol",
+  intervalMs: 10 * 60 * 1000,
+  initialDelayMs: 30 * 1000,
+  fetchTimeoutMs: 8000,
 };
 
 export const TOKENHARBOR_HEALTH_CONFIG = {

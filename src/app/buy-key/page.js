@@ -40,6 +40,8 @@ const COPY = {
     creating: "Creating invoice…",
     packageHint:
       "The invoice amount comes from the package you pick. The QR code is the merchant's static QRIS.",
+    usageWarning: "By purchasing a key, you confirm that you know how to use the API. API documentation is available after you sign in to the key dashboard.",
+    dashboardLink: "Key Dashboard",
 
     invoiceTitle: "Payment invoice",
     invoiceSubtitleEmpty: "Create an invoice to see the QR code.",
@@ -50,7 +52,7 @@ const COPY = {
     tokens: "Tokens",
     unlimited: "Unlimited",
     paygBalance: "balance",
-    paygNote: "No expiry — deducted per request",
+    paygNote: "No expiry, balance deducted per request",
     planLabel: "Plan",
     paygLabel: "Pay As You Go",
     paygBalanceLabel: "Balance",
@@ -146,6 +148,8 @@ const COPY = {
     creating: "Membuat invoice…",
     packageHint:
       "Nominal invoice mengikuti paket yang dipilih. Kode QR adalah QRIS statis milik merchant.",
+    usageWarning: "Dengan membeli key, kamu menyatakan sudah mengetahui cara menggunakan API. Dokumentasi API tersedia setelah kamu login ke dashboard key.",
+    dashboardLink: "Dashboard Key",
 
     invoiceTitle: "Invoice pembayaran",
     invoiceSubtitleEmpty: "Buat invoice untuk melihat kode QR.",
@@ -156,7 +160,7 @@ const COPY = {
     tokens: "Token",
     unlimited: "Unlimited",
     paygBalance: "saldo",
-    paygNote: "Tanpa kedaluwarsa — dipotong per request",
+    paygNote: "Tanpa kedaluwarsa, saldo dipotong per request",
     planLabel: "Plan",
     paygLabel: "Bayar Sesuai Pemakaian",
     paygBalanceLabel: "Saldo",
@@ -523,6 +527,13 @@ export default function BuyKeyPage() {
               <span className="lf-feature-chip"><span className="material-symbols-outlined lf-feature-icon" aria-hidden="true">event</span>{validity}</span>
             </div>
           </section>
+
+          <AntaresNotice variant="warn" icon="warning" className="buy-key-notice">
+            <p>
+              {t.usageWarning}{" "}
+              <a href="https://ai.toolwiz.id/buy-key">{t.dashboardLink}</a>
+            </p>
+          </AntaresNotice>
 
           {notice && (
             <AntaresNotice

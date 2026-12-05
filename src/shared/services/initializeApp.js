@@ -77,6 +77,11 @@ export async function initializeApp() {
 }
 
 async function runHeavyStartup() {
+  if (process.env.ROUTERMOD_DEV_SAFE_MODE === "1") {
+    console.log("[InitApp] dev safe mode enabled — background startup skipped");
+    return;
+  }
+
   await cleanupProviderConnections();
   
   startExpiredKeysCleanup();
@@ -142,6 +147,10 @@ async function runHeavyStartup() {
   import("@/sse/services/backgroundCookieRefresh.js")
     .then(({ startBackgroundCookieRefresh }) => startBackgroundCookieRefresh())
     .catch((e) => console.log("[BackgroundCookieRefresh] scheduler start failed:", e.message));
+
+  import("@/shared/services/paymentSettlementScheduler.js")
+    .then(({ startPaymentSettlementScheduler }) => startPaymentSettlementScheduler())
+    .catch((e) => console.log("[PaymentSettlement] scheduler start failed:", e.message));
 }
 
 function hasQuotaAutoPingEnabled(settings) {

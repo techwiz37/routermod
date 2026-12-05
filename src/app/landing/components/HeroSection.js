@@ -10,12 +10,12 @@ import { useLandingT } from "../LandingLocaleContext";
 const PROVIDERS = [
   { id: "openai", name: "OpenAI", image: "/providers/openai.png" },
   { id: "anthropic", name: "Anthropic", image: "/providers/anthropic.png" },
-  { id: "gemini", name: "Gemini", image: "/providers/gemini.png" },
-  { id: "deepseek", name: "DeepSeek", image: "/providers/deepseek.png" },
+  { id: "gemini", name: "Gemini", image: "/providers/landing/gemini-40.webp" },
+  { id: "deepseek", name: "DeepSeek", image: "/providers/landing/deepseek-40.webp" },
   { id: "grok", name: "Grok", image: "/providers/xai.png" },
-  { id: "copilot", name: "Copilot", image: "/providers/copilot.png" },
-  { id: "groq", name: "Groq", image: "/providers/groq.png" },
-  { id: "ollama", name: "Ollama", image: "/providers/ollama.png" },
+  { id: "copilot", name: "Copilot", image: "/providers/landing/copilot-40.webp" },
+  { id: "groq", name: "Groq", image: "/providers/landing/groq-40.webp" },
+  { id: "ollama", name: "Ollama", image: "/providers/landing/ollama-40.webp" },
 ];
 
 export default function HeroSection() {

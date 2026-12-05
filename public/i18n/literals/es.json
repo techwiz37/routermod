@@ -207,5 +207,8 @@
   "Stop Testing...": "Stopping...",
   "Test Selesai": "Test Complete",
   "Use 5–128 characters: letters, numbers, hyphens (-), or underscores (_). The rmod- prefix is optional. Avoid easily guessed words.": "Use de 5 a 128 caracteres: letras, números, guiones (-) o guiones bajos (_). El prefijo rmod- es opcional. Evite palabras fáciles de adivinar.",
-  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "La clave API debe tener 5–128 caracteres y contener solo letras, números, guiones (-) o guiones bajos (_)."
+  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "La clave API debe tener 5–128 caracteres y contener solo letras, números, guiones (-) o guiones bajos (_).",
+  "Bulk added keys will use endpoint": "Las claves añadidas en masa usarán el endpoint",
+  "All endpoints": "Todos los endpoints",
+  "Filter by endpoint": "Filtrar por endpoint"
 }

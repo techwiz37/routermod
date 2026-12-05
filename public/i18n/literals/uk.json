@@ -207,5 +207,8 @@
   "Stop Testing...": "Stopping...",
   "Test Selesai": "Test Complete",
   "Use 5–128 characters: letters, numbers, hyphens (-), or underscores (_). The rmod- prefix is optional. Avoid easily guessed words.": "Використовуйте 5–128 символів: літери, цифри, дефіси (-) або підкреслення (_). Префікс rmod- необов'язковий. Уникайте слів, які легко вгадати.",
-  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "Ключ API має містити від 5 до 128 символів і складатися лише з літер, цифр, дефісів (-) або підкреслень (_)."
+  "The API key must be 5–128 characters and contain only letters, numbers, hyphens (-), or underscores (_).": "Ключ API має містити від 5 до 128 символів і складатися лише з літер, цифр, дефісів (-) або підкреслень (_).",
+  "Bulk added keys will use endpoint": "Масово додані ключі використовуватимуть endpoint",
+  "All endpoints": "Усі endpoint",
+  "Filter by endpoint": "Фільтр за endpoint"
 }

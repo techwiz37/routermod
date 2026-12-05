@@ -247,6 +247,7 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
 
     setSaving(false);
     setBulkProgress(null);
+
     addNotification({
       type: failed === 0 ? "success" : success > 0 ? "info" : "error",
       title: "Bulk Add Selesai",
@@ -318,6 +319,15 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
           </div>
         )}
 
+        {isCompatible && !showEndpointSelect && compatibleBaseUrls.length === 1 && (
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-medium text-[var(--t-ink)]">{translate("Endpoint")}</label>
+            <div className="rounded-lg border border-[var(--t-line)] bg-[var(--t-raised)] px-3 py-2 font-mono text-xs text-text-muted">
+              {compatibleBaseUrls[0]}
+            </div>
+          </div>
+        )}
+
         {mode === "bulk" && (
           <div className="flex flex-col gap-3">
             <p className="text-xs text-text-muted">
@@ -328,6 +338,11 @@ export default function AddApiKeyModal({ isOpen, provider, providerName, isCompa
                   : <>One key per line. Format: <code>name|apiKey</code> or just <code>apiKey</code> (auto-named by index).</>
               }
             </p>
+            {isCompatible && selectedBaseUrl && (
+              <p className="text-xs text-text-muted">
+                {translate("Bulk added keys will use endpoint")} <code className="font-mono text-[var(--t-ink)]">{selectedBaseUrl}</code>
+              </p>
+            )}
             <textarea
               className="w-full rounded border border-accent/30 bg-sidebar p-2 text-sm font-mono resize-y min-h-[140px] focus:outline-none focus:ring-1 focus:ring-primary"
               placeholder={bulkPlaceholder}

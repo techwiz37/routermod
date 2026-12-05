@@ -11,6 +11,12 @@ export function PageReadyProvider({ children }) {
   const pathname = usePathname();
   const [state, setState] = useState({ path: pathname, ids: new Set() });
 
+  useEffect(() => {
+    if (pathname === "/landing") return;
+    window.__routermodHydrated = true;
+    window.dispatchEvent(new Event("routermod:hydrated"));
+  }, [pathname]);
+
   const register = useCallback(() => {
     const id = ++nextId;
     setState((prev) => {

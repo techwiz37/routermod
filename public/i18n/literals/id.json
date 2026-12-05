@@ -2486,6 +2486,8 @@
   "Most used models and keys across the router.": "Model dan key yang paling banyak dipakai di seluruh router.",
   "Top 10 models by total requests.": "10 model teratas berdasarkan total request.",
   "Top 10 keys by total requests, excluding the admin key.": "10 key teratas berdasarkan total request, tanpa key admin.",
+  "Top 10 models by total tokens.": "10 model teratas berdasarkan total token.",
+  "Top 10 keys by total tokens, excluding the admin key.": "10 key teratas berdasarkan total token, tanpa key admin.",
   "Unknown key": "Key tidak dikenal",
   "Key": "Key",
   "No model usage recorded yet.": "Belum ada pemakaian model yang tercatat.",
@@ -2756,5 +2758,8 @@
   "balance": "saldo",
   "Showing {from}–{to} of {total} keys": "Menampilkan {from}–{to} dari {total} key",
   "Per page": "Per halaman",
-  "Keys per page": "Key per halaman"
+  "Keys per page": "Key per halaman",
+  "Bulk added keys will use endpoint": "Key yang ditambahkan massal akan memakai endpoint",
+  "All endpoints": "Semua endpoint",
+  "Filter by endpoint": "Filter berdasarkan endpoint"
 }

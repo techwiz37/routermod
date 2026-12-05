@@ -285,7 +285,7 @@ async function startBot() {
             await sendModelsResult(chatJid, result);
           }
         } else {
-          await sendKeysResult(chatJid, await buildKeysReport());
+          await sendKeysResult(chatJid, await buildKeysReport(query));
         }
       } catch (error) {
         log.error(`${command} failed: ${error.message}`);
@@ -360,8 +360,27 @@ async function requestPairing(number, fresh) {
     throw new ControlError(409, "An existing WhatsApp session is active. Use a fresh session to replace it.");
   }
   if (!pairingReady) {
-    try { await waitWithTimeout(socketReadyPromise, 15000); }
-    catch { throw new ControlError(503, "WhatsApp is not ready to pair yet. Try again shortly."); }
+    // `auth_qr` / `auth_pairing_required` only fire once the server sends QR
+    // refs, which can lag behind the actual handshake. Pairing codes are
+    // valid as soon as the comms socket is connected with unregistered
+    // credentials, so poll the live client state instead of relying solely
+    // on the QR events.
+    const deadline = Date.now() + 30_000;
+    while (!pairingReady && Date.now() < deadline) {
+      const state = sock?.getState?.();
+      if (!sock) throw new ControlError(503, "WhatsApp bot is starting. Try again shortly.");
+      if (state?.connected && !state?.registered) break;
+      if (state?.registered) {
+        throw new ControlError(409, "An existing WhatsApp session is active. Use a fresh session to replace it.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (!pairingReady) {
+      const state = sock?.getState?.();
+      if (!(state?.connected && !state?.registered)) {
+        throw new ControlError(503, "WhatsApp is not ready to pair yet. Try again shortly.");
+      }
+    }
   }
   if (pairingInFlight || Date.now() < Math.max(nextPairingAt, rateLimitedUntil)) {
     const minutes = Math.ceil((Math.max(nextPairingAt, rateLimitedUntil) - Date.now()) / 60000);
@@ -427,25 +446,38 @@ async function routerApi(pathname) {
   return response.json();
 }
 
+// Probe exactly like the dashboard "Live Models" feature
+// (/api/public/live-models): a real chat completion through the gateway,
+// marked as an internal model test so it never consumes key rate windows.
 async function probeModel(id) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
+  const start = Date.now();
   try {
-    const response = await fetch(`http://127.0.0.1:${ROUTER_PORT}/api/models/test`, {
+    const response = await fetch(`http://127.0.0.1:${ROUTER_PORT}/v1/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "x-routermod-model-test": "1",
         "x-9r-cli-token": routerCliToken(),
       },
-      body: JSON.stringify({ model: id, kind: "llm" }),
+      body: JSON.stringify({
+        model: id,
+        messages: [{ role: "user", content: "Reply with OK." }],
+        max_tokens: 32,
+        temperature: 0,
+        stream: false,
+      }),
       signal: controller.signal,
     });
-    const data = await response.json().catch(() => ({}));
-    if (data?.ok === true && response.ok && Number.isFinite(data.latencyMs)) {
-      return { ms: Math.round(data.latencyMs) };
-    }
-    if (data?.ok === false || !response.ok) {
-      return { error: `E${data?.status || response.status}` };
+    const raw = await response.text();
+    let parsed = null;
+    try { parsed = raw ? JSON.parse(raw) : null; } catch {}
+    const content = parsed?.choices?.[0]?.message?.content ?? parsed?.choices?.[0]?.text ?? parsed?.response;
+    const ok = response.ok && (typeof content === "string" ? content.trim().length > 0 : parsed?.choices?.length > 0);
+    if (ok) return { ms: Date.now() - start };
+    if (parsed?.error || !response.ok) {
+      return { error: `E${parsed?.error?.status || response.status}` };
     }
     return { error: "err" };
   } catch {
@@ -742,7 +774,7 @@ function formatExpiry(value) {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-async function buildKeysReport() {
+async function buildKeysReport(query = "") {
   const [{ keys }, { totals }] = await Promise.all([
     routerApi("/api/keys"),
     routerApi("/api/automate/key-usage"),
@@ -752,30 +784,41 @@ async function buildKeysReport() {
     return { chunks: ["*API KEYS ROBOTMOD*\n\n_Belum ada API key._"], items: [], title };
   }
 
+  const needle = String(query || "").trim().toLowerCase();
   const usage = totals || {};
-  const items = keys.map((key, index) => {
-    const total = usage[key.key] || { requests: 0, tokens: 0 };
-    const limits = [];
-    if (key.dailyLimit) limits.push(`${formatCount(key.dailyLimit)}/hari`);
-    if (key.hourLimit) limits.push(`${formatCount(key.hourLimit)}/jam`);
-    if (key.minuteLimit) limits.push(`${formatCount(key.minuteLimit)}/menit`);
-    if (key.monthLimit) limits.push(`${formatCount(key.monthLimit)}/bulan`);
-    if (key.tokensPerMinuteLimit) limits.push(`${formatCount(key.tokensPerMinuteLimit)} token/menit`);
-    return {
-      index: index + 1,
-      name: key.name || "Tanpa nama",
-      masked: maskKey(key.key),
-      status: key.isActive ? "Aktif" : "Nonaktif",
-      active: !!key.isActive,
-      limits: limits.length ? limits.join(" · ") : "tidak ada",
-      tokenLimit: key.tokenLimit ? formatCompact(key.tokenLimit) : "-",
-      expiry: formatExpiry(key.expiresAt),
-      tokens: `${formatCompact(total.tokens)}/${key.tokenLimit ? formatCompact(key.tokenLimit) : "∞"}`,
-      requests: formatCount(total.requests),
-    };
-  });
+  const items = keys
+    .map((key, index) => {
+      const total = usage[key.key] || { requests: 0, tokens: 0 };
+      const limits = [];
+      if (key.dailyLimit) limits.push(`${formatCount(key.dailyLimit)}/hari`);
+      if (key.hourLimit) limits.push(`${formatCount(key.hourLimit)}/jam`);
+      if (key.minuteLimit) limits.push(`${formatCount(key.minuteLimit)}/menit`);
+      if (key.monthLimit) limits.push(`${formatCount(key.monthLimit)}/bulan`);
+      if (key.tokensPerMinuteLimit) limits.push(`${formatCount(key.tokensPerMinuteLimit)} token/menit`);
+      return {
+        index: index + 1,
+        name: key.name || "Tanpa nama",
+        masked: maskKey(key.key),
+        status: key.isActive ? "Aktif" : "Nonaktif",
+        active: !!key.isActive,
+        limits: limits.length ? limits.join(" · ") : "tidak ada",
+        tokenLimit: key.tokenLimit ? formatCompact(key.tokenLimit) : "-",
+        expiry: formatExpiry(key.expiresAt),
+        tokens: `${formatCompact(total.tokens)}/${key.tokenLimit ? formatCompact(key.tokenLimit) : "∞"}`,
+        requests: formatCount(total.requests),
+      };
+    })
+    // List by key name: sort alphabetically, and when a query is given
+    // (`.keys <nama>`) only keep keys whose name matches it.
+    .filter((item) => !needle || item.name.toLowerCase().includes(needle))
+    .sort((a, b) => a.name.localeCompare(b.name, "id", { numeric: true }))
+    .map((item, index) => ({ ...item, index: index + 1 }));
 
-  const lines = ["*API KEYS ROUTERMOD*", `_Total ${keys.length} key_`, ""];
+  if (needle && items.length === 0) {
+    return { chunks: [`*API KEYS ROUTERMOD*\n\n_Tidak ada key dengan nama "${query.trim()}"._`], items: [], title };
+  }
+
+  const lines = ["*API KEYS ROUTERMOD*", `_Total ${items.length} key_`, ""];
   for (const item of items) {
     lines.push(`${item.index}. *${item.name}*`);
     lines.push(`> ${item.masked} · ${item.status}`);
@@ -1177,6 +1220,29 @@ function createControlServer() {
 }
 
 newControllerReady();
+
+// Single-instance guard: two bot processes sharing the same session database
+// corrupt each other's state. If a live bot already holds the lock, exit
+// immediately (the old supervisor may respawn us — we just exit again).
+{
+  const LOCK_FILE = join(BASE, "bot.lock");
+  const pidIsLiveBot = (pid) => {
+    if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
+    try {
+      const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+      return cmd.includes("whatsapp-bot.mjs");
+    } catch { return false; }
+  };
+  mkdirSync(BASE, { recursive: true, mode: 0o700 });
+  let holder = 0;
+  try { holder = Number.parseInt(readFileSync(LOCK_FILE, "utf8").trim(), 10) || 0; } catch {}
+  if (pidIsLiveBot(holder)) {
+    log.info(`another bot (pid=${holder}) already owns the session; exiting`);
+    process.exit(0);
+  }
+  writeFileSync(LOCK_FILE, String(process.pid));
+}
+
 createControlServer();
 {
   const db = getQueueDb();
