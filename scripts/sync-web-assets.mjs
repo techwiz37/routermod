@@ -9,8 +9,9 @@ if (!existsSync(target)) {
   console.log("[sync-web-assets] target tidak ada, dilewati");
   process.exit(0);
 }
-const standalone = join(process.cwd(), ".next", "standalone");
-const staticSrc = join(standalone, ".next", "static");
+const distDir = process.env.NEXT_DIST_DIR || ".next";
+const standalone = join(process.cwd(), distDir, "standalone");
+const staticSrc = join(standalone, distDir, "static");
 const publicSrc = join(standalone, "public");
 if (existsSync(staticSrc)) {
   mkdirSync(join(target, "_next"), { recursive: true });

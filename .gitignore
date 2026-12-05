@@ -16,6 +16,10 @@
 # next.js
 /.next/
 /.next-cli-build/
+/.next-green/
+/.routermod-deploy/
+/.routermod-gateway.json
+/.routermod-gateway.json.tmp
 /out/
 cli/.build-home/
 product

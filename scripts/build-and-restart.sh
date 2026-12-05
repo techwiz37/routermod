@@ -1,22 +1,18 @@
 #!/bin/bash
-
-
+# Build the project and restart it without disconnecting API users.
+#
+# The app runs on a blue/green pair behind the stable gateway on the public
+# port, so a plain `pm2 restart routermod` would kill in-flight requests (and
+# `routermod` no longer exists as an app name). scripts/deploy.mjs builds into
+# the idle slot, health-checks it, then switches the gateway and retires the
+# old slot after it drains.
 set -e
 
-echo "🔨 Starting build process..."
-npm run build
+cd "$(dirname "$0")/.."
+
+echo "🔨 Building into the idle slot..."
+node scripts/deploy.mjs
 
 echo ""
-echo "⏳ Waiting 10 seconds for AI agent to complete..."
-for i in {10..1}; do
-  echo "   $i..."
-  sleep 1
-done
-
-echo ""
-echo "🔄 Restarting PM2 routermod..."
-pm2 restart routermod
-
-echo ""
-echo "✅ Done! Server restarted successfully."
-pm2 status routermod
+echo "✅ Done! Public port stayed up during the deploy."
+pm2 list

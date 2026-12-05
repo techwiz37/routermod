@@ -6,8 +6,11 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { pathToFileURL } = require("url");
 
-const APP_PORT = "1337";
-const APP_HOSTNAME = "0.0.0.0";
+// A reverse gateway (scripts/routermod-gateway.mjs) owns the public port and
+// forwards to this process on a private port, so the same build can run on an
+// alternate port during a zero-downtime deploy.
+const APP_PORT = String(process.env.ROUTERMOD_APP_PORT || process.env.PORT || "1337");
+const APP_HOSTNAME = process.env.ROUTERMOD_APP_HOST || "0.0.0.0";
 process.env.PORT = APP_PORT;
 process.env.HOSTNAME = APP_HOSTNAME;
 
@@ -15,6 +18,67 @@ const origCreate = http.createServer.bind(http);
 
 const PEER_TOKEN = crypto.randomBytes(24).toString("hex");
 process.env.NINEROUTER_PEER_TOKEN = PEER_TOKEN;
+
+// Servers created by Next are registered here so a SIGTERM from the deploy
+// script stops accepting new requests but lets in-flight (including streaming)
+// responses finish before the process exits.
+const liveServers = [];
+const shutdownTasks = [];
+let shuttingDown = false;
+
+function registerServer(server) {
+  liveServers.push(server);
+}
+
+function registerShutdownTask(task) {
+  shutdownTasks.push(task);
+}
+
+function runShutdownTasks() {
+  for (const task of shutdownTasks.splice(0)) {
+    try {
+      task();
+    } catch {}
+  }
+}
+
+function gracefulShutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  const graceMs = Number(process.env.ROUTERMOD_SHUTDOWN_GRACE_MS || 900000);
+  const force = setTimeout(() => {
+    runShutdownTasks();
+    process.exit(0);
+  }, graceMs);
+  if (force.unref) force.unref();
+
+  let pending = liveServers.length;
+  const finish = () => {
+    pending -= 1;
+    if (pending > 0) return;
+    clearTimeout(force);
+    runShutdownTasks();
+    process.exit(0);
+  };
+
+  if (pending === 0) {
+    clearTimeout(force);
+    runShutdownTasks();
+    process.exit(0);
+    return;
+  }
+  for (const server of liveServers) {
+    try {
+      if (typeof server.closeIdleConnections === "function") server.closeIdleConnections();
+      server.close(finish);
+    } catch {
+      finish();
+    }
+  }
+}
+
+process.on("SIGTERM", gracefulShutdown);
+process.on("SIGINT", gracefulShutdown);
 
 let backgroundRefreshStarted = false;
 let backgroundHealthStarted = false;
@@ -175,8 +239,8 @@ async function spawnSolanaBridge() {
   const hasXvfb = process.env.SOLANA2API_HEADLESS !== "1"
     && (fs.existsSync("/usr/bin/xvfb-run") || fs.existsSync("/usr/local/bin/xvfb-run"));
   const child = hasXvfb
-    ? spawn("xvfb-run", ["-a", cfg.python, cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false })
-    : spawn(cfg.python, [cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false, env: { ...process.env, SOLANA2API_HEADLESS: "1" } });
+    ? spawn("xvfb-run", ["-a", cfg.python, cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false, windowsHide: true })
+    : spawn(cfg.python, [cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false, env: { ...process.env, SOLANA2API_HEADLESS: "1" }, windowsHide: true });
   solanaBridgeChild = child;
   console.log(`[SolanaBridge] starting ${cfg.script} (pid ${child.pid || "?"})`);
   child.on("error", (err) => console.error("[SolanaBridge] spawn failed:", err.message));
@@ -283,6 +347,7 @@ async function spawnFreepiBridge() {
         cwd: path.dirname(fleet),
         stdio: "ignore",
         detached: false,
+        windowsHide: true,
         env: {
           ...process.env,
           FREEPI_SESSIONS: [process.env.ROUTERMOD_FREEPI_DB_SESSIONS, process.env.FREEPI_SESSIONS]
@@ -296,6 +361,7 @@ async function spawnFreepiBridge() {
         cwd: path.dirname(cfg.binary),
         stdio: "ignore",
         detached: false,
+        windowsHide: true,
         env: { ...process.env, FREEPI_TOKEN: freepiFirstToken() || "" },
       });
   freepiBridgeChild = child;
@@ -444,6 +510,7 @@ http.createServer = (...args) => {
     return handler(req, res);
   };
   const server = origCreate(...rest, wrapped);
+  registerServer(server);
   server.once("listening", () => {
     startBackgroundTokenRefreshFromCustomServer();
     startBackgroundConnectionHealthFromCustomServer();
@@ -455,8 +522,9 @@ http.createServer = (...args) => {
     freepiBridgePollTimer = setInterval(() => { startFreepiBridgeSupervisor(); }, 10000);
     if (freepiBridgePollTimer.unref) freepiBridgePollTimer.unref();
     const stopBridges = () => { stopSolanaBridgeSupervisor(); stopFreepiBridgeSupervisor(); };
-    process.once("SIGINT", stopBridges);
-    process.once("SIGTERM", stopBridges);
+    // Bridges stay alive until the last in-flight response finishes so a
+    // restart does not break an active stream that still needs the bridge.
+    registerShutdownTask(stopBridges);
     process.once("exit", stopBridges);
   });
   const origEmit = server.emit;
@@ -507,15 +575,32 @@ http.createServer = (...args) => {
 };
 
 if (require.main === module) {
-  const standaloneCustom = path.join(__dirname, ".next", "standalone", "custom-server.js");
+  // Running from a standalone bundle: server.js sits beside this wrapper and
+  // already embeds the build's own dist directory (which may be .next-green
+  // for a blue/green slot). Load it directly so no `next start` lookup of a
+  // hard-coded .next directory can fail.
+  const bundledServer = path.join(__dirname, "server.js");
+  if (fs.existsSync(bundledServer) && fs.existsSync(path.join(__dirname, "node_modules", "next"))) {
+    process.env.NODE_ENV = process.env.NODE_ENV || "production";
+    require(bundledServer);
+    return;
+  }
+  const distDir = process.env.NEXT_DIST_DIR || ".next";
+  const standaloneCustom = path.join(__dirname, distDir, "standalone", "custom-server.js");
   if (fs.existsSync(standaloneCustom)) {
     const { spawn } = require("child_process");
     const child = spawn(process.execPath, [standaloneCustom, ...process.argv.slice(2)], {
       stdio: "inherit",
-      env: { ...process.env, PORT: APP_PORT, HOSTNAME: APP_HOSTNAME },
+      env: { ...process.env, PORT: APP_PORT, HOSTNAME: APP_HOSTNAME, ROUTERMOD_APP_PORT: APP_PORT },
       cwd: __dirname,
       windowsHide: true,
     });
+    // Keep the wrapper alive until the real server finishes draining.
+    const forward = (signal) => {
+      try { child.kill(signal); } catch {}
+    };
+    process.once("SIGTERM", () => forward("SIGTERM"));
+    process.once("SIGINT", () => forward("SIGINT"));
     child.on("exit", (code) => process.exit(code ?? 0));
     return;
   }

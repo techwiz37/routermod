@@ -283,13 +283,25 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   }
 
   if (provider === "freepi" || provider === "fr") {
-    const visionResult = await prepareFreePiImages(translatedBody);
-    if (visionResult.error) {
-      trackPendingRequest(model, provider, connectionId, false, true);
-      return createErrorResult(visionResult.status || HTTP_STATUS.BAD_GATEWAY, visionResult.error);
+    // FreePi chat is text-only. Images are described by a vision-capable
+    // RouterMod model (see services/internalVision.js) and the description is
+    // injected as text. This never fails the request: when vision is
+    // unavailable the image is replaced with a note so the chat continues.
+    const result = await prepareFreePiImages(translatedBody, { bestEffort: true, internalVision: true });
+    if (result.error) {
+      log?.warn?.("MODALITY", `FreePi image preprocessing degraded: ${result.error}`);
     }
-    if (visionResult.count) {
-      log?.info?.("MODALITY", `FreePi read ${visionResult.count} image attachment(s) via /tools/vision`);
+    for (const reason of result.degraded || []) {
+      log?.warn?.("MODALITY", `FreePi image fallback: ${reason}`);
+    }
+    if (result.count) {
+      const described = result.count - (result.degraded?.length || 0);
+      log?.info?.(
+        "MODALITY",
+        described > 0
+          ? `FreePi read ${described} image attachment(s) via internal vision`
+          : `FreePi attached ${result.count} image attachment(s) without a description`,
+      );
     }
   }
 

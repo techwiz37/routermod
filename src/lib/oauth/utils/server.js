@@ -877,16 +877,17 @@ let antigravityProxyPort = null;
 let antigravitySession = null;
 
 const ANTIGRAVITY_PROXY_TIMEOUT_MS = 300000;
+// The Antigravity desktop OAuth client has exactly one registered redirect URI:
+// http://localhost:51121/oauth-callback. Google rejects any other value with
+// "Error 400: redirect_uri_mismatch", so the callback listener must use this
+// fixed host, port, and path regardless of how the dashboard is visited.
+const ANTIGRAVITY_CALLBACK_PORT = 51121;
+const ANTIGRAVITY_CALLBACK_PATH = "/oauth-callback";
 
-// Callback follows the domain the user is visiting: loopback visits use the local
-// proxy server, public-domain visits use the app's own /callback route.
-function antigravityCallbackUrl(requestOrigin, port) {
-  const origin = String(requestOrigin || "").trim().replace(/\/+$/, "");
-  if (origin && /^https?:\/\//i.test(origin) && !isLoopbackOrigin(origin)) {
-    return `${origin}/callback`;
-  }
-  return `http://127.0.0.1:${port}/callback`;
+function antigravityCallbackUrl() {
+  return `http://localhost:${ANTIGRAVITY_CALLBACK_PORT}${ANTIGRAVITY_CALLBACK_PATH}`;
 }
+
 
 export function registerAntigravitySession({ state, codeVerifier, redirectUri }) {
   if (!state || !codeVerifier || !redirectUri) return false;
@@ -907,14 +908,17 @@ export function clearAntigravitySession(state) {
 export function startAntigravityProxy(requestOrigin = null) {
   return new Promise((resolve) => {
     if (antigravityProxyServer) {
-      const callbackUrl = antigravityCallbackUrl(requestOrigin, antigravityProxyPort);
-      resolve({ success: true, port: antigravityProxyPort, callbackUrl });
+      resolve({ success: true, port: antigravityProxyPort, callbackUrl: antigravityCallbackUrl() });
       return;
     }
 
     const server = http.createServer(async (req, res) => {
       const url = new URL(req.url, "http://localhost");
-      if (url.pathname !== "/callback" && url.pathname !== "/antigravity/callback") {
+      if (
+        url.pathname !== ANTIGRAVITY_CALLBACK_PATH
+        && url.pathname !== "/callback"
+        && url.pathname !== "/antigravity/callback"
+      ) {
         res.writeHead(404);
         res.end("Not found");
         return;
@@ -996,22 +1000,28 @@ export function startAntigravityProxy(requestOrigin = null) {
       }
     });
 
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(ANTIGRAVITY_CALLBACK_PORT, () => {
       antigravityProxyServer = server;
       antigravityProxyPort = server.address().port;
       antigravityProxyTimeout = setTimeout(() => stopAntigravityProxy(), ANTIGRAVITY_PROXY_TIMEOUT_MS);
       console.log(`[antigravity oauth proxy] listening on port ${antigravityProxyPort}`);
-      const callbackUrl = antigravityCallbackUrl(requestOrigin, antigravityProxyPort);
       resolve({
         success: true,
         port: antigravityProxyPort,
-        callbackUrl,
+        callbackUrl: antigravityCallbackUrl(),
       });
     });
 
     server.on("error", (err) => {
       console.log("[antigravity oauth proxy] listen error:", err.message);
-      resolve({ success: false, reason: err.message });
+      const busy = err.code === "EADDRINUSE";
+      resolve({
+        success: false,
+        reason: busy
+          ? `Port ${ANTIGRAVITY_CALLBACK_PORT} is in use. Close the Antigravity IDE (or any app using that port) and retry.`
+          : err.message,
+        code: err.code || null,
+      });
     });
   });
 }

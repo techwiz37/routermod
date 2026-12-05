@@ -168,12 +168,18 @@ export const PROVIDER_CAPABILITIES = {
   // FreePi's chat endpoint is text-only. RouterMod reads images through the
   // bridge's /tools/vision endpoint before sending the request to chat.
   "freepi": {
-    "deepseek-v4.1-flash": { vision: false, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
-    "glm-5.3-flash": { vision: false, videoInput: false, pdf: false, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "glm-5.3-flash": { vision: true, videoInput: false, pdf: false, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash-1017-ultrafast": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash-abliterated": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4-pro": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
   },
   "fr": {
-    "deepseek-v4.1-flash": { vision: false, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
-    "glm-5.3-flash": { vision: false, videoInput: false, pdf: false, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "glm-5.3-flash": { vision: true, videoInput: false, pdf: false, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash-1017-ultrafast": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4.1-flash-abliterated": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
+    "deepseek-v4-pro": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
   },
   "commandcode": {
     "claude-haiku-5-5": { vision: true, reasoning: true, search: true, thinkingFormat: "commandcode", thinkingEffortSupported: true, contextWindow: 1000000, maxOutput: 128000 },

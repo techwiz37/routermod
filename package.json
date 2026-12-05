@@ -55,6 +55,8 @@
     "postbuild": "node scripts/copy-standalone-assets.mjs && node scripts/fix-standalone-alias.mjs && node scripts/sync-web-assets.mjs",
     "postbuild:bun": "node scripts/copy-standalone-assets.mjs && node scripts/fix-standalone-alias.mjs",
     "start": "node custom-server.js --port 1337",
+    "gateway": "node scripts/routermod-gateway.mjs",
+    "deploy": "node scripts/deploy.mjs",
     "dev:bun": "bun --bun next dev --webpack --port 1337",
     "build:bun": "bun --bun next build",
     "start:bun": "bun ./.next/standalone/custom-server.js",

@@ -70,6 +70,47 @@ test("FreePi reuses successful vision results and surfaces bridge errors", async
   assert.equal(failed.messages[0].content[1].type, "image_url");
 });
 
+test("FreePi injects the internal description when no bridge fetch is supplied", async () => {
+  const body = imageRequest();
+  body.messages[0].content[0].text = "Which colour dominates this picture?";
+  const result = await prepareFreePiImages(body, {
+    bridgeBaseUrl: "http://127.0.0.1:1/v1/chat/completions",
+    internalVision: true,
+    internalVisionImpl: async ({ question }) => {
+      assert.equal(question, "Which colour dominates this picture?");
+      return { text: "The dominant colour is red." };
+    },
+  });
+
+  assert.deepEqual(result, { count: 1 });
+  assert.equal(body.messages[0].content[1].type, "text");
+  assert.match(body.messages[0].content[1].text, /The dominant colour is red/);
+});
+
+test("FreePi falls back to an internal vision model when the bridge has no vision endpoint", async () => {
+  const body = imageRequest();
+  body.messages[0].content[0].text = "Which colour is the object in this picture?";
+  let bridgeCalls = 0;
+  const result = await prepareFreePiImages(body, {
+    fetchImpl: async () => {
+      bridgeCalls += 1;
+      return new Response(JSON.stringify({ endpoints: ["/v1/models"] }), { status: 404 });
+    },
+    internalVision: true,
+    internalVisionImpl: async ({ mediaType, imageBase64, question }) => {
+      assert.equal(mediaType, "image/png");
+      assert.equal(question, "Which colour is the object in this picture?");
+      assert.ok(imageBase64.length > 0);
+      return { text: "The object is red." };
+    },
+  });
+
+  assert.deepEqual(result, { count: 1 });
+  assert.equal(bridgeCalls, 1);
+  assert.equal(body.messages[0].content[1].type, "text");
+  assert.match(body.messages[0].content[1].text, /The object is red/);
+});
+
 test("FreePi advertises effective vision support for the bridged image path", () => {
   assert.equal(getCapabilitiesForModel("freepi", "gpt-oss-20b").vision, true);
   assert.equal(getCapabilitiesForModel("fr", "glm-5.3-flash").vision, true);

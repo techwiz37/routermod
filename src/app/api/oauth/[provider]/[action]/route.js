@@ -142,20 +142,22 @@ export async function GET(request, { params }) {
           return NextResponse.json({ error: `Failed to start callback server: ${proxyResult.reason}` }, { status: 500 });
         }
 
-        const state = crypto.randomUUID();
-        const codeVerifier = searchParams.get("code_verifier") || crypto.randomBytes(32).toString("base64url");
+        // The callback listener URL is fixed (registered with Google), and the
+        // authorization URL embeds the state/verifier that must be used again
+        // when the callback arrives. Reuse them instead of generating a
+        // separate state, otherwise the callback state never matches.
         const redirectUri = proxyResult.callbackUrl;
-
-        registerAntigravitySession({ state, codeVerifier, redirectUri });
-
         const authData = await generateAuthData(provider, redirectUri);
-        
+        const state = authData.state;
+
+        registerAntigravitySession({ state, codeVerifier: authData.codeVerifier, redirectUri });
+
         return NextResponse.json({
           state,
           authUrl: authData.authUrl,
           redirectUri,
           port: proxyResult.port,
-          codeVerifier,
+          codeVerifier: authData.codeVerifier,
           flowType: authData.flowType,
         });
       }
