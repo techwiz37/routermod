@@ -2,6 +2,7 @@ import { getApiKeyByKey, validateApiKey } from "@/lib/localDb";
 import { GET as listModels } from "@/app/api/v1/models/route";
 import { GET as listPublicModels } from "@/app/api/public/models/route";
 import { UPDATER_CONFIG } from "@/shared/constants/config";
+import { getConsistentMachineId } from "@/shared/utils/machineId";
 
 import { KEY_SESSION_COOKIE } from "@/lib/auth/keySession.js";
 
@@ -84,7 +85,17 @@ export async function GET(request) {
   }
 
   const startedAt = new Date().toISOString();
+  // Mark the probes as internal model tests so they do not consume the key's
+  // request windows (a full sweep is 100+ calls and would otherwise eat a
+  // member key's hourly limit for the rest of the hour).
+  let probeToken = "";
+  try { probeToken = await getConsistentMachineId("9r-cli-auth"); } catch {}
+  let keyLimitHit = null;
+
   const results = await mapLimit(ids, CONCURRENCY, async (id) => {
+    if (keyLimitHit) {
+      return { id, ok: false, skipped: true, latencyMs: 0, status: 429, error: keyLimitHit };
+    }
     const start = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -95,6 +106,7 @@ export async function GET(request) {
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${key}`,
+          ...(probeToken ? { "x-routermod-model-test": "1", "x-9r-cli-token": probeToken } : {}),
         },
         body: JSON.stringify({
           model: id,
@@ -110,12 +122,19 @@ export async function GET(request) {
       try { parsed = raw ? JSON.parse(raw) : null; } catch {}
       const content = parsed?.choices?.[0]?.message?.content ?? parsed?.choices?.[0]?.text ?? parsed?.response;
       const ok = res.ok && (typeof content === "string" ? content.trim().length > 0 : parsed?.choices?.length > 0);
+      const message = ok ? null : (parsed?.error?.message || parsed?.error || `HTTP ${res.status}`);
+      // When the visitor's key itself is out of requests, every further probe is
+      // a guaranteed 429: stop early and tell the page why instead of reporting
+      // "no live models".
+      if (!ok && res.status === 429 && /request limit|has been reached|per (hour|minute|day|month)/i.test(String(message))) {
+        keyLimitHit = String(message).slice(0, 240);
+      }
       return {
         id,
         ok,
         latencyMs: Date.now() - start,
         status: res.status,
-        error: ok ? null : (parsed?.error?.message || parsed?.error || `HTTP ${res.status}`),
+        error: ok ? null : message,
       };
     } catch (error) {
       const aborted = error?.name === "AbortError";
@@ -143,7 +162,7 @@ export async function GET(request) {
     })
     .sort((a, b) => a.id.localeCompare(b.id));
   const errors = results
-    .filter((result) => !result.ok)
+    .filter((result) => !result.ok && !result.skipped)
     .slice(0, 8)
     .map(({ id, error, status }) => ({ id, error, status }));
 
@@ -159,7 +178,9 @@ export async function GET(request) {
     total: ids.length,
     live,
     providers: liveProviders,
-    failed: results.length - live.length,
+    failed: results.filter((result) => !result.ok && !result.skipped).length,
+    skipped: results.filter((result) => result.skipped).length,
+    keyLimit: keyLimitHit ? { message: keyLimitHit, status: 429 } : null,
     errors,
   });
 }

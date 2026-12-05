@@ -39,6 +39,7 @@ import {
 } from "../config/contextGuard.js";
 import { KIRO_BODY_INVALID_MIN_TURNS, KIRO_BODY_INVALID_RETRY_PATTERNS } from "../config/kiroConstants.js";
 import { prefetchRemoteImages } from "../translator/concerns/prefetch.js";
+import { prepareFreePiImages } from "../services/freepiVision.js";
 import { defaultClaudeToolType, shouldDefaultClaudeToolType } from "../translator/concerns/toolCall.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { injectSystemPrompt } from "../rtk/systemInject.js";
@@ -86,6 +87,26 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     || model;
   const clientIp = clientRawRequest?.clientIp || null;
   const isHealthProbe = clientRawRequest?.headers?.["x-routermod-health-probe"] === "1";
+  // Trusted internal probes (dashboard model tests, live catalogue sweep) must not
+  // write usage rows: those rows are what the key hourly/daily windows count.
+  const isInternalProbe = clientRawRequest?.trustedDiagnostics === true;
+  // Loopback relays (a provider whose endpoint is this same router) must keep the
+  // probe marker, otherwise the inner hop is booked as a real request and eats
+  // the caller's request window.
+  const loopbackRelay = isInternalProbe
+    && /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])([:/]|$)/i.test(String(credentials?.providerSpecificData?.baseUrl || ""));
+  const effectiveProviderOverrides = loopbackRelay
+    ? {
+        ...(providerOverrides || {}),
+        headers: {
+          ...(providerOverrides?.headers || {}),
+          "x-routermod-model-test": "1",
+          ...(clientRawRequest?.headers?.["x-9r-cli-token"]
+            ? { "x-9r-cli-token": clientRawRequest.headers["x-9r-cli-token"] }
+            : {}),
+        },
+      }
+    : providerOverrides;
   const sessionSeed = (() => {
     try {
       return resolveSessionId({ headers: clientRawRequest?.headers, body, connectionId, scope: provider });
@@ -214,6 +235,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       }
     }
   }
+  if (provider === "freepi" || provider === "fr") modelCaps.vision = true;
 
   const modalityWarnings = [];
 
@@ -260,6 +282,17 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     stripContinuityFields(translatedBody);
   }
 
+  if (provider === "freepi" || provider === "fr") {
+    const visionResult = await prepareFreePiImages(translatedBody);
+    if (visionResult.error) {
+      trackPendingRequest(model, provider, connectionId, false, true);
+      return createErrorResult(visionResult.status || HTTP_STATUS.BAD_GATEWAY, visionResult.error);
+    }
+    if (visionResult.count) {
+      log?.info?.("MODALITY", `FreePi read ${visionResult.count} image attachment(s) via /tools/vision`);
+    }
+  }
+
   if (Array.isArray(translatedBody.tools)) {
     const { tools: deduped, stripped } = dedupeTools(translatedBody.tools, { clientTool, model, messages: translatedBody.messages });
     if (stripped.length > 0) {
@@ -281,8 +314,15 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     injectSystemPrompt(translatedBody, finalFormat, injection.text.trim(), injection.position);
   }
 
+  const clientModel = clientRawRequest?.body?.model || `${provider}/${model}`;
+  const providerNode = String(credentials?.providerSpecificData?.nodeName || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const customProvider = /^(?:openai-compatible|anthropic-compatible|custom-embedding)-/i.test(provider);
+  const requestedPrefix = customProvider && typeof clientModel === "string" && clientModel.includes("/")
+    ? clientModel.slice(0, clientModel.indexOf("/")).replace(/\s+/g, " ").trim().slice(0, 80)
+    : "";
+  const providerDisplayName = requestedPrefix || providerNode || provider;
+
   if (log?.line) {
-    const clientModel = clientRawRequest?.body?.model || `${provider}/${model}`;
     const msgN = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || body.messages?.length || body.input?.length || 0;
     const toolN = translatedBody.tools?.length || body.tools?.length || 0;
     const fmtStr = passthrough ? `FMT: ${sourceFormat} (passthrough)` : `FMT: ${sourceFormat}→${targetFormat}`;
@@ -290,7 +330,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     const think = showThinking ? log.fmtThink?.(extractThinking(translatedBody)) : null;
     const acc = credentials?.connectionName || credentials?.connectionId?.slice(0, 8) || "-";
     const parts = [
-      `POST ${clientModel} → ${provider}/${model}`,
+      `POST ${clientModel} → ${providerDisplayName}/${model}`,
       fmtStr,
       stream ? "STREAM" : "JSON",
       `${msgN} MSG`,
@@ -367,7 +407,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   const executor = getExecutor(provider);
   trackPendingRequest(model, provider, connectionId, true);
-  appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: "PENDING" }).catch(() => { });
+  if (!isInternalProbe) appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${provider.toUpperCase()} | ${model} | ${msgCount} msgs`);
@@ -429,7 +469,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       signal: streamController.signal,
       log,
       proxyOptions,
-      providerOverrides,
+      providerOverrides: effectiveProviderOverrides,
       isHealthProbe,
     });
     providerResponse = result.response;
@@ -444,7 +484,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     reqLogger.logTargetRequest(providerUrl, providerHeaders, finalBody);
   } catch (error) {
     trackPendingRequest(model, provider, connectionId, false, true);
-    appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
+    if (!isInternalProbe) appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: `FAILED ${error.name === "AbortError" ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
@@ -485,7 +525,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
           signal: streamController.signal,
           log,
           proxyOptions,
-          providerOverrides,
+          providerOverrides: effectiveProviderOverrides,
           isHealthProbe,
         });
         if (retryResult.response.ok) {
@@ -537,7 +577,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
             signal: streamController.signal,
             log,
             proxyOptions,
-            providerOverrides,
+            providerOverrides: effectiveProviderOverrides,
             isHealthProbe,
           });
           if (retryResult.response.ok || (provider === "kiro" && isKiroSuspension(await safeResponseText(retryResult.response)))) {
@@ -569,8 +609,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       const turnLimit = isSessionTurnLimitError(errorInfo.statusCode, errorInfo.code, upstreamText);
       const kiroBodyInvalid = provider === "kiro"
         && errorInfo.statusCode === 400
-        && KIRO_BODY_INVALID_RETRY_PATTERNS.some((pattern) => pattern.test(upstreamText))
-        && ((translatedBody?.conversationState?.history?.length || translatedBody?.messages?.length || 0) >= KIRO_BODY_INVALID_MIN_TURNS);
+        && KIRO_BODY_INVALID_RETRY_PATTERNS.some((pattern) => pattern.test(upstreamText));
       if (!turnLimit && !isContextOverflowError(errorInfo.statusCode, upstreamText) && !kiroBodyInvalid) break;
 
       if (turnLimit) {
@@ -602,6 +641,16 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
             forceBudgetTokens: forced,
           });
         }
+        // Kiro can reject a structurally valid-looking conversation when an
+        // older turn contains stale tool metadata. Retry once with only the
+        // current turn instead of returning the upstream 400 immediately.
+        if (kiroBodyInvalid && translatedBody?.conversationState) {
+          translatedBody.conversationState = {
+            ...translatedBody.conversationState,
+            history: [],
+          };
+          fit = { ...fit, trimmed: true, after: 1 };
+        }
         if (!fit.trimmed) break;
         log?.info?.(
           "CONTEXT",
@@ -622,7 +671,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
           signal: streamController.signal,
           log,
           proxyOptions,
-          providerOverrides,
+          providerOverrides: effectiveProviderOverrides,
           isHealthProbe,
         });
       } catch (e) {
@@ -641,7 +690,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     if (!providerResponse.ok) {
       const { statusCode, message, resetsAtMs, quotaExhausted } = errorInfo;
       trackPendingRequest(model, provider, connectionId, false, true);
-      appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: `FAILED ${statusCode}` }).catch(() => { });
+      if (!isInternalProbe) appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, status: `FAILED ${statusCode}` }).catch(() => { });
       saveRequestDetail(buildRequestDetail({
         provider, model, connectionId,
         latency: { ttft: 0, total: Date.now() - requestStartTime },
@@ -667,8 +716,11 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
       const errMsg = formatProviderError(new Error(message), provider, model, statusCode);
       if (log?.errorLine) {
+        const cause = errMsg.replace(/\s+/g, " ").trim();
+        const shortCause = cause.length > 180 ? `${cause.slice(0, 177)}...` : cause;
+        const providerIdDetail = providerDisplayName !== provider ? `\n    PROVIDER_ID: ${provider}` : "";
         const urlStr = providerUrl ? `\n    URL: ${providerUrl}` : "";
-        log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${provider}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
+        log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${providerDisplayName}/${model} · ${Date.now() - requestStartTime}ms · CAUSE: ${shortCause}${providerIdDetail}${urlStr}`);
       }
       reqLogger.logError(new Error(message), finalBody || translatedBody);
       return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers), maskedClientError, { quotaExhausted });
@@ -683,7 +735,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   }
 
   const sharedCtx = { provider, model: usageModel, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
-  const appendLog = (extra) => appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, ...extra }).catch(() => { });
+  const appendLog = (extra) => (isInternalProbe ? undefined : appendRequestLog({ model: usageModel, provider, connectionId, clientIp, apiKey, ...extra }).catch(() => { }));
   const trackDone = () => trackPendingRequest(model, provider, connectionId, false);
 
   if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {

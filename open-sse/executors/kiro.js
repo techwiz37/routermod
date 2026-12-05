@@ -250,13 +250,15 @@ export class KiroExecutor extends BaseExecutor {
     if (credentials?.accessToken) {
       headers["x-amz-sso-bearer"] = credentials.accessToken;
     }
-    headers["x-amzn-kiro-agent-mode"] = "vibe";
-    headers["x-amzn-codewhisperer-optout"] = "true";
-    headers["x-amzn-codewhisperer-machine-id"] = machineId;
+    // Current Kiro/CLI routing expects the spec agent mode on the Amazon
+    // runtime surfaces. Sending the newer vibe marker here causes the legacy
+    // runtime gateway to reject an otherwise valid body with 400
+    // REQUEST_BODY_INVALID.
+    headers["x-amzn-kiro-agent-mode"] = "spec";
+    headers["x-amzn-codewhisperer-machine-id"] = "kiro-desktop";
     const accountBound = authMethod === "api_key" || authMethod === "idc" || isExternalIdp;
     const profileArn = psd.profileArn || (accountBound ? "" : resolveDefaultProfileArn(authMethod));
     if (profileArn) {
-      headers["x-amzn-kiro-profile-arn"] = profileArn;
       headers["x-amzn-codewhisperer-profile-arn"] = profileArn;
     }
 

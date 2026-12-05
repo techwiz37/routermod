@@ -56,7 +56,7 @@ export async function GET(request) {
        WHERE model IS NOT NULL AND TRIM(model) <> ''
          ${memberClause}
        GROUP BY model
-       ORDER BY requests DESC, tokens DESC, model ASC
+       ORDER BY tokens DESC, requests DESC, model ASC
        LIMIT ?`,
       [TOP_LIMIT]
     );
@@ -73,7 +73,7 @@ export async function GET(request) {
          AND TRIM(u.apiKey) <> ''
          AND u.apiKey <> ?
        GROUP BY u.apiKey, k.name
-       ORDER BY requests DESC, tokens DESC, u.apiKey ASC
+       ORDER BY tokens DESC, requests DESC, u.apiKey ASC
        LIMIT ?`,
       [adminKey || "", TOP_LIMIT]
     );
@@ -98,7 +98,7 @@ export async function GET(request) {
         cost: Number(row.cost) || 0,
       })),
       keys: keys.map((row) => ({
-        name: isAdmin ? row.name || null : null,
+        name: row.name || null,
         masked: maskApiKey(row.apiKey),
         requests: Number(row.requests) || 0,
         tokens: Number(row.tokens) || 0,

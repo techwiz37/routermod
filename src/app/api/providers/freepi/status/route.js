@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+
+import { listFreePiSessions, syncFreePiConnections } from "@/lib/freepiConnection";
 
 export const dynamic = "force-dynamic";
 
@@ -37,20 +38,31 @@ export async function GET() {
     healthUrl = u.toString();
   } catch {}
 
-  const credPath = path.join(os.homedir(), ".free-pi", "agent", "credentials.json");
-  const hasToken = !!(process.env.FREEPI_TOKEN || (fs.existsSync(credPath) && fs.statSync(credPath).size > 0));
-  const [health, models] = await Promise.all([
+  // Signing in (browser or free-pi CLI) leaves one credential file per account
+  // on disk, so mirror every session into its own connection here; otherwise
+  // the provider page and the gateway keep saying "no connection".
+  const sessions = listFreePiSessions();
+  const connections = await syncFreePiConnections().catch(() => []);
+  const hasToken = sessions.length > 0;
+  const [health, models, fleet] = await Promise.all([
     probe(healthUrl),
     probe(baseUrl.replace(/\/chat\/completions\/?$/, "/models")),
+    probe(healthUrl.replace(/\/health$/, "/fleet/status")),
   ]);
 
   return NextResponse.json({
     hasToken,
     tokenSource: process.env.FREEPI_TOKEN ? "env" : (hasToken ? "cli" : null),
+    connectionId: connections[0]?.id || null,
+    connectionName: connections[0]?.name || null,
+    sessions: sessions.length,
+    accounts: connections.map((c) => ({ id: c.id, name: c.name, email: c.email })),
     bridgeInstalled: !!bridgeBin(),
     bridgeRunning: health.ok,
     bridgeHealth: health,
+    sessions: fleet.ok ? (fleet.data?.sessions || []) : [],
+    sessionCount: fleet.ok ? (fleet.data?.sessions || []).length : 0,
     models: models.ok ? (models.data?.data || []).map((m) => m.id) : [],
-    authCommand: "npx free-pi-cli@latest",
+    authCommand: null,
   });
 }

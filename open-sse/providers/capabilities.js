@@ -165,10 +165,8 @@ export const PROVIDER_CAPABILITIES = {
     "mimo-v2.6-flash-free": { vision: true, audioInput: true, videoInput: true, reasoning: true, thinkingFormat: "openai", thinkingCanDisable: true, contextWindow: 1048576, maxOutput: 131072 },
     "deepseek-v4.1-flash-free": { vision: true, reasoning: true, thinkingFormat: "deepseek", contextWindow: 330000, maxOutput: 128000 },
   },
-  // FreePi bridge rejects image input on these models (upstream 400
-  // "image input not supported") — keep them text-only so requests strip
-  // images up front instead of failing and retrying. Registered under both
-  // the provider id and its public alias because callers use either form.
+  // FreePi's chat endpoint is text-only. RouterMod reads images through the
+  // bridge's /tools/vision endpoint before sending the request to chat.
   "freepi": {
     "deepseek-v4.1-flash": { vision: false, reasoning: true, thinkingFormat: "deepseek", contextWindow: 250000, maxOutput: 65536 },
     "glm-5.3-flash": { vision: false, videoInput: false, pdf: false, reasoning: true, thinkingFormat: "zai", thinkingCanDisable: false, contextWindow: 250000, maxOutput: 65536 },
@@ -578,10 +576,14 @@ function applyProviderCeiling(caps, provider) {
 }
 
 export function getCapabilitiesForModel(provider, model) {
-  return applyProviderCeiling(
+  const capabilities = applyProviderCeiling(
     applyLearnedLimits(resolveCapabilities(provider, model), provider, model),
     provider,
   );
+  if (provider === "freepi" || provider === "fr") {
+    return { ...capabilities, vision: true };
+  }
+  return capabilities;
 }
 
 const LEARNED_KEY = "__9rLearnedWindows";

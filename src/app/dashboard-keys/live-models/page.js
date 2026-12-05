@@ -211,6 +211,12 @@ export default function LiveModelsPage() {
 
           {data && (
             <>
+              {data.keyLimit?.message && (
+                <AntaresNotice variant="danger" icon="error" className="key-dashboard-error">
+                  <p>{translate("This key is out of requests, so the probe stopped early")}: {data.keyLimit.message}</p>
+                  {data.skipped ? <p>{translate("Models not probed")}: {data.skipped}</p> : null}
+                </AntaresNotice>
+              )}
               <section className="live-models-summary" aria-label={translate("Probe summary")}>
                 <div className="live-models-tile ok"><span>{translate("Live")}</span><strong>{data.live.length}</strong></div>
                 <div className="live-models-tile"><span>{translate("Checked")}</span><strong>{data.total}</strong></div>

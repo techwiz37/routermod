@@ -105,8 +105,11 @@ export function formatDoneLine({ usage, latency, provider, model }) {
   return `DONE ${latency?.total ?? 0}ms${target}${ttftStr} · ${inStr} · OUT ${outTok}`;
 }
 
-export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, clientIp, endpoint, duration, label = "USAGE", silent = false }) {
+export function saveUsageStats({ provider, model, tokens, connectionId, apiKey, clientIp, endpoint, duration, label = "USAGE", silent = false, skipUsage = false }) {
   if (!tokens || typeof tokens !== "object") return;
+  // Internal model probes (dashboard "test models", live catalogue sweep) are
+  // bookkeeping-free: they must not consume the key's hourly/daily windows.
+  if (skipUsage) return;
 
   const inTokens = tokens.input_tokens ?? tokens.prompt_tokens ?? 0;
   const outTokens = tokens.output_tokens ?? tokens.completion_tokens ?? 0;

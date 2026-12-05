@@ -186,7 +186,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
 
       const usage = jsonResponse.usage || {};
       appendLog({ tokens: usage, status: "200 OK" });
-      saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, clientIp: clientRawRequest?.clientIp, endpoint: clientRawRequest?.endpoint, duration: Date.now() - requestStartTime, silent: true });
+      saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, clientIp: clientRawRequest?.clientIp, endpoint: clientRawRequest?.endpoint, duration: Date.now() - requestStartTime, silent: true, skipUsage: clientRawRequest?.trustedDiagnostics === true });
       if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime }, provider, model }));
 
       const inTokensForLog = (usage.input_tokens || 0)
@@ -290,7 +290,7 @@ export async function handleForcedSSEToJson({ providerResponse, sourceFormat, ta
 
     const usage = parsed.usage || {};
     appendLog({ tokens: usage, status: "200 OK" });
-    saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, clientIp: clientRawRequest?.clientIp, endpoint: clientRawRequest?.endpoint, duration: Date.now() - requestStartTime, silent: true });
+    saveUsageStats({ provider, model, tokens: usage, connectionId, apiKey, clientIp: clientRawRequest?.clientIp, endpoint: clientRawRequest?.endpoint, duration: Date.now() - requestStartTime, silent: true, skipUsage: clientRawRequest?.trustedDiagnostics === true });
     if (log?.line) log.line(reqTag, "📊", formatDoneLine({ usage, latency: { total: Date.now() - requestStartTime }, provider, model }));
 
     const totalLatency = Date.now() - requestStartTime;

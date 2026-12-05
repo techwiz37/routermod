@@ -1,6 +1,10 @@
 const BASE_URL = process.env.SOLANA2API_BASE_URL
   || "http://127.0.0.1:18620/v1/chat/completions";
 
+// solana2api can gain or lose models at any time, so the catalog is read
+// live from its OpenAI-style /v1/models instead of trusting this static list.
+const MODELS_URL = BASE_URL.replace(/\/v1\/chat\/completions\/?$/, "/v1/models");
+
 export default {
   id: "solana",
   priority: 45,
@@ -29,4 +33,5 @@ export default {
     { id: "deepseek/deepseek-v4.1-flash:encrypted", name: "DeepSeek V4.1 Flash (Encrypted)" },
   ],
   passthroughModels: true,
+  modelsFetcher: { url: MODELS_URL, type: "openai" },
 };

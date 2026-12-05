@@ -356,7 +356,7 @@ export default function TopupTokenPage() {
                         <span className="topup-pack-price">{rupiah(pkg.price)}</span>
                         <span className="topup-pack-note">
                           {isPayg
-                            ? translate("No expiry — deducted per request")
+                            ? translate("Key valid for 3 days, balance deducted per request")
                             : packValidity(pkg.validityDays || TOPUP_VALIDITY_DAYS)}
                         </span>
                         <span className="material-symbols-outlined topup-pack-check" aria-hidden="true">

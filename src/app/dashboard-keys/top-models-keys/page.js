@@ -10,7 +10,7 @@ import { PagePendingMarker, usePageReady } from "@/shared/components/PageReadyCo
 import { onLocaleChange, translate } from "@/i18n/runtime";
 import { formatCompact, formatFull } from "@/shared/utils/compactNumber";
 
-function RankRow({ rank, title, subtitle, requests, tokens, metricLabel }) {
+function RankRow({ rank, title, subtitle, requests, tokens }) {
   return (
     <li className="flex items-center gap-3 border-t border-[var(--t-line-soft)] py-3 first:border-t-0 first:pt-1">
       <span className="w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-[var(--t-dim)]">
@@ -25,11 +25,11 @@ function RankRow({ rank, title, subtitle, requests, tokens, metricLabel }) {
         </p>
       </div>
       <div className="shrink-0 text-right font-mono text-[11px] tabular-nums leading-relaxed">
-        <p className="text-[var(--t-ink)]" title={`${formatFull(requests)} ${metricLabel}`}>
-          {formatCompact(requests)}
-        </p>
-        <p className="text-[var(--t-muted)]" title={`${formatFull(tokens)} ${translate("tokens")}`}>
+        <p className="text-[var(--t-ink)]" title={`${formatFull(tokens)} ${translate("tokens")}`}>
           {formatCompact(tokens)} {translate("tokens")}
+        </p>
+        <p className="text-[var(--t-muted)]" title={`${formatFull(requests)} ${translate("requests")}`}>
+          {formatCompact(requests)} {translate("requests")}
         </p>
       </div>
     </li>
@@ -42,7 +42,6 @@ RankRow.propTypes = {
   subtitle: PropTypes.string,
   requests: PropTypes.number,
   tokens: PropTypes.number,
-  metricLabel: PropTypes.string,
 };
 
 export default function TopModelsKeysPage() {
@@ -137,7 +136,7 @@ export default function TopModelsKeysPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <h2 className="an-panel-title">{translate("Most used models")}</h2>
-                      <p className="an-panel-sub">{translate("Top 10 models by total requests.")}</p>
+                      <p className="an-panel-sub">{translate("Top 10 models by total tokens.")}</p>
                     </div>
                   </header>
                   <div className="an-panel-pad">
@@ -148,10 +147,9 @@ export default function TopModelsKeysPage() {
                             key={`${model.model}-${index}`}
                             rank={index + 1}
                             title={model.model}
-                            subtitle={`${formatCompact(model.requests)} ${translate("requests")} · ${formatCompact(model.tokens)} ${translate("tokens")}`}
+                            subtitle=""
                             requests={model.requests}
                             tokens={model.tokens}
-                            metricLabel={translate("requests")}
                           />
                         ))}
                       </ol>
@@ -168,7 +166,7 @@ export default function TopModelsKeysPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <h2 className="an-panel-title">{translate("Most used keys")}</h2>
-                      <p className="an-panel-sub">{translate("Top 10 keys by total requests, excluding the admin key.")}</p>
+                      <p className="an-panel-sub">{translate("Top 10 keys by total tokens, excluding the admin key.")}</p>
                     </div>
                   </header>
                   <div className="an-panel-pad">
@@ -182,7 +180,6 @@ export default function TopModelsKeysPage() {
                             subtitle={key.name ? key.masked : translate("Key")}
                             requests={key.requests}
                             tokens={key.tokens}
-                            metricLabel={translate("requests")}
                           />
                         ))}
                       </ol>

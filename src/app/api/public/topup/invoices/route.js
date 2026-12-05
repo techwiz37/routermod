@@ -108,6 +108,25 @@ export async function POST(request) {
     if (isReferralPlan(pkg)) {
       return json({ error: "That package is not available here.", code: "invalid_package" }, 400);
     }
+
+    // Prevent mixing plan types: standard keys can only topup with standard plans, PayG keys only with PayG plans
+    const currentPlanType = record.plan === "payg" ? "payg" : "standard";
+    const topupPlanType = pkg.planType;
+    if (currentPlanType !== topupPlanType) {
+      if (currentPlanType === "standard") {
+        return json({
+          error: "Your key uses a standard plan with tokens. Continue using standard token packages. Once your tokens are exhausted, you can switch to Pay As You Go.",
+          code: "plan_type_mismatch",
+        }, 400);
+      } else {
+        // currentPlanType === "payg"
+        return json({
+          error: "Your key uses Pay As You Go with USD balance. You can only topup with Pay As You Go packages.",
+          code: "plan_type_mismatch",
+        }, 400);
+      }
+    }
+
     if (isPaygPlan(pkg) && (await paygTopupBlocked(record, key))) {
       return json({
         error: "Pay As You Go is only available once your token quota is used up. Use a token package while you still have tokens.",
