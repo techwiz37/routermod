@@ -5,6 +5,7 @@ import { createProxyPool, getProxyPools } from "@/models";
 
 const POOL_NAME = "RouterMod WARP (auto)";
 let started = false;
+let lastTickState = null;
 
 async function ensureTunnel(bin, port) {
   const run = async (args) => {
@@ -73,7 +74,14 @@ export function startWarpAutoStart() {
     const bin = findWarpCli();
     if (!bin) return;
     const ok = await ensureTunnel(bin, port);
-    console.log(`[WarpAutoStart] tick ok=${ok} proxy=${await warpProxyReachable()}`);
+    const proxyOk = await warpProxyReachable();
+    const tickState = `${ok}:${proxyOk}`;
+    if (tickState !== lastTickState) {
+      lastTickState = tickState;
+      const healthy = ok && proxyOk;
+      const write = healthy ? console.log : console.warn;
+      write(`[WarpAutoStart] ${healthy ? "ready" : "degraded"} · WARP ${ok ? "connected" : "disconnected"} · proxy ${proxyOk ? "reachable" : "unreachable"}`);
+    }
     if (ok) await ensureProviderWiring(port);
   };
 

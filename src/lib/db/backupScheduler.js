@@ -133,9 +133,32 @@ async function performBackup() {
     console.log(`[BackupScheduler] Backup verified: ${backupName} (${(size / 1024 / 1024).toFixed(1)}MB, ${count}/${MAX_BACKUPS} backups)`);
 
     const { exportDb } = await import("./index.js");
+    const exportData = await exportDb();
+    
+    // Verify export data before saving
+    if (!isExportValid(exportData)) {
+      console.error("[BackupScheduler] Export validation failed - backup skipped");
+      return;
+    }
+
     const exportName = `${BACKUP_PREFIX}-${timestamp}.json`;
     const exportPath = path.join(autoDir, exportName);
-    fs.writeFileSync(exportPath, JSON.stringify(await exportDb()), { mode: 0o600 });
+    fs.writeFileSync(exportPath, JSON.stringify(exportData), { mode: 0o600 });
+    
+    // Verify written file matches exported data
+    try {
+      const written = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+      if (!deepEqual(exportData, written)) {
+        console.error("[BackupScheduler] Written file verification failed - backup skipped");
+        deleteBackup({ name: exportName, path: exportPath });
+        return;
+      }
+    } catch (err) {
+      console.error("[BackupScheduler] Export file verification failed:", err.message);
+      deleteBackup({ name: exportName, path: exportPath });
+      return;
+    }
+    
     const exportSize = fs.statSync(exportPath).size;
     pruneAutoBackups();
     const exportCount = getAutoExports().length;
@@ -146,6 +169,36 @@ async function performBackup() {
     console.error("[BackupScheduler] Backup failed:", err.message);
   } finally {
     isBackupInProgress = false;
+  }
+}
+
+function isExportValid(data) {
+  try {
+    // Check required fields exist
+    if (!Array.isArray(data.providerConnections)) return false;
+    if (!Array.isArray(data.apiKeys)) return false;
+    if (!Array.isArray(data.combos)) return false;
+    
+    // Check payment data (critical)
+    if (!Array.isArray(data.plans)) return false;
+    if (!Array.isArray(data.topupInvoices)) return false;
+    if (!Array.isArray(data.keyPurchaseInvoices)) return false;
+    if (!Array.isArray(data.paymentSettlements)) return false;
+    
+    // Try to serialize
+    JSON.stringify(data);
+    return true;
+  } catch (err) {
+    console.error("[BackupScheduler] Export validation error:", err.message);
+    return false;
+  }
+}
+
+function deepEqual(a, b) {
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
   }
 }
 

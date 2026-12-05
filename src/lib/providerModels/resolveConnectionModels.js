@@ -15,8 +15,10 @@ import { resolveCursorModels } from "open-sse/services/cursorModels.js";
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
 import { resolveClineModels, resolveClinepassModels } from "open-sse/services/clinepassModels.js";
 import { NOUS_MODELS_URL, normalizeNousModels } from "open-sse/services/nous.js";
+import { resolveCloudflareModels } from "open-sse/services/cloudflareModels.js";
 import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
 import codexProvider from "open-sse/providers/registry/codex.js";
+import { mergeFreePiModels } from "open-sse/providers/registry/freepi.js";
 
 const GEMINI_CLI_MODELS_URL = "https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels";
 
@@ -532,6 +534,56 @@ const PROVIDER_MODELS_CONFIG = {
       const data = await response.json();
       return { models: parseOpenAIStyleModels(data) };
     }
+  },
+
+  freepi: {
+    customResolver: async () => {
+      // The freepi fleet balancer serves the live catalog: the bridge keeps
+      // /v1/models in sync with FreePi, so new models appear without an app
+      // update. All freepi connections share the same no-auth endpoint.
+      const fleetUrl = process.env.FREEPI_BRIDGE_BASE_URL
+        ? new URL("/v1/models", process.env.FREEPI_BRIDGE_BASE_URL).toString()
+        : "http://127.0.0.1:8787/v1/models";
+      try {
+        const response = await fetch(fleetUrl, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (response.ok) {
+          const data = await response.json().catch(() => ({}));
+          const models = mergeFreePiModels(parseOpenAIStyleModels(data));
+          if (models.length) return { models };
+        } else {
+          console.log(`FreePi fleet models fetch failed (${response.status}) — falling back to static.`);
+        }
+      } catch (error) {
+        console.log("FreePi fleet models fetch failed:", error.message);
+      }
+      return {
+        models: getStaticProviderModels("freepi"),
+        warning: "FreePi fleet was unreachable; using the static catalog.",
+      };
+    },
+  },
+  "cloudflare-ai": {
+    customResolver: async (connection) => {
+      const result = await resolveCloudflareModels({
+        apiKey: connection.apiKey,
+        accountId: connection.providerSpecificData?.accountId,
+      }, { log: console });
+      if (result.error) {
+        return {
+          models: getStaticProviderModels("cloudflare-ai"),
+          warning: `${result.error} — using the static catalog.`,
+        };
+      }
+      if (result.models.length) return { models: result.models };
+      return {
+        models: getStaticProviderModels("cloudflare-ai"),
+        warning: "Cloudflare returned no models; using the static catalog.",
+      };
+    },
   }
 };
 

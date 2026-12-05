@@ -75,7 +75,9 @@ export async function PUT(request, { params }) {
         return NextResponse.json({ error: "plan must be 'standard' or 'payg'" }, { status: 400 });
       }
       updateData.plan = plan;
-      if (plan === "payg") updateData.expiresAt = null; // Pay As You Go keys never expire
+      if (plan === "payg" && expiresInSeconds === undefined && expiresInDays === undefined) {
+        updateData.expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+      }
     }
     if (balance !== undefined) {
       const value = Number(balance);

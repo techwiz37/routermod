@@ -110,8 +110,22 @@ export function grossAmountToRupiah(raw) {
   let n;
   try { n = parseInt(String(raw || "0"), 10); } catch { return 0; }
   if (!Number.isFinite(n) || n <= 0) return 0;
-  if (n >= 10000 && n % 100 === 0) return Math.floor(n / 100);
   return n;
+}
+
+// GoPay's merchant API reports QRIS gross_amount in sen (hundredths of rupiah)
+// for EVERY issuer — verified against a month of live settlements where each
+// invoice was paid within a minute of creation:
+//   invoice Rp 100     -> gross_amount 10.000     (DANA, BANK JAGO, GOPAY on-us)
+//   invoice Rp 10.000  -> gross_amount 1.000.000  (DANA, GOPAY on-us, BSI, OVO)
+//   invoice Rp 25.000  -> gross_amount 2.500.000  (BCA)
+// The unit never varies by issuer or magnitude, so the conversion is applied
+// unconditionally. The raw value is kept alongside (jumlahRaw) so mutation
+// matching can fall back to it if a future issuer ever reports plain rupiah.
+export function txAmountToRupiah(tx) {
+  const gross = grossAmountToRupiah(tx?.gross_amount || tx?.real_gross_amount);
+  if (!gross) return 0;
+  return Math.round(gross / 100);
 }
 
 function formatRupiah(amount) {
@@ -122,7 +136,7 @@ function formatRupiah(amount) {
 function normalizeTx(tx) {
   const orderId = String(tx.order_id || tx.wallstreet_transaction_id || "").trim();
   if (!orderId) return null;
-  const amountRp = grossAmountToRupiah(tx.gross_amount || tx.real_gross_amount);
+  const amountRp = txAmountToRupiah(tx);
   const first = String(tx.customer_first_name || "").trim();
   const last = String(tx.customer_last_name || "").trim();
   const customer = [first, last].filter(Boolean).join(" ").trim();
@@ -151,6 +165,7 @@ function normalizeTx(tx) {
     timestamp: tx.transaction_time || null,
     issuer,
     jumlah: amountRp,
+    jumlahRaw: grossAmountToRupiah(tx?.gross_amount || tx?.real_gross_amount),
     nominal: formatRupiah(amountRp),
     nama: customer,
     status,

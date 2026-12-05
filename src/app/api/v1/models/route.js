@@ -695,7 +695,10 @@ export async function buildModelsList(kindFilter, options = {}) {
             id: publicModelId,
             display_id: publicModelId,
             object: "model",
-            name: displayName,
+            // Always show the prefixed public id (e.g. "member/gpt-6-luna") as
+            // the display name so every surface — /v1/models, /models, the key
+            // live-models page — lists models under one tidy, unambiguous id.
+            name: publicModelId,
             owned_by: outputAlias,
             ...(options.includeKind ? {
               kind,

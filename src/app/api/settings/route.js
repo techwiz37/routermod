@@ -102,7 +102,8 @@ export async function PATCH(request) {
 
     if (
       Object.prototype.hasOwnProperty.call(body, "claudeAutoPing") ||
-      Object.prototype.hasOwnProperty.call(body, "codexAutoPing")
+      Object.prototype.hasOwnProperty.call(body, "codexAutoPing") ||
+      Object.prototype.hasOwnProperty.call(body, "antigravityAutoPing")
     ) {
       import("@/shared/services/quotaAutoPing")
         .then(({ configureQuotaAutoPing }) => {

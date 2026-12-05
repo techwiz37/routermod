@@ -6,6 +6,7 @@ import { getConsistentMachineId } from "@/shared/utils/machineId";
 import { claimSettlement, matchMutations } from "./topupRepo.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PAYG_KEY_VALIDITY_DAYS = 3;
 const NAME_MAX_LENGTH = 60;
 
 function iso(ms) {
@@ -143,19 +144,22 @@ function createPurchasedKey(db, invoice, machineId, nowMs) {
   const isPayg = invoice.planType === "payg";
   const name = sanitizeKeyName(invoice.name) || "Purchased Key";
 
-  // Pay As You Go keys get a USD balance and never expire; standard keys get
-  // a token limit that expires after the package's validity period.
+  // Pay As You Go credit is denominated in USD, while the purchased key itself
+  // remains valid for three days.
   const plan = isPayg ? "payg" : "standard";
   const balance = isPayg ? Math.max(0, Number(invoice.balanceUsd) || 0) : 0;
   const tokenLimit = isPayg ? 0 : invoice.packageTokens;
-  const expiresAt = isPayg ? null : iso(nowMs + Math.max(1, Number(invoice.validityDays) || 30) * DAY_MS);
+  const expiresAt = iso(nowMs + (isPayg
+    ? PAYG_KEY_VALIDITY_DAYS
+    : Math.max(1, Number(invoice.validityDays) || 30)) * DAY_MS);
 
   db.run(
     `INSERT INTO apiKeys(
        id, key, name, machineId, isActive, createdAt,
        accessRestricted, accessAllow,
-       tokenLimit, tokenLimitWindow, tokenResetEnabled, tokenCycleStart, expiresAt, plan, balance
-     ) VALUES(?, ?, ?, ?, 1, ?, 0, NULL, ?, '30d', 0, ?, ?, ?, ?)`,
+       tokenLimit, tokenLimitWindow, tokenResetEnabled, tokenCycleStart, expiresAt, plan, balance,
+       minuteLimit, hourLimit, dailyLimit
+     ) VALUES(?, ?, ?, ?, 1, ?, 0, NULL, ?, '30d', 0, ?, ?, ?, ?, 0, 0, 1000)`,
     [keyId, key, name, machineId, createdAt, tokenLimit, createdAt, expiresAt, plan, balance]
   );
   return { keyId, key, name, expiresAt, plan, balance };
@@ -183,6 +187,11 @@ export async function settleKeyPurchaseInvoices(mutations, { nowMs = Date.now() 
           db.run(`UPDATE keyPurchaseInvoices SET status = 'expired' WHERE id = ?`, [current.id]);
           return null;
         }
+        const alreadySettled = db.get(
+          `SELECT mutationId FROM paymentSettlements WHERE mutationId = ?`,
+          [String(match.mutation.id_trx)],
+        );
+        if (alreadySettled) return null;
         const claim = db.run(
           `UPDATE keyPurchaseInvoices
               SET status = 'paid', mutationId = ?, paidAt = ?, deliveredAt = ?

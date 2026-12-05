@@ -176,7 +176,7 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
   try {
     const credentials = loadCredentials();
     if (!credentials) {
-      console.warn("[BackupTelegram] Hidden credentials missing — notification skipped");
+      console.warn("[BackupTelegram] Credentials missing — notification skipped");
       return;
     }
 
@@ -185,6 +185,13 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
       console.warn(`[BackupTelegram] Backup file missing: ${filePath} — notification skipped`);
       return;
     }
+    
+    // Verify backup file integrity before upload
+    if (filePath && !verifyBackupFileIntegrity(filePath)) {
+      console.warn(`[BackupTelegram] File verification failed: ${filePath} — notification skipped`);
+      return;
+    }
+    
     const actualSize = filePath && fs.existsSync(filePath) ? fs.statSync(filePath).size : size;
 
     const chatId = await resolveChatId(credentials.token);
@@ -192,7 +199,7 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
     const caption = [
       "RouterMod database backup",
       "",
-      "Status: verified",
+      "Status: verified ✅",
       `Server IP: ${serverIp}`,
       `File: ${reportName || name || "unknown"}`,
       `Size: ${formatSize(actualSize)}`,
@@ -204,16 +211,69 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
 
     if (reportName) {
       try {
-        await sendDocument(credentials.token, chatId, filePath, caption);
+        const result = await sendDocument(credentials.token, chatId, filePath, caption);
+        
+        // Verify upload success
+        if (!result || !result.document || !result.document.file_id) {
+          throw new Error("Upload verification failed - no document ID in response");
+        }
+        
+        console.log(`[BackupTelegram] ✅ File uploaded: ${reportName} (Telegram File ID: ${result.document.file_id})`);
       } catch (documentError) {
         console.warn(`[BackupTelegram] Document upload failed: ${documentError?.message || documentError}`);
+        // Fallback to text message
         await telegram(credentials.token, "sendMessage", { chat_id: chatId, text: caption });
       }
     } else {
       await telegram(credentials.token, "sendMessage", { chat_id: chatId, text: caption });
     }
-    console.log(`[BackupTelegram] Notification sent${reportName ? ` with ${reportName}` : ""}`);
+    console.log(`[BackupTelegram] Notification sent`);
   } catch (error) {
     console.warn(`[BackupTelegram] Notification failed: ${error?.message || error}`);
+  }
+}
+
+function verifyBackupFileIntegrity(filePath) {
+  try {
+    // Check file exists and is readable
+    const stats = fs.statSync(filePath);
+    
+    // Check file size is reasonable (100 bytes to 500MB)
+    if (stats.size < 100) {
+      console.warn(`[BackupTelegram] File too small: ${stats.size} bytes`);
+      return false;
+    }
+    if (stats.size > 500 * 1024 * 1024) {
+      console.warn(`[BackupTelegram] File too large: ${(stats.size / 1024 / 1024).toFixed(1)}MB`);
+      return false;
+    }
+    
+    // Check JSON is valid and parseable
+    const content = fs.readFileSync(filePath, 'utf8');
+    const data = JSON.parse(content);
+    
+    // Check has required payment data fields
+    if (!Array.isArray(data.providerConnections)) {
+      console.warn("[BackupTelegram] Missing providerConnections");
+      return false;
+    }
+    if (!Array.isArray(data.plans)) {
+      console.warn("[BackupTelegram] Missing plans data");
+      return false;
+    }
+    if (!Array.isArray(data.topupInvoices)) {
+      console.warn("[BackupTelegram] Missing topupInvoices data");
+      return false;
+    }
+    if (!Array.isArray(data.paymentSettlements)) {
+      console.warn("[BackupTelegram] Missing paymentSettlements data");
+      return false;
+    }
+    
+    console.log(`[BackupTelegram] File verification passed: ${(stats.size / 1024).toFixed(1)}KB, ${Object.keys(data).length} data types`);
+    return true;
+  } catch (err) {
+    console.error(`[BackupTelegram] File verification error: ${err.message}`);
+    return false;
   }
 }

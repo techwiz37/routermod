@@ -2,6 +2,7 @@ import { getAdapter } from "./driver.js";
 import { stringifyJson, parseJson } from "./helpers/jsonCol.js";
 import { keyAccessFromColumns, keyAccessToColumns, validateKeyAccessInput } from "@/shared/utils/keyAccess.js";
 import { KEY_ACCESS_UNRESTRICTED } from "@/shared/constants/keyAccess.js";
+import { validateDatabaseImportPayload } from "./importSafety.js";
 
 export {
   getSettings, updateSettings, isCloudEnabled, getCloudUrl, exportSettings,
@@ -58,6 +59,10 @@ export {
 } from "./repos/deletedModelsRepo.js";
 
 export {
+  getSyncedModelIds, setSyncedModelIds,
+} from "./repos/solanaModelSyncRepo.js";
+
+export {
   statsEmitter, trackPendingRequest, getActiveRequests,
   saveRequestUsage, getUsageHistory, getUsageStats, getChartData,
   appendRequestLog, getRecentLogs, getRequestIpStats,
@@ -86,6 +91,11 @@ export async function exportDb() {
     customModels: [],
     mitmAlias: {},
     pricing: {},
+    // Payment system data - CRITICAL for business continuity
+    plans: db.all(`SELECT * FROM plans`).map((r) => ({ id: r.id, label: r.label, tokens: r.tokens, price: r.price, sortOrder: r.sortOrder, validityDays: r.validityDays, isActive: r.isActive === 1, isReferral: r.isReferral === 1, planType: r.planType || "standard", balanceUsd: r.balanceUsd || 0, createdAt: r.createdAt, updatedAt: r.updatedAt })),
+    topupInvoices: db.all(`SELECT * FROM topupInvoices`).map((r) => ({ id: r.id, apiKey: r.apiKey, keyId: r.keyId, packageId: r.packageId, packageTokens: r.packageTokens, validityDays: r.validityDays, amount: r.amount, status: r.status, mutationId: r.mutationId, planType: r.planType, balanceUsd: r.balanceUsd, createdAt: r.createdAt, expiresAt: r.expiresAt, paidAt: r.paidAt, creditedAt: r.creditedAt })),
+    keyPurchaseInvoices: db.all(`SELECT * FROM keyPurchaseInvoices`).map((r) => ({ id: r.id, sessionId: r.sessionId, packageId: r.packageId, packageTokens: r.packageTokens, validityDays: r.validityDays, amount: r.amount, name: r.name, status: r.status, mutationId: r.mutationId, keyId: r.keyId, apiKey: r.apiKey, planType: r.planType, balanceUsd: r.balanceUsd, createdAt: r.createdAt, expiresAt: r.expiresAt, paidAt: r.paidAt, deliveredAt: r.deliveredAt })),
+    paymentSettlements: db.all(`SELECT * FROM paymentSettlements`).map((r) => ({ mutationId: r.mutationId, kind: r.kind, invoiceId: r.invoiceId, amount: r.amount, settledAt: r.settledAt })),
   };
 
   for (const r of db.all(`SELECT key, value FROM kv WHERE scope = 'modelAliases'`)) out.modelAliases[r.key] = parseJson(r.value);
@@ -97,9 +107,7 @@ export async function exportDb() {
 }
 
 export async function importDb(payload) {
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Invalid database payload");
-  }
+  validateDatabaseImportPayload(payload);
   const db = await getAdapter();
 
   db.transaction(() => {
@@ -110,6 +118,11 @@ export async function importDb(payload) {
     db.run(`DELETE FROM apiKeys`);
     db.run(`DELETE FROM combos`);
     db.run(`DELETE FROM kv WHERE scope IN ('modelAliases', 'customModels', 'mitmAlias', 'pricing')`);
+    // Clear payment data for clean import
+    db.run(`DELETE FROM plans`);
+    db.run(`DELETE FROM topupInvoices`);
+    db.run(`DELETE FROM keyPurchaseInvoices`);
+    db.run(`DELETE FROM paymentSettlements`);
 
     if (payload.settings) {
       db.run(`INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, [stringifyJson(payload.settings)]);
@@ -155,6 +168,37 @@ export async function importDb(payload) {
         [c.id, c.name, c.kind || null, stringifyJson(c.models || []), c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()]
       );
     }
+    
+    // Import payment data - CRITICAL
+    for (const p of payload.plans || []) {
+      const { id, label, tokens, price, sortOrder, validityDays, isActive, isReferral, planType, balanceUsd, createdAt, updatedAt } = p;
+      db.run(
+        `INSERT OR REPLACE INTO plans(id, label, tokens, price, sortOrder, validityDays, isActive, isReferral, planType, balanceUsd, createdAt, updatedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, label, tokens || 0, price || 0, sortOrder || 0, validityDays || 30, isActive === false ? 0 : 1, isReferral === true ? 1 : 0, planType || "standard", balanceUsd || 0, createdAt || new Date().toISOString(), updatedAt || new Date().toISOString()]
+      );
+    }
+    for (const inv of payload.topupInvoices || []) {
+      const { id, apiKey, keyId, packageId, packageTokens, validityDays, amount, status, mutationId, planType, balanceUsd, createdAt, expiresAt, paidAt, creditedAt } = inv;
+      db.run(
+        `INSERT OR REPLACE INTO topupInvoices(id, apiKey, keyId, packageId, packageTokens, validityDays, amount, status, mutationId, planType, balanceUsd, createdAt, expiresAt, paidAt, creditedAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, apiKey, keyId || null, packageId, packageTokens || 0, validityDays || 30, amount || 0, status || "pending", mutationId || null, planType || "standard", balanceUsd || 0, createdAt || new Date().toISOString(), expiresAt || null, paidAt || null, creditedAt || null]
+      );
+    }
+    for (const inv of payload.keyPurchaseInvoices || []) {
+      const { id, sessionId, packageId, packageTokens, validityDays, amount, name, status, mutationId, keyId, apiKey, planType, balanceUsd, createdAt, expiresAt, paidAt, deliveredAt } = inv;
+      db.run(
+        `INSERT OR REPLACE INTO keyPurchaseInvoices(id, sessionId, packageId, packageTokens, validityDays, amount, name, status, mutationId, keyId, apiKey, planType, balanceUsd, createdAt, expiresAt, paidAt, deliveredAt) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [id, sessionId, packageId, packageTokens || 0, validityDays || 30, amount || 0, name || null, status || "pending", mutationId || null, keyId || null, apiKey || null, planType || "standard", balanceUsd || 0, createdAt || new Date().toISOString(), expiresAt || null, paidAt || null, deliveredAt || null]
+      );
+    }
+    for (const settlement of payload.paymentSettlements || []) {
+      const { mutationId, kind, invoiceId, amount, settledAt } = settlement;
+      db.run(
+        `INSERT OR REPLACE INTO paymentSettlements(mutationId, kind, invoiceId, amount, settledAt) VALUES(?, ?, ?, ?, ?)`,
+        [mutationId, kind || "topup", invoiceId || null, amount || 0, settledAt || new Date().toISOString()]
+      );
+    }
+    
     for (const [a, m] of Object.entries(payload.modelAliases || {})) {
       db.run(`INSERT OR REPLACE INTO kv(scope, key, value) VALUES('modelAliases', ?, ?)`, [a, stringifyJson(m)]);
     }

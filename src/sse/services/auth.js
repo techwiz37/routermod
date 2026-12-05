@@ -100,7 +100,7 @@ function permanentBanResetMs(status, errorText) {
   return Date.now() + PERMANENT_COOLDOWN_MS;
 }
 
-const MODEL_SCOPED_SHEDDING_WORDING = /concurrency capacity|switch model|model .*not (available|supported|found)/i;
+const MODEL_SCOPED_SHEDDING_WORDING = /concurrency capacity|spare capacity|hourly_ceiling|switch model|model .*not (available|supported|found)/i;
 
 const ACCOUNT_SCOPED_STATUSES = new Set([PERMANENT_AUTH_STATUS, 402, 403, 429]);
 

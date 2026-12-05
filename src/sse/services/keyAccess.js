@@ -15,6 +15,7 @@ import * as log from "../utils/logger.js";
 import { getAdapter } from "@/lib/db/driver.js";
 import { getRequestLocale } from "@/lib/i18n/requestLocale.js";
 import { getClientIp } from "@/lib/auth/loginLimiter.js";
+import { getWindowBoundary } from "@/shared/utils/rateLimitWindow.js";
 import { isIpBlacklisted, normalizeIp } from "@/shared/utils/ipBlacklist.js";
 import { getSettings } from "@/lib/db/repos/settingsRepo.js";
 
@@ -235,12 +236,16 @@ export async function enforceKeyPolicy(request) {
   }
 
   for (const w of activeWindows) {
-    const since = new Date(Date.now() - w.ms).toISOString();
+    // Use proper window boundary instead of sliding time
+    const since = getWindowBoundary(w.ms);
     const row = db.get(
       `SELECT COUNT(*) AS count FROM usageHistory WHERE apiKey = ? AND timestamp >= ?`,
       [apiKey, since]
     );
-    if ((Number(row?.count) || 0) >= w.limit) {
+    const requestCount = Number(row?.count) || 0;
+    log.info("RATE_LIMIT_DEBUG", `${w.label}: boundary=${since}, count=${requestCount}, limit=${w.limit}, key=${apiKey.slice(0,12)}`);
+    if (requestCount >= w.limit) {
+      log.warn("AUTH", `rate-limit: key "${record.name || record.id}" exceeded ${w.label} limit (${requestCount}/${w.limit})`);
       return errorResponse(HTTP_STATUS.RATE_LIMITED, messages.window(w.limit, w.label, w.reset));
     }
   }
@@ -283,7 +288,8 @@ export async function enforceKeyPolicy(request) {
       );
     }
     if (tokensPerMinuteLimit > 0) {
-      const minuteSince = new Date(Date.now() - 60 * 1000).toISOString();
+      // Use proper minute boundary instead of sliding window
+      const minuteSince = getWindowBoundary(60 * 1000);
       const minuteTotals = db.get(
         `SELECT COALESCE(SUM(promptTokens), 0) AS promptTokens,
                 COALESCE(SUM(completionTokens), 0) AS completionTokens
@@ -293,6 +299,7 @@ export async function enforceKeyPolicy(request) {
       );
       const usedPerMinute = (Number(minuteTotals?.promptTokens) || 0) + (Number(minuteTotals?.completionTokens) || 0);
       if (usedPerMinute >= tokensPerMinuteLimit) {
+        log.warn("AUTH", `rate-limit: key "${record.name || record.id}" exceeded tokens-per-minute limit (${usedPerMinute}/${tokensPerMinuteLimit})`);
         return errorResponse(
           HTTP_STATUS.RATE_LIMITED,
           messages.tokenRate(usedPerMinute.toLocaleString("en-US"), tokensPerMinuteLimit.toLocaleString("en-US"))

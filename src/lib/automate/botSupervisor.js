@@ -48,12 +48,10 @@ function clearOrphan() {
       if (!/^\d+$/.test(entry)) continue;
       const pid = Number.parseInt(entry, 10);
       if (pid === process.pid || pid === child?.pid) continue;
-      try {
-        const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-        const ppid = Number.parseInt(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1], 10);
-        if (ppid !== 1) continue;
-      } catch { continue; }
-      stopBotPid(pid);
+      // Any whatsapp-bot process that is not our own child is a leftover from
+      // a previous server run (its supervisor may even still be alive as an
+      // orphan itself) — two bots must never share the session database.
+      if (pidIsBot(pid)) stopBotPid(pid);
     }
   } catch {}
 }

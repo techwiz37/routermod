@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { getAdapter } from "../driver.js";
 import { INVOICE_TTL_MS } from "@/shared/constants/tokenPackages.js";
 import { keyExpiryAt } from "@/shared/constants/keyQuota.js";
-const PAID_STATUSES = new Set(["settlement", "capture"]);
+import { matchMutations } from "../../payment/mutationMatching.js";
+export { matchMutations } from "../../payment/mutationMatching.js";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function iso(ms) {
@@ -114,42 +115,6 @@ export async function getInvoiceById(id) {
   return rowToInvoice(db.get(`SELECT * FROM topupInvoices WHERE id = ?`, [id]));
 }
 
-export function matchMutations(mutations, invoices) {
-  const pending = (invoices || [])
-    .filter((invoice) => invoice && invoice.status === "pending")
-    .map((invoice) => ({
-      invoice,
-      createdAtMs: parseMs(invoice.createdAt),
-      expiresAtMs: parseMs(invoice.expiresAt),
-    }))
-    .filter((entry) => entry.createdAtMs != null && entry.expiresAtMs != null)
-    .sort((a, b) => a.createdAtMs - b.createdAtMs);
-
-  const used = new Set();
-  const matches = [];
-  const ordered = [...(mutations || [])].sort((a, b) => (parseMs(a?.timestamp) ?? 0) - (parseMs(b?.timestamp) ?? 0));
-
-  for (const mutation of ordered) {
-    const status = String(mutation?.status_key || mutation?.status || "").toLowerCase();
-    if (!PAID_STATUSES.has(status)) continue;
-    const amount = Math.round(Number(mutation?.jumlah));
-    if (!Number.isFinite(amount) || amount <= 0) continue;
-    const at = parseMs(mutation?.timestamp);
-    if (at == null) continue;
-
-    const entry = pending.find((candidate) => (
-      !used.has(candidate.invoice.id)
-      && Number(candidate.invoice.amount) === amount
-      && candidate.createdAtMs <= at
-      && candidate.expiresAtMs > at
-    ));
-    if (!entry) continue;
-    used.add(entry.invoice.id);
-    matches.push({ invoice: entry.invoice, mutation });
-  }
-  return matches;
-}
-
 // Credit a Pay As You Go topup: convert the key to the PAYG plan and add USD
 // balance instead of tokens. Clears the token quota/expiry so only the balance
 // governs usage from then on.
@@ -229,6 +194,11 @@ export async function settleTopupInvoices(mutations, { nowMs = Date.now() } = {}
           db.run(`UPDATE topupInvoices SET status = 'expired' WHERE id = ?`, [current.id]);
           return null;
         }
+        const alreadySettled = db.get(
+          `SELECT mutationId FROM paymentSettlements WHERE mutationId = ?`,
+          [String(match.mutation.id_trx)],
+        );
+        if (alreadySettled) return null;
         const claim = db.run(
           `UPDATE topupInvoices
               SET status = 'paid', mutationId = ?, paidAt = ?, creditedAt = ?
