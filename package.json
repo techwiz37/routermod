@@ -60,7 +60,8 @@
     "start:bun": "bun ./.next/standalone/custom-server.js",
     "cli:pack": "npm --prefix cli run pack:cli",
     "cli:publish": "npm --prefix cli run publish:cli",
-    "postinstall": "node scripts/install-freepi-bridge.mjs",
+    "postinstall": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs",
+    "setup": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs",
     "prepublishOnly": "npm run build",
     "test": "node --test --test-timeout=30000 tests/**/*.test.mjs"
   },

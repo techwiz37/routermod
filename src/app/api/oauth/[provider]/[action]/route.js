@@ -55,6 +55,17 @@ import { detectIdeInstalled } from "@/lib/oauth/utils/ideDetect";
 import { ZED_HOSTED_CONFIG } from "@/lib/oauth/constants/oauth";
 import { getProviderConnectionById } from "@/lib/localDb.js";
 
+// Origin as seen by the user's browser (proxy/forwarding aware), so OAuth callbacks
+// follow the domain the dashboard is actually visited from (public domain vs localhost).
+function visitOrigin(request) {
+  const url = new URL(request.url);
+  const forwardedHost = (request.headers.get("x-forwarded-host") || "").split(",")[0].trim();
+  const host = forwardedHost || (request.headers.get("host") || "").trim() || url.host;
+  const forwardedProto = (request.headers.get("x-forwarded-proto") || "").split(",")[0].trim();
+  const proto = forwardedProto || url.protocol.replace(":", "");
+  return `${proto}://${host}`;
+}
+
 async function completeXaiManualCode(code, state) {
   const session = state ? getXaiSessionStatus(state) : null;
   if (!session) {
@@ -125,7 +136,7 @@ export async function GET(request, { params }) {
       }
 
       if (provider === "antigravity") {
-        const requestOrigin = new URL(request.url).origin;
+        const requestOrigin = visitOrigin(request);
         const proxyResult = await startAntigravityProxy(requestOrigin);
         if (!proxyResult.success) {
           return NextResponse.json({ error: `Failed to start callback server: ${proxyResult.reason}` }, { status: 500 });
@@ -178,7 +189,7 @@ export async function GET(request, { params }) {
         return NextResponse.json(result);
       }
       if (provider === "antigravity") {
-        const requestOrigin = new URL(request.url).origin;
+        const requestOrigin = visitOrigin(request);
         const result = await startAntigravityProxy(requestOrigin);
         return NextResponse.json(result);
       }

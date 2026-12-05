@@ -767,7 +767,7 @@ export default function ProfilePage() {
     setDbLoading(true);
     setDbStatus({ type: "", message: "" });
     try {
-      const res = await fetch("/api/settings/database", {
+      const res = await fetch("/api/settings/database?format=sqlite", {
         headers: { "x-9r-password": password },
       });
       if (!res.ok) {
@@ -775,20 +775,18 @@ export default function ProfilePage() {
         throw new Error(data.error || "Failed to export database");
       }
 
-      const payload = await res.json();
-      const content = JSON.stringify(payload, null, 2);
-      const blob = new Blob([content], { type: "application/json" });
+      const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       const stamp = new Date().toISOString().replace(/[.:]/g, "-");
       anchor.href = url;
-      anchor.download = `9router-backup-${stamp}.json`;
+      anchor.download = `routermod-backup-${stamp}.sqlite`;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-      setDbStatus({ type: "success", message: "Database backup downloaded" });
+      setDbStatus({ type: "success", message: "SQLite database backup downloaded" });
     } catch (err) {
       setDbStatus({ type: "error", message: err.message || "Failed to export database" });
     } finally {
@@ -810,41 +808,57 @@ export default function ProfilePage() {
     if (!file) return;
     setDbLoading(true);
     try {
-      const raw = await file.text();
-      const payload = JSON.parse(raw);
+      const isSqliteFile = /\.(sqlite|sqlite3|db)$/i.test(file.name) || file.type === "application/vnd.sqlite3";
+      if (isSqliteFile) {
+        if (!window.confirm("Importing this SQLite file will replace the entire current database. Continue?")) {
+          throw new Error("Import cancelled; the current database was kept.");
+        }
 
-      let confirmConnectionReplacement = false;
-      while (true) {
         const res = await fetch("/api/settings/database", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, password, confirmConnectionReplacement }),
+          headers: {
+            "Content-Type": "application/vnd.sqlite3",
+            "x-9r-password": password,
+          },
+          body: file,
         });
-
         const data = await res.json().catch(() => ({}));
-        if (
-          !res.ok &&
-          data.code === "CONNECTION_REPLACEMENT_CONFIRMATION_REQUIRED" &&
-          !confirmConnectionReplacement
-        ) {
-          const providerSummary = Object.entries(data.removedByProvider || {})
-            .map(([provider, count]) => `${provider}: ${count}`)
-            .join("\n");
-          const message = [
-            `This backup will remove ${data.removedConnections} existing provider connection(s).`,
-            providerSummary,
-            "Continue and replace them?",
-          ].filter(Boolean).join("\n\n");
-          if (!window.confirm(message)) {
-            throw new Error("Import cancelled; existing connections were kept.");
+        if (!res.ok) throw new Error(data.error || "Failed to import SQLite database");
+      } else {
+        const raw = await file.text();
+        const payload = JSON.parse(raw);
+
+        let confirmConnectionReplacement = false;
+        while (true) {
+          const res = await fetch("/api/settings/database", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...payload, password, confirmConnectionReplacement }),
+          });
+
+          const data = await res.json().catch(() => ({}));
+          if (
+            !res.ok &&
+            data.code === "CONNECTION_REPLACEMENT_CONFIRMATION_REQUIRED" &&
+            !confirmConnectionReplacement
+          ) {
+            const providerSummary = Object.entries(data.removedByProvider || {})
+              .map(([provider, count]) => `${provider}: ${count}`)
+              .join("\n");
+            const message = [
+              `This backup will remove ${data.removedConnections} existing provider connection(s).`,
+              providerSummary,
+              "Continue and replace them?",
+            ].filter(Boolean).join("\n\n");
+            if (!window.confirm(message)) {
+              throw new Error("Import cancelled; existing connections were kept.");
+            }
+            confirmConnectionReplacement = true;
+            continue;
           }
-          confirmConnectionReplacement = true;
-          continue;
+          if (!res.ok) throw new Error(data.error || "Failed to import database");
+          break;
         }
-        if (!res.ok) {
-          throw new Error(data.error || "Failed to import database");
-        }
-        break;
       }
 
       await reloadSettings();
@@ -962,8 +976,13 @@ export default function ProfilePage() {
           <div className="an-panel-pad flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3 rounded-xl border-2 border-border bg-surface-2 shadow-[2px_2px_0_var(--color-border)] gap-2">
               <div>
-                <p className="font-medium text-sm sm:text-base">Database Location</p>
-                <p className="text-xs sm:text-sm text-text-muted font-mono break-all">~/.routermod/db/routermod.sqlite</p>
+                <p className="font-medium text-sm sm:text-base">Default Database Location</p>
+                <p className="text-xs sm:text-sm text-text-muted font-mono break-all">
+                  Windows: &lt;project parent&gt;\.routermod\db\routermod.sqlite
+                  <br />
+                  Linux: ~/.routermod/db/routermod.sqlite
+                </p>
+                <p className="text-xs text-text-muted">Overridden when DATA_DIR is configured.</p>
               </div>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -988,7 +1007,7 @@ export default function ProfilePage() {
               <input
                 ref={importFileRef}
                 type="file"
-                accept="application/json,.json"
+                accept="application/vnd.sqlite3,.sqlite,.sqlite3,.db,application/json,.json"
                 className="hidden"
                 onChange={handleImportDatabase}
               />

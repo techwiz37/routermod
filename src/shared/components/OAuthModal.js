@@ -867,14 +867,10 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
                       {translate("Open the login page and choose your {provider} account.").replace("{provider}", providerInfo.name)}
                     </li>
                     <li>
-                      {translate("When the")}{" "}
-                      <code className="break-all text-[var(--t-accent)] font-mono font-medium">127.0.0.1</code>{" "}
-                      {translate("page appears (\"connection refused\"),")}{" "}
-                      <strong>{translate("copy the link")}</strong>{" "}
-                      {translate("from the browser address bar.")}
+                      {translate("After approving, you are redirected back automatically — the callback follows the domain you are visiting, no copy-paste needed.")}
                     </li>
                     <li>
-                      {translate("Return to this tab — the system will automatically detect and connect, no input needed!")}
+                      {translate("If the redirect fails, copy the address-bar link and use the manual input below as a fallback.")}
                     </li>
                   </ol>
                   <Button

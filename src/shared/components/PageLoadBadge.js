@@ -131,16 +131,16 @@ export default function PageLoadBadge({ variant = "default" }) {
 }
 
 export function PagePreloader({ children }) {
-  const [isLoading, setIsLoading] = useState(true);
-  const [hasHydrated, setHasHydrated] = useState(false);
-  const [childrenReady, setChildrenReady] = useState(false);
   const pathname = usePathname();
+  const isLanding = pathname === "/landing";
+  const [isLoading, setIsLoading] = useState(!isLanding);
+  const [hasHydrated, setHasHydrated] = useState(isLanding);
+  const [childrenReady, setChildrenReady] = useState(isLanding);
   const ready = usePageReadyState();
   const pendingCount = ready?.pendingCount ?? 0;
   const [markerPending, setMarkerPending] = useState(false);
 
   useEffect(() => {
-    if (pathname === "/landing") return;
     setHasHydrated(true);
     setChildrenReady(true);
   }, [pathname]);
@@ -155,7 +155,6 @@ export function PagePreloader({ children }) {
 
   useEffect(() => {
     if (!isLoading || !hasHydrated || !childrenReady) return;
-    if (pathname === "/landing") return;
     if (pendingCount > 0) return;
     if (markerPending || document.querySelector("[data-page-pending]")) return;
     let cancelled = false;
@@ -172,7 +171,7 @@ export function PagePreloader({ children }) {
     };
   }, [isLoading, hasHydrated, childrenReady, pathname, pendingCount, markerPending]);
 
-  if (pathname === "/landing") {
+  if (isLanding) {
     return <div style={{ minHeight: "100%" }}>{children}</div>;
   }
 

@@ -5,6 +5,7 @@ import { dirname, join } from "path";
 import { existsSync } from "fs";
 import { cleanupProviderConnections, getSettings, updateSettings, getApiKeys } from "../../lib/localDb.js";
 import { startExpiredKeysCleanup } from "../../lib/db/cleanupExpiredKeys.js";
+import { startFreePiSessionSync } from "../../lib/freepiConnection.js";
 import {
   enableTunnel, enableTailscale,
   isTunnelManuallyDisabled, isTunnelReconnecting, isTailscaleReconnecting,
@@ -51,6 +52,8 @@ const g = global.__appSingleton ??= {
 
 export async function initializeApp() {
   try {
+    startFreePiSessionSync();
+
     if (!g.signalHandlersRegistered) {
       const cleanup = () => {
         try { removeAllDNSEntriesSync(); } catch {  }

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { getDataDir } from "@/lib/dataDir";
@@ -12,6 +12,14 @@ const PIDFILE = path.join(getDataDir(), "whatsapp-bot.pid");
 
 function cmdlineOf(pid) {
   try {
+    if (process.platform === "win32") {
+      return execFileSync("powershell.exe", [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}").CommandLine`,
+      ], { encoding: "utf8", windowsHide: true, timeout: 3000 }).trim();
+    }
     return fs.readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").join(" ").trim();
   } catch {
     return "";
@@ -44,6 +52,7 @@ function clearOrphan() {
   fs.rmSync(PIDFILE, { force: true });
 
   try {
+    if (process.platform === "win32") return;
     for (const entry of fs.readdirSync("/proc")) {
       if (!/^\d+$/.test(entry)) continue;
       const pid = Number.parseInt(entry, 10);
@@ -86,8 +95,18 @@ export function startBotSupervisor() {
     try {
       child = spawn(process.execPath, [resolved.script], {
         cwd: resolved.root,
-        env: process.env,
-        stdio: "inherit",
+        env: {
+          ...process.env,
+          ROUTERMOD_WA_DIR: process.env.ROUTERMOD_WA_DIR || path.join(getDataDir(), "whatsapp"),
+          ROUTERMOD_WA_DB: process.env.ROUTERMOD_WA_DB || path.join(getDataDir(), "db", "whatsapp.sqlite"),
+          ROUTERMOD_WA_SOCKET: process.env.ROUTERMOD_WA_SOCKET || (
+            process.platform === "win32"
+              ? "\\\\.\\pipe\\routermod-whatsapp-control"
+              : path.join(getDataDir(), "whatsapp", "control.sock")
+          ),
+        },
+        stdio: "ignore",
+        windowsHide: true,
       });
       fs.writeFileSync(PIDFILE, String(child.pid));
       console.log(`[BotSupervisor] WhatsApp bot started (pid=${child.pid})`);

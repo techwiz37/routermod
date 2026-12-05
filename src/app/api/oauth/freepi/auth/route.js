@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 
-import { disconnectFreePi, fetchFreePiIdentity, listFreePiSessions, readFreePiToken, saveFreePiSession, syncFreePiConnections } from "@/lib/freepiConnection";
+import {
+  disconnectFreePi,
+  fetchFreePiIdentity,
+  listFreePiConnections,
+  listFreePiSessions,
+  saveFreePiConnection,
+} from "@/lib/freepiConnection";
 
 export const dynamic = "force-dynamic";
 const FREEPI_API = process.env.FREEPI_API_BASE_URL || "https://api.freepi.ai";
@@ -50,17 +56,11 @@ async function postUpstream(url, body, { timeout = 15000, headers = {} } = {}) {
   return { res, data };
 }
 
-// Each account gets its own session file (the bridge fleet runs one bridge per
-// file), then every session is mirrored as its own routermod connection. A new
-// sign-in therefore adds an account instead of replacing the previous one.
+// Store each signed-in account in a provider connection so it travels with
+// SQLite backups and restores.
 async function saveToken(token) {
   const identity = await fetchFreePiIdentity(token).catch(() => ({}));
-  const file = saveFreePiSession(token, identity.label);
-  const connections = await syncFreePiConnections();
-  return connections.find((c) => c.accessToken === token)
-    || connections.find((c) => file && c.providerSpecificData?.sessionFile === file)
-    || connections[connections.length - 1]
-    || null;
+  return saveFreePiConnection(token, identity);
 }
 
 async function startConnectFlow(provider) {
@@ -143,7 +143,7 @@ async function pollConnectFlow(flowId) {
     method: flow.method,
     connectionId: connection?.id || null,
     accountLabel: connection?.name || connection?.email || null,
-    accountCount: listFreePiSessions().length,
+    accountCount: (await listFreePiSessions()).length,
   });
 }
 
@@ -227,7 +227,7 @@ async function pollDeviceFlow(flowId) {
     method: "github",
     connectionId: connection?.id || null,
     accountLabel: connection?.name || connection?.email || null,
-    accountCount: listFreePiSessions().length,
+    accountCount: (await listFreePiSessions()).length,
   });
 }
 
@@ -243,15 +243,15 @@ export async function POST(request) {
       case "poll-connect-flow":
         return await pollConnectFlow(body.flowId);
       case "status": {
-        const connections = await syncFreePiConnections();
+        const connections = await listFreePiConnections();
+        const sessions = await listFreePiSessions();
         return NextResponse.json({
-          hasToken: connections.length > 0 || !!readFreePiToken(),
-          sessions: listFreePiSessions().length,
+          hasToken: sessions.length > 0,
+          sessions: sessions.length,
           connections: connections.map((c) => ({ id: c.id, name: c.name, email: c.email })),
         });
       }
       case "logout":
-        // Explicit sign-out drops every session file and connection row.
         await disconnectFreePi();
         return NextResponse.json({ success: true });
       case "start-device-flow":

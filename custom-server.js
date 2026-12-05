@@ -223,7 +223,8 @@ function freepiBridgeConfig() {
     healthUrl = u.toString();
   } catch {}
   const repoRoot = path.resolve(__dirname, "..", "..");
-  const binary = [process.env.FREEPI_BRIDGE_BIN, path.join(__dirname, ".bin", "freepi-bridge"), path.join(repoRoot, ".bin", "freepi-bridge")]
+  const binaryName = process.platform === "win32" ? "freepi-bridge.exe" : "freepi-bridge";
+  const binary = [process.env.FREEPI_BRIDGE_BIN, path.join(__dirname, ".bin", binaryName), path.join(repoRoot, ".bin", binaryName)]
     .find((p) => p && fs.existsSync(p));
   return { healthUrl, binary };
 }
@@ -248,6 +249,17 @@ function freepiFleetScript() {
   ].find((p) => p && fs.existsSync(p)) || null;
 }
 
+function freepiFirstToken() {
+  for (const raw of [process.env.ROUTERMOD_FREEPI_DB_SESSIONS, process.env.FREEPI_SESSIONS]) {
+    for (const entry of String(raw || "").split(",")) {
+      const item = entry.trim();
+      const value = item.slice(item.indexOf("=") + 1).trim();
+      if (value && !value.toLowerCase().endsWith(".json")) return value;
+    }
+  }
+  return process.env.FREEPI_TOKEN || null;
+}
+
 async function spawnFreepiBridge() {
   const cfg = freepiBridgeConfig();
   if (!cfg.binary) {
@@ -255,7 +267,8 @@ async function spawnFreepiBridge() {
     return;
   }
   const hasToken = process.env.FREEPI_TOKEN
-    || fs.existsSync(path.join(os.homedir(), ".free-pi", "agent", "credentials.json"));
+    || process.env.ROUTERMOD_FREEPI_DB_SESSIONS
+    || process.env.FREEPI_SESSIONS;
   if (!hasToken) {
     console.log("[FreePiBridge] no FreePi token yet — connect FreePi from the Providers page first");
     return;
@@ -272,6 +285,9 @@ async function spawnFreepiBridge() {
         detached: false,
         env: {
           ...process.env,
+          FREEPI_SESSIONS: [process.env.ROUTERMOD_FREEPI_DB_SESSIONS, process.env.FREEPI_SESSIONS]
+            .filter(Boolean)
+            .join(","),
           FREEPI_BRIDGE_BIN: cfg.binary,
           FREEPI_BRIDGE_PORT: process.env.FREEPI_BRIDGE_PORT || "8787",
         },
@@ -280,6 +296,7 @@ async function spawnFreepiBridge() {
         cwd: path.dirname(cfg.binary),
         stdio: "ignore",
         detached: false,
+        env: { ...process.env, FREEPI_TOKEN: freepiFirstToken() || "" },
       });
   freepiBridgeChild = child;
   freepiBridgeLastState = "starting";
@@ -301,36 +318,26 @@ async function spawnFreepiBridge() {
   });
 }
 
-function freepiSessionsDir() {
-  return process.env.FREEPI_SESSIONS_DIR || path.join(os.homedir(), ".freepi-bridge", "sessions");
-}
-
 function freepiHasToken() {
-  if (process.env.FREEPI_TOKEN || process.env.FREEPI_SESSIONS) return true;
-  try {
-    if (fs.readdirSync(freepiSessionsDir()).some((entry) => entry.endsWith(".json") && !entry.startsWith("."))) return true;
-  } catch {}
-  return fs.existsSync(path.join(os.homedir(), ".free-pi", "agent", "credentials.json"));
+  return Boolean(
+    process.env.FREEPI_TOKEN
+    || process.env.ROUTERMOD_FREEPI_DB_SESSIONS
+    || String(process.env.FREEPI_SESSIONS || "").split(",").some((entry) => {
+      const value = entry.slice(entry.indexOf("=") + 1).trim();
+      return value && !value.toLowerCase().endsWith(".json");
+    })
+  );
 }
 
-// The fleet only discovers sessions at boot, so watch the session folder and
-// restart it when accounts are added or removed from the dashboard/CLI.
+// The fleet only discovers sessions at boot, so watch the database-derived
+// environment value and restart it when accounts are added or removed.
 function freepiSessionsFingerprint() {
-  const parts = [];
-  try {
-    const dir = freepiSessionsDir();
-    for (const entry of fs.readdirSync(dir).sort()) {
-      if (!entry.endsWith(".json") || entry.startsWith(".")) continue;
-      const stat = fs.statSync(path.join(dir, entry));
-      parts.push(`${entry}:${stat.size}:${stat.mtimeMs}`);
-    }
-  } catch {}
-  const cli = path.join(os.homedir(), ".free-pi", "agent", "credentials.json");
-  try {
-    const stat = fs.statSync(cli);
-    parts.push(`cli:${stat.size}:${stat.mtimeMs}`);
-  } catch {}
-  return `${parts.join("|")}#${process.env.FREEPI_SESSIONS || ""}#${process.env.FREEPI_TOKEN ? "env" : ""}`;
+  const sessions = [
+    process.env.ROUTERMOD_FREEPI_DB_SESSIONS || "",
+    process.env.FREEPI_SESSIONS || "",
+    process.env.FREEPI_TOKEN || "",
+  ].join("#");
+  return crypto.createHash("sha256").update(sessions).digest("hex");
 }
 
 function restartFreepiBridgeForSessionChange() {

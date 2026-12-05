@@ -1,9 +1,13 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { ensureDirs, DATA_FILE } from "./paths.js";
 import { stripNullBytes } from "./helpers/nullBytes.js";
 import { startBackupScheduler } from "./backupScheduler.js";
 
-if (!global._dbAdapter) global._dbAdapter = { instance: null, initPromise: null, logged: false };
+if (!global._dbAdapter) global._dbAdapter = { instance: null, initPromise: null, logged: false, replacing: null };
 const state = global._dbAdapter;
+if (!("replacing" in state)) state.replacing = null;
 
 async function tryBunSqlite() {
   if (!process.versions.bun) return null;
@@ -77,18 +81,121 @@ async function initAdapter() {
     state.logged = true;
   }
 
-  const { runMigrationOnce } = await import("./migrate.js");
-  await runMigrationOnce(adapter);
+  try {
+    const { runMigrationOnce } = await import("./migrate.js");
+    await runMigrationOnce(adapter);
+    startBackupScheduler();
+    return adapter;
+  } catch (error) {
+    try {
+      await adapter.close?.();
+    } catch (closeError) {
+      console.error("[DB] Failed to close adapter after initialization error:", closeError);
+    }
+    throw error;
+  }
+}
 
-  startBackupScheduler();
+function initializeAdapter() {
+  if (state.instance) return state.instance;
+  if (!state.initPromise) {
+    state.initPromise = initAdapter()
+      .then((a) => { state.instance = a; return a; })
+      .catch((error) => {
+        state.initPromise = null;
+        throw error;
+      });
+  }
+  return state.initPromise;
+}
 
-  return adapter;
+async function snapshotAdapter(adapter) {
+  if (adapter.driver === "sql.js") return Buffer.from(adapter.raw.export());
+
+  const snapshotPath = `${DATA_FILE}.snapshot-${randomUUID()}`;
+  const escaped = snapshotPath.replace(/'/g, "''");
+  try {
+    adapter.checkpoint?.();
+    adapter.exec(`VACUUM INTO '${escaped}'`);
+    return fs.readFileSync(snapshotPath);
+  } finally {
+    fs.rmSync(snapshotPath, { force: true });
+  }
+}
+
+export async function exportDatabaseBuffer() {
+  ensureDirs();
+  const adapter = await getAdapter();
+  return snapshotAdapter(adapter);
+}
+
+export async function replaceDatabaseFromBuffer(buffer) {
+  if (!Buffer.isBuffer(buffer) && !(buffer instanceof Uint8Array)) {
+    throw new TypeError("SQLite backup must be a byte buffer");
+  }
+
+  if (state.replacing) await state.replacing;
+
+  const operation = (async () => {
+    ensureDirs();
+    const token = randomUUID();
+    const stagedPath = `${DATA_FILE}.incoming-${token}`;
+    const backupPath = path.join(path.dirname(DATA_FILE), "backups", `before-import-${Date.now()}-${token.slice(0, 8)}.sqlite`);
+    let adapter;
+    let closed = false;
+    let backupCreated = false;
+
+    try {
+      fs.writeFileSync(stagedPath, buffer, { flag: "wx", mode: 0o600 });
+      adapter = await initializeAdapter();
+      const previousDatabase = await snapshotAdapter(adapter);
+      fs.writeFileSync(backupPath, previousDatabase, { flag: "wx", mode: 0o600 });
+      backupCreated = true;
+
+      try {
+        await adapter.close?.();
+      } finally {
+        closed = true;
+        state.instance = null;
+        state.initPromise = null;
+      }
+
+      for (const suffix of ["-wal", "-shm"]) fs.rmSync(`${DATA_FILE}${suffix}`, { force: true });
+      fs.rmSync(DATA_FILE, { force: true });
+      fs.renameSync(stagedPath, DATA_FILE);
+      await initializeAdapter();
+      console.info(`[DB] SQLite backup imported; previous database saved to ${backupPath}`);
+      return { backupPath };
+    } catch (error) {
+      if (closed && backupCreated) {
+        state.instance = null;
+        state.initPromise = null;
+        fs.rmSync(DATA_FILE, { force: true });
+        for (const suffix of ["-wal", "-shm"]) fs.rmSync(`${DATA_FILE}${suffix}`, { force: true });
+        fs.copyFileSync(backupPath, DATA_FILE);
+        try {
+          await initializeAdapter();
+        } catch (restoreError) {
+          throw new AggregateError([error, restoreError], "SQLite import failed and the previous database could not be reopened");
+        }
+      }
+      throw error;
+    } finally {
+      fs.rmSync(stagedPath, { force: true });
+    }
+  })();
+
+  state.replacing = operation;
+  try {
+    return await operation;
+  } finally {
+    if (state.replacing === operation) state.replacing = null;
+  }
 }
 
 export async function getAdapter() {
-  if (state.instance) return state.instance;
-  if (!state.initPromise) state.initPromise = initAdapter().then((a) => { state.instance = a; return a; });
-  return state.initPromise;
+  if (state.replacing) await state.replacing;
+  return initializeAdapter();
 }
 
 export function getAdapterSync() {

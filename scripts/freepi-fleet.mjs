@@ -18,10 +18,8 @@
  * on 429/5xx. Responses are streamed through untouched (SSE safe).
  *
  * Session discovery (first match wins, duplicates removed):
- *   1. FREEPI_SESSIONS="label=/path/creds.json,label2=<jwt>"
- *   2. ~/.freepi-bridge/sessions/*.json      (drop extra accounts here)
- *   3. ~/.free-pi/agent/credentials.json     (default CLI account)
- *   4. /home/<user>/.free-pi/agent/credentials.json
+ *   1. FREEPI_SESSIONS="label=<jwt>" (populated from RouterMod's SQLite database)
+ *   2. FREEPI_TOKEN=<jwt>
  *
  * Env:
  *   FREEPI_BRIDGE_PORT        balancer port (default 8787)
@@ -39,7 +37,6 @@ import { spawn, execFileSync, spawnSync } from "node:child_process";
 
 const HOME = os.homedir();
 const BRIDGE_DIR = process.env.FREEPI_BRIDGE_DIR || path.join(HOME, ".freepi-bridge");
-const SESSIONS_DIR = path.join(BRIDGE_DIR, "sessions");
 const STATE_ROOT = path.join(BRIDGE_DIR, "fleet");
 const FLEET_PORT = Number(process.env.FREEPI_FLEET_PORT || process.env.FREEPI_BRIDGE_PORT || 8787);
 const FIRST_PORT = Number(process.env.FREEPI_SESSION_PORT_START || 8790);
@@ -92,12 +89,13 @@ function evictStaleBridgeOnPort(port, { tries = 8 } = {}) {
 }
 
 function findBridgeBinary() {
+  const binaryName = process.platform === "win32" ? "freepi-bridge.exe" : "freepi-bridge";
   const candidates = [
     process.env.FREEPI_BRIDGE_BIN,
-    path.join(process.cwd(), ".bin", "freepi-bridge"),
-    path.resolve(process.cwd(), "..", ".bin", "freepi-bridge"),
-    path.resolve(process.cwd(), "..", "..", ".bin", "freepi-bridge"),
-    path.join(HOME, ".freepi-bridge", "bin", "freepi-bridge"),
+    path.join(process.cwd(), ".bin", binaryName),
+    path.resolve(process.cwd(), "..", ".bin", binaryName),
+    path.resolve(process.cwd(), "..", "..", ".bin", binaryName),
+    path.join(HOME, ".freepi-bridge", "bin", binaryName),
   ];
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
@@ -110,21 +108,9 @@ function safeLabel(value, fallback) {
   return label || fallback;
 }
 
-/** Collect every FreePi session we can find without reading token contents. */
+/** Collect FreePi tokens passed by RouterMod without reading credential files. */
 function discoverSessions() {
   const sessions = new Map();
-
-  const addFile = (label, file, source) => {
-    let real;
-    try {
-      real = fs.realpathSync(file);
-      if (!fs.statSync(real).isFile() || fs.statSync(real).size === 0) return;
-    } catch {
-      return;
-    }
-    if (sessions.has(real)) return;
-    sessions.set(real, { id: real, kind: "file", file: real, label: safeLabel(label, path.basename(path.dirname(path.dirname(real)))), source });
-  };
 
   const addToken = (label, token, source) => {
     const digest = Buffer.from(token).toString("base64").slice(0, 12);
@@ -140,24 +126,14 @@ function discoverSessions() {
     const label = eq > 0 ? item.slice(0, eq).trim() : "";
     const value = eq > 0 ? item.slice(eq + 1).trim() : item;
     if (!value) continue;
-    if (value.endsWith(".json")) addFile(label, value, "env");
-    else addToken(label, value, "env");
+    if (value.toLowerCase().endsWith(".json")) {
+      log("ignoring file-based FREEPI_SESSIONS entry; sign in from the Providers page to store the session in SQLite");
+      continue;
+    }
+    addToken(label, value, "database");
   }
 
-  try {
-    for (const entry of fs.readdirSync(SESSIONS_DIR)) {
-      if (!entry.endsWith(".json") || entry.startsWith(".")) continue;
-      addFile(entry.replace(/\.json$/i, ""), path.join(SESSIONS_DIR, entry), "sessions-dir");
-    }
-  } catch {}
-
-  addFile("cli", path.join(HOME, ".free-pi", "agent", "credentials.json"), "cli");
-
-  try {
-    for (const user of fs.readdirSync("/home")) {
-      addFile(user, path.join("/home", user, ".free-pi", "agent", "credentials.json"), "home");
-    }
-  } catch {}
+  if (process.env.FREEPI_TOKEN) addToken("env", process.env.FREEPI_TOKEN, "env");
 
   return [...sessions.values()];
 }
@@ -212,13 +188,8 @@ class Session {
       PORT: String(this.port),
       TZ: process.env.TZ || "UTC",
     };
-    if (this.spec.kind === "token") {
-      env.FREEPI_TOKEN = this.spec.token;
-      delete env.FREEPI_CREDENTIALS;
-    } else {
-      env.FREEPI_CREDENTIALS = this.spec.file;
-      delete env.FREEPI_TOKEN;
-    }
+    env.FREEPI_TOKEN = this.spec.token;
+    delete env.FREEPI_CREDENTIALS;
     delete env.FREEPI_SESSIONS;
 
     const outFd = fs.openSync(path.join(this.stateDir, "session.log"), "a");
@@ -277,7 +248,7 @@ if (!binary) {
 
 const sessions = discoverSessions().map((spec, index) => new Session(spec, index));
 if (sessions.length === 0) {
-  log("no FreePi session found (no credentials file and no FREEPI_SESSIONS)");
+  log("no FreePi session found in FREEPI_SESSIONS or FREEPI_TOKEN");
   process.exit(1);
 }
 log(`${sessions.length} session(s) discovered: ${sessions.map((s) => s.label).join(", ")}`);

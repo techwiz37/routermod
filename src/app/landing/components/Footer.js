@@ -82,9 +82,9 @@ export default function Footer() {
           {}
           {COLUMNS.map((col) => (
             <div key={col.title}>
-              <h4 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--l-dim)]">
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--l-dim)]">
                 {col.title}
-              </h4>
+              </h2>
               <ul className="mt-4 flex flex-col gap-2.5">
                 {col.links.map((l) => (
                   <li key={l.label}>

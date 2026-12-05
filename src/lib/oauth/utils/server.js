@@ -878,6 +878,16 @@ let antigravitySession = null;
 
 const ANTIGRAVITY_PROXY_TIMEOUT_MS = 300000;
 
+// Callback follows the domain the user is visiting: loopback visits use the local
+// proxy server, public-domain visits use the app's own /callback route.
+function antigravityCallbackUrl(requestOrigin, port) {
+  const origin = String(requestOrigin || "").trim().replace(/\/+$/, "");
+  if (origin && /^https?:\/\//i.test(origin) && !isLoopbackOrigin(origin)) {
+    return `${origin}/callback`;
+  }
+  return `http://127.0.0.1:${port}/callback`;
+}
+
 export function registerAntigravitySession({ state, codeVerifier, redirectUri }) {
   if (!state || !codeVerifier || !redirectUri) return false;
   antigravitySession = { state, codeVerifier, redirectUri, status: "pending", createdAt: Date.now() };
@@ -897,10 +907,7 @@ export function clearAntigravitySession(state) {
 export function startAntigravityProxy(requestOrigin = null) {
   return new Promise((resolve) => {
     if (antigravityProxyServer) {
-      const isLocalhost = isLoopbackOrigin(requestOrigin);
-      const callbackUrl = isLocalhost
-        ? `http://127.0.0.1:${antigravityProxyPort}/callback`
-        : `${requestOrigin}/callback`;
+      const callbackUrl = antigravityCallbackUrl(requestOrigin, antigravityProxyPort);
       resolve({ success: true, port: antigravityProxyPort, callbackUrl });
       return;
     }
@@ -994,10 +1001,7 @@ export function startAntigravityProxy(requestOrigin = null) {
       antigravityProxyPort = server.address().port;
       antigravityProxyTimeout = setTimeout(() => stopAntigravityProxy(), ANTIGRAVITY_PROXY_TIMEOUT_MS);
       console.log(`[antigravity oauth proxy] listening on port ${antigravityProxyPort}`);
-      const isLocalhost = isLoopbackOrigin(requestOrigin);
-      const callbackUrl = isLocalhost
-        ? `http://127.0.0.1:${antigravityProxyPort}/callback`
-        : `${requestOrigin}/callback`;
+      const callbackUrl = antigravityCallbackUrl(requestOrigin, antigravityProxyPort);
       resolve({
         success: true,
         port: antigravityProxyPort,

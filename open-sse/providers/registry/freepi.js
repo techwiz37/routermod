@@ -75,7 +75,18 @@ export default {
     baseUrl: BASE_URL,
     format: "openai",
     noAuth: true,
-    retry: { 429: { attempts: 6, delayMs: 3000 } },
+    // FreePi may temporarily return a blocked/busy response even when the
+    // account and model are still usable. Retry the same request automatically
+    // before exposing the failure to the client.
+    retry: {
+      429: { attempts: 8, delayMs: 3000 },
+      403: { attempts: 5, delayMs: 2000 },
+      408: { attempts: 5, delayMs: 2000 },
+      500: { attempts: 5, delayMs: 2000 },
+      502: { attempts: 5, delayMs: 2000 },
+      503: { attempts: 8, delayMs: 3000 },
+      504: { attempts: 5, delayMs: 3000 },
+    },
   },
   models: FREEPI_MODELS,
   passthroughModels: true,

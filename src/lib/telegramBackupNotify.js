@@ -4,6 +4,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { Blob } from "node:buffer";
 import { FormData } from "undici";
+import { DatabaseSync } from "node:sqlite";
 
 
 const EXPECTED_CHAT = "@techwiz37";
@@ -71,7 +72,10 @@ async function sendDocument(token, chatId, filePath, caption) {
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", caption);
-  form.append("document", new Blob([fs.readFileSync(filePath)], { type: "application/json" }), path.basename(filePath));
+  const contentType = path.extname(filePath).toLowerCase() === ".sqlite"
+    ? "application/vnd.sqlite3"
+    : "application/json";
+  form.append("document", new Blob([fs.readFileSync(filePath)], { type: contentType }), path.basename(filePath));
 
   const response = await fetch(`${TELEGRAM_API}${token}/sendDocument`, {
     method: "POST",
@@ -176,19 +180,16 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
   try {
     const credentials = loadCredentials();
     if (!credentials) {
-      console.warn("[BackupTelegram] Credentials missing — notification skipped");
       return;
     }
 
     const reportName = filePath && fs.existsSync(filePath) ? path.basename(filePath) : null;
     if (filePath && !reportName) {
-      console.warn(`[BackupTelegram] Backup file missing: ${filePath} — notification skipped`);
       return;
     }
     
     // Verify backup file integrity before upload
     if (filePath && !verifyBackupFileIntegrity(filePath)) {
-      console.warn(`[BackupTelegram] File verification failed: ${filePath} — notification skipped`);
       return;
     }
     
@@ -218,18 +219,15 @@ export async function notifyBackup({ name, size, count, filePath } = {}) {
           throw new Error("Upload verification failed - no document ID in response");
         }
         
-        console.log(`[BackupTelegram] ✅ File uploaded: ${reportName} (Telegram File ID: ${result.document.file_id})`);
       } catch (documentError) {
-        console.warn(`[BackupTelegram] Document upload failed: ${documentError?.message || documentError}`);
         // Fallback to text message
         await telegram(credentials.token, "sendMessage", { chat_id: chatId, text: caption });
       }
     } else {
       await telegram(credentials.token, "sendMessage", { chat_id: chatId, text: caption });
     }
-    console.log(`[BackupTelegram] Notification sent`);
   } catch (error) {
-    console.warn(`[BackupTelegram] Notification failed: ${error?.message || error}`);
+    // Telegram backup notifications are intentionally silent.
   }
 }
 
@@ -240,40 +238,45 @@ function verifyBackupFileIntegrity(filePath) {
     
     // Check file size is reasonable (100 bytes to 500MB)
     if (stats.size < 100) {
-      console.warn(`[BackupTelegram] File too small: ${stats.size} bytes`);
       return false;
     }
     if (stats.size > 500 * 1024 * 1024) {
-      console.warn(`[BackupTelegram] File too large: ${(stats.size / 1024 / 1024).toFixed(1)}MB`);
       return false;
     }
     
-    // Check JSON is valid and parseable
+    if (path.extname(filePath).toLowerCase() === ".sqlite") {
+      const db = new DatabaseSync(filePath, { readOnly: true });
+      try {
+        const row = db.prepare("PRAGMA integrity_check").get();
+        if (row?.integrity_check !== "ok") {
+          return false;
+        }
+      } finally {
+        db.close();
+      }
+      return true;
+    }
+
+    // Check JSON is valid and parseable for legacy backups
     const content = fs.readFileSync(filePath, 'utf8');
     const data = JSON.parse(content);
     
     // Check has required payment data fields
     if (!Array.isArray(data.providerConnections)) {
-      console.warn("[BackupTelegram] Missing providerConnections");
       return false;
     }
     if (!Array.isArray(data.plans)) {
-      console.warn("[BackupTelegram] Missing plans data");
       return false;
     }
     if (!Array.isArray(data.topupInvoices)) {
-      console.warn("[BackupTelegram] Missing topupInvoices data");
       return false;
     }
     if (!Array.isArray(data.paymentSettlements)) {
-      console.warn("[BackupTelegram] Missing paymentSettlements data");
       return false;
     }
     
-    console.log(`[BackupTelegram] File verification passed: ${(stats.size / 1024).toFixed(1)}KB, ${Object.keys(data).length} data types`);
     return true;
   } catch (err) {
-    console.error(`[BackupTelegram] File verification error: ${err.message}`);
     return false;
   }
 }

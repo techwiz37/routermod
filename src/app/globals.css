@@ -411,7 +411,7 @@ button:disabled,
 
   --t-ink: #eceef2;
   --t-muted: #8b9099;
-  --t-dim: #585d67;
+  --t-dim: #8b9099;
 
   --t-accent: #e8001f;
   --t-accent-ink: #ffffff;
@@ -1959,7 +1959,7 @@ button:disabled,
   --t-hover-line: rgba(255, 255, 255, 0.2);
   --t-ink: #eceef2;
   --t-muted: #8b9099;
-  --t-dim: #585d67;
+  --t-dim: #8b9099;
   --t-accent: #e8001f;
   --t-accent-ink: #ffffff;
   --t-star-ink: #ff6a75;

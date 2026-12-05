@@ -74,7 +74,7 @@ export default function AntaresFooter({ className = "" }) {
 
         <div className="border-t border-[var(--color-border)] pt-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="text-xs text-[var(--color-text-muted)] font-mono">
-             {translate("RouterMod by")} <span className="text-[var(--color-primary)]">Techwiz</span>
+             {translate("RouterMod by")} <span className="text-[var(--color-primary-hover)]">Techwiz</span>
           </p>
           <div className="flex items-center gap-3 text-[10px] text-[var(--color-text-muted)] font-mono">
             <span className="flex items-center gap-1">

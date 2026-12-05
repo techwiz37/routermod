@@ -1,5 +1,6 @@
 import { WaClient, createStore } from "zapo-js";
 import { createSqliteStore } from "@zapo-js/store-sqlite";
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import os from "node:os";
@@ -8,11 +9,20 @@ import { join, dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import sharp from "sharp";
 
-const BASE = process.env.ROUTERMOD_WA_DIR || "/root/.routermod/whatsapp";
+const DATA_DIR = process.env.DATA_DIR || (
+  process.platform === "win32"
+    ? join(process.env.APPDATA || join(os.homedir(), "AppData", "Roaming"), "routermod")
+    : join(os.homedir(), ".routermod")
+);
+const BASE = process.env.ROUTERMOD_WA_DIR || join(DATA_DIR, "whatsapp");
 const SESSION = join(BASE, "session");
 const NUMBER_FILE = join(BASE, "number.json");
-const SOCKET = join(BASE, "control.sock");
-const DB_PATH = process.env.ROUTERMOD_WA_DB || "/root/.routermod/db/whatsapp.sqlite";
+const SOCKET = process.env.ROUTERMOD_WA_SOCKET || (
+  process.platform === "win32"
+    ? "\\\\.\\pipe\\routermod-whatsapp-control"
+    : join(BASE, "control.sock")
+);
+const DB_PATH = process.env.ROUTERMOD_WA_DB || join(DATA_DIR, "db", "whatsapp.sqlite");
 const PAIRING_INTERVAL_MS = 150 * 1000;
 const RATE_LIMIT_COOLDOWN_MS = 20 * 60 * 1000;
 const STALE_NOTIFICATION_MS = 3 * 60 * 1000;
@@ -428,7 +438,6 @@ async function joinGroup(invite) {
 }
 
 const ROUTER_PORT = process.env.ROUTERMOD_PORT || "1337";
-const DATA_DIR = process.env.DATA_DIR || join(os.homedir(), ".routermod");
 const commandInFlight = new Set();
 
 function routerCliToken() {
@@ -1075,14 +1084,19 @@ async function sendText(jid, text) {
 function createControlServer() {
   mkdirSync(BASE, { recursive: true, mode: 0o700 });
   const info = lstatSync(BASE);
-  if (!info.isDirectory() || info.uid !== process.getuid() || (info.mode & 0o077)) {
+  if (!info.isDirectory() || (
+    process.platform !== "win32"
+    && (info.uid !== process.getuid() || (info.mode & 0o077))
+  )) {
     throw new Error("WhatsApp control directory must be private and owned by the service");
   }
-  try {
-    if (!lstatSync(SOCKET).isSocket()) throw new Error("control path is not a socket");
-    unlinkSync(SOCKET);
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+  if (process.platform !== "win32") {
+    try {
+      if (!lstatSync(SOCKET).isSocket()) throw new Error("control path is not a socket");
+      unlinkSync(SOCKET);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
   }
   const server = createServer(async (req, res) => {
     const reply = (code, data) => {
@@ -1229,6 +1243,15 @@ newControllerReady();
   const pidIsLiveBot = (pid) => {
     if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
     try {
+      if (process.platform === "win32") {
+        const command = execFileSync("powershell.exe", [
+          "-NoProfile",
+          "-NonInteractive",
+          "-Command",
+          `(Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}").CommandLine`,
+        ], { encoding: "utf8", windowsHide: true, timeout: 3000 });
+        return command.includes("whatsapp-bot.mjs");
+      }
       const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
       return cmd.includes("whatsapp-bot.mjs");
     } catch { return false; }

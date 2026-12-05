@@ -2,10 +2,27 @@ import { findWarpCli, warpStatus, warpProxyReachable } from "./warpRotator";
 import { getSettings, updateSettings } from "../db/repos/settingsRepo";
 import { createProxyPool, getProxyPools } from "@/models";
 
-
 const POOL_NAME = "RouterMod WARP (auto)";
 let started = false;
 let lastTickState = null;
+let installAttempted = false;
+
+async function installWarpCli() {
+  if (installAttempted) return false;
+  installAttempted = true;
+  try {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const path = await import("node:path");
+    const { pathToFileURL } = await import("node:url");
+    const script = pathToFileURL(path.join(process.cwd(), "scripts", "install-warp.mjs")).href;
+    await promisify(execFile)(process.execPath, [script], { timeout: 360000, windowsHide: true });
+    return !!findWarpCli();
+  } catch (error) {
+    console.warn("[WarpAutoStart] auto-install failed:", error?.message || error);
+    return false;
+  }
+}
 
 async function ensureTunnel(bin, port) {
   const run = async (args) => {
@@ -71,8 +88,14 @@ export function startWarpAutoStart() {
 
   const tick = async () => {
     if (process.env.ROUTERMOD_WARP_DISABLE === "1") return;
-    const bin = findWarpCli();
-    if (!bin) return;
+    let bin = findWarpCli();
+    if (!bin) {
+      const installed = await installWarpCli();
+      if (!installed) return;
+      bin = findWarpCli();
+      if (!bin) return;
+      console.log("[WarpAutoStart] warp-cli installed automatically");
+    }
     const ok = await ensureTunnel(bin, port);
     const proxyOk = await warpProxyReachable();
     const tickState = `${ok}:${proxyOk}`;

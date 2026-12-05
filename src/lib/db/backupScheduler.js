@@ -117,8 +117,8 @@ async function performBackup() {
     const backupName = `${BACKUP_PREFIX}-${timestamp}.sqlite`;
     const backupPath = path.join(autoDir, backupName);
 
-    const escaped = backupPath.replace(/'/g, "''");
-    adapter.exec(`VACUUM INTO '${escaped}'`);
+    const { exportDatabaseBuffer } = await import("./driver.js");
+    fs.writeFileSync(backupPath, await exportDatabaseBuffer(), { mode: 0o600 });
 
     const size = fs.existsSync(backupPath) ? fs.statSync(backupPath).size : 0;
     if (size < MIN_VALID_SIZE || !isIntegrityOk(backupPath)) {
@@ -131,74 +131,11 @@ async function performBackup() {
 
     const count = getAutoBackups().length;
     console.log(`[BackupScheduler] Backup verified: ${backupName} (${(size / 1024 / 1024).toFixed(1)}MB, ${count}/${MAX_BACKUPS} backups)`);
-
-    const { exportDb } = await import("./index.js");
-    const exportData = await exportDb();
-    
-    // Verify export data before saving
-    if (!isExportValid(exportData)) {
-      console.error("[BackupScheduler] Export validation failed - backup skipped");
-      return;
-    }
-
-    const exportName = `${BACKUP_PREFIX}-${timestamp}.json`;
-    const exportPath = path.join(autoDir, exportName);
-    fs.writeFileSync(exportPath, JSON.stringify(exportData), { mode: 0o600 });
-    
-    // Verify written file matches exported data
-    try {
-      const written = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
-      if (!deepEqual(exportData, written)) {
-        console.error("[BackupScheduler] Written file verification failed - backup skipped");
-        deleteBackup({ name: exportName, path: exportPath });
-        return;
-      }
-    } catch (err) {
-      console.error("[BackupScheduler] Export file verification failed:", err.message);
-      deleteBackup({ name: exportName, path: exportPath });
-      return;
-    }
-    
-    const exportSize = fs.statSync(exportPath).size;
-    pruneAutoBackups();
-    const exportCount = getAutoExports().length;
-    console.log(`[BackupScheduler] Importable export ready: ${exportName} (${(exportSize / 1024 / 1024).toFixed(2)}MB, ${exportCount}/${MAX_BACKUPS} files)`);
-
-    await notifyBackup({ name: exportName, size: exportSize, count: exportCount, filePath: exportPath });
+    await notifyBackup({ name: backupName, size, count, filePath: backupPath });
   } catch (err) {
     console.error("[BackupScheduler] Backup failed:", err.message);
   } finally {
     isBackupInProgress = false;
-  }
-}
-
-function isExportValid(data) {
-  try {
-    // Check required fields exist
-    if (!Array.isArray(data.providerConnections)) return false;
-    if (!Array.isArray(data.apiKeys)) return false;
-    if (!Array.isArray(data.combos)) return false;
-    
-    // Check payment data (critical)
-    if (!Array.isArray(data.plans)) return false;
-    if (!Array.isArray(data.topupInvoices)) return false;
-    if (!Array.isArray(data.keyPurchaseInvoices)) return false;
-    if (!Array.isArray(data.paymentSettlements)) return false;
-    
-    // Try to serialize
-    JSON.stringify(data);
-    return true;
-  } catch (err) {
-    console.error("[BackupScheduler] Export validation error:", err.message);
-    return false;
-  }
-}
-
-function deepEqual(a, b) {
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch {
-    return false;
   }
 }
 

@@ -77,17 +77,7 @@
   function queueStart() {
     if (started || startQueued) return;
     startQueued = true;
-    function waitForIdle() {
-      window.setTimeout(function () {
-        if (typeof window.requestIdleCallback === "function") {
-          window.requestIdleCallback(start, { timeout: 2000 });
-        } else {
-          start();
-        }
-      }, 1200);
-    }
-    if (document.readyState === "complete") waitForIdle();
-    else window.addEventListener("load", waitForIdle, { once: true });
+    start();
   }
 
   window.addEventListener("routermod:hydrated", queueStart, { once: true });

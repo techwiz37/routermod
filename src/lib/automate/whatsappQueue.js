@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { getDataDir } from "@/lib/dataDir";
 
 export const WHATSAPP_DB_PATH =
-  process.env.ROUTERMOD_WA_DB || path.join("/root/.routermod/db", "whatsapp.sqlite");
+  process.env.ROUTERMOD_WA_DB || path.join(getDataDir(), "db", "whatsapp.sqlite");
 
 const CREATE_QUEUE_TABLE = `
   CREATE TABLE IF NOT EXISTS message_queue (

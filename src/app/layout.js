@@ -1,4 +1,3 @@
-import { GoogleAnalytics } from "@next/third-parties/google";
 import "./globals.css";
 import { ThemeProvider } from "@/shared/components/ThemeProvider";
 import "@/lib/network/initOutboundProxy";
@@ -7,6 +6,7 @@ import { initConsoleLogCapture } from "@/lib/consoleLogBuffer";
 import { RuntimeI18nProvider } from "@/i18n/RuntimeI18nProvider";
 import { PagePreloader } from "@/shared/components/PageLoadBadge";
 import { PageReadyProvider } from "@/shared/components/PageReadyContext";
+import DeferredGoogleAnalytics from "@/shared/components/DeferredGoogleAnalytics";
 
 initConsoleLogCapture();
 
@@ -36,9 +36,10 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
+        <link rel="preload" href="/fonts/orbitron-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
-        <script src="/load-fonts.js?v=3" defer />
+        <script src="/load-fonts.js?v=4" defer />
         {}
         <noscript>
           <style>{`html .material-symbols-outlined { visibility: visible !important; }`}</style>
@@ -56,7 +57,7 @@ export default function RootLayout({ children }) {
             </PageReadyProvider>
           </RuntimeI18nProvider>
         </ThemeProvider>
-        <GoogleAnalytics gaId={"G-LC959F603F"} />
+        <DeferredGoogleAnalytics gaId="G-LC959F603F" />
       </body>
     </html>
   );

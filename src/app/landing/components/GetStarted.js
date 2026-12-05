@@ -1,7 +1,6 @@
 ﻿"use client";
 
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
-import { APP_CONFIG } from "@/shared/constants/config";
 import { useLandingT } from "../LandingLocaleContext";
 
 export default function GetStarted() {
@@ -99,8 +98,7 @@ export default function GetStarted() {
                 <span className="text-[var(--l-muted)]">{t("termEndpoint")}</span> :1337/v1
               </p>
               <p>
-                <span className="text-[var(--l-muted)]">{t("termData")}</span> %APPDATA%/
-                {APP_CONFIG.name.toLowerCase()}
+                <span className="text-[var(--l-muted)]">{t("termData")}</span> DATA_DIR
               </p>
             </div>
           </div>

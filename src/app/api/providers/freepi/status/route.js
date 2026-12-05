@@ -2,15 +2,19 @@ import { NextResponse } from "next/server";
 import fs from "node:fs";
 import path from "node:path";
 
-import { listFreePiSessions, syncFreePiConnections } from "@/lib/freepiConnection";
+import {
+  listFreePiConnections,
+  refreshFreePiSessionEnvironment,
+} from "@/lib/freepiConnection";
 
 export const dynamic = "force-dynamic";
 
 function bridgeBin() {
+  const binaryName = process.platform === "win32" ? "freepi-bridge.exe" : "freepi-bridge";
   const candidates = [
     process.env.FREEPI_BRIDGE_BIN,
-    path.join(process.cwd(), ".bin", "freepi-bridge"),
-    path.resolve(process.cwd(), "..", "..", ".bin", "freepi-bridge"),
+    path.join(process.cwd(), ".bin", binaryName),
+    path.resolve(process.cwd(), "..", "..", ".bin", binaryName),
   ];
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
@@ -38,12 +42,13 @@ export async function GET() {
     healthUrl = u.toString();
   } catch {}
 
-  // Signing in (browser or free-pi CLI) leaves one credential file per account
-  // on disk, so mirror every session into its own connection here; otherwise
-  // the provider page and the gateway keep saying "no connection".
-  const sessions = listFreePiSessions();
-  const connections = await syncFreePiConnections().catch(() => []);
-  const hasToken = sessions.length > 0;
+  const sessions = await refreshFreePiSessionEnvironment();
+  const connections = await listFreePiConnections();
+  const hasExternalToken = String(process.env.FREEPI_SESSIONS || "").split(",").some((entry) => {
+    const value = entry.slice(entry.indexOf("=") + 1).trim();
+    return value && !value.toLowerCase().endsWith(".json");
+  });
+  const hasToken = sessions.length > 0 || Boolean(process.env.FREEPI_TOKEN) || hasExternalToken;
   const [health, models, fleet] = await Promise.all([
     probe(healthUrl),
     probe(baseUrl.replace(/\/chat\/completions\/?$/, "/models")),
@@ -52,10 +57,10 @@ export async function GET() {
 
   return NextResponse.json({
     hasToken,
-    tokenSource: process.env.FREEPI_TOKEN ? "env" : (hasToken ? "cli" : null),
+    tokenSource: sessions.length > 0 ? "database" : (hasToken ? "env" : null),
     connectionId: connections[0]?.id || null,
     connectionName: connections[0]?.name || null,
-    sessions: sessions.length,
+    databaseSessionCount: sessions.length,
     accounts: connections.map((c) => ({ id: c.id, name: c.name, email: c.email })),
     bridgeInstalled: !!bridgeBin(),
     bridgeRunning: health.ok,

@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { exportDb, getProviderConnections, getSettings, importDb } from "@/lib/localDb";
+import { exportDatabaseBuffer, replaceDatabaseFromBuffer } from "@/lib/db/driver";
+import { validateSqliteBuffer } from "@/lib/db/sqliteFile";
 import { getConnectionRemovalSummary, validateDatabaseImportPayload } from "@/lib/db/importSafety";
 import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { verifyDashboardPassword } from "@/lib/auth/dashboardSession";
+import { refreshFreePiSessionEnvironment } from "@/lib/freepiConnection";
 
 const CLI_TOKEN_HEADER = "x-9r-cli-token";
 const PASSWORD_HEADER = "x-9r-password";
@@ -24,6 +27,18 @@ export async function GET(request) {
     if (!isCliRequest(request) && !(await verifyDashboardPassword(request.headers.get(PASSWORD_HEADER)))) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
     }
+    if (new URL(request.url).searchParams.get("format") === "sqlite") {
+      const buffer = await exportDatabaseBuffer();
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      return new NextResponse(buffer, {
+        headers: {
+          "Content-Type": "application/vnd.sqlite3",
+          "Content-Disposition": `attachment; filename="routermod-backup-${stamp}.sqlite"`,
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const payload = await exportDb();
     return NextResponse.json(payload);
   } catch (error) {
@@ -34,6 +49,28 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const contentType = request.headers.get("content-type") || "";
+    if (/^(application\/vnd\.sqlite3|application\/octet-stream)(;|$)/i.test(contentType)) {
+      if (!isCliRequest(request) && !(await verifyDashboardPassword(request.headers.get(PASSWORD_HEADER)))) {
+        return NextResponse.json({ error: "Invalid password" }, { status: 401 });
+      }
+
+      const buffer = Buffer.from(await request.arrayBuffer());
+      await validateSqliteBuffer(buffer);
+      const { backupPath } = await replaceDatabaseFromBuffer(buffer);
+      await refreshFreePiSessionEnvironment();
+      console.info(`[Settings][DatabaseImport] SQLite database restored; previous database: ${backupPath}`);
+
+      try {
+        const settings = await getSettings();
+        applyOutboundProxyEnv(settings);
+      } catch (err) {
+        console.warn("[Settings][DatabaseImport] Failed to re-apply outbound proxy env:", err);
+      }
+
+      return NextResponse.json({ success: true, format: "sqlite" });
+    }
+
     const { password, confirmConnectionReplacement, ...payload } = await request.json();
     if (!isCliRequest(request) && !(await verifyDashboardPassword(password))) {
       return NextResponse.json({ error: "Invalid password" }, { status: 401 });
@@ -51,6 +88,7 @@ export async function POST(request) {
     }
 
     const imported = await importDb(payload);
+    await refreshFreePiSessionEnvironment();
     console.warn("[Settings][DatabaseImport] Provider connections replaced:", JSON.stringify({
       before: countConnectionsByProvider(existingConnections),
       after: countConnectionsByProvider(imported.providerConnections),

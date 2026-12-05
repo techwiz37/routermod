@@ -1,7 +1,3 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
 import {
   createProviderConnection,
   deleteProviderConnection,
@@ -11,33 +7,10 @@ import {
 
 const FREEPI_API = process.env.FREEPI_API_BASE_URL || "https://api.freepi.ai";
 const ACCOUNT_CACHE_MS = 10 * 60 * 1000;
-
-// FreePi keeps one credential file per account. The bridge fleet
-// (scripts/freepi-fleet.mjs) runs one bridge per file in this folder and
-// round-robins requests across them, so this folder — not a single token — is
-// the source of truth for "which accounts are connected".
-export function freePiSessionsDir() {
-  return process.env.FREEPI_SESSIONS_DIR || path.join(os.homedir(), ".freepi-bridge", "sessions");
-}
-
-// Legacy single-account file shared with the free-pi CLI.
-export function freePiCredentialsPath() {
-  return path.join(os.homedir(), ".free-pi", "agent", "credentials.json");
-}
+const DB_SESSIONS_ENV = "ROUTERMOD_FREEPI_DB_SESSIONS";
+const SESSION_SYNC_INTERVAL_MS = 5000;
 
 const accountCache = globalThis.__routermodFreePiAccountCache || (globalThis.__routermodFreePiAccountCache = new Map());
-
-function readTokenFromFile(file) {
-  try {
-    const raw = fs.readFileSync(file, "utf8").trim();
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed?.token === "string" && parsed.token) return { token: parsed.token, account: parsed };
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 function safeSlug(value, fallback) {
   const slug = String(value || "")
@@ -48,108 +21,108 @@ function safeSlug(value, fallback) {
   return slug || fallback;
 }
 
-/** Every FreePi account we know about: session files + CLI file + env tokens. */
-export function listFreePiSessions() {
+export async function listFreePiConnections() {
+  const connections = await getProviderConnections({ provider: "freepi" });
+  const cleaned = await Promise.all(connections.map(async (connection) => {
+    const data = connection.providerSpecificData;
+    if (!data || (!Object.hasOwn(data, "sessionFile") && !Object.hasOwn(data, "sessionKey"))) return connection;
+    const providerSpecificData = { ...data };
+    delete providerSpecificData.sessionFile;
+    delete providerSpecificData.sessionKey;
+    return updateProviderConnection(connection.id, { providerSpecificData });
+  }));
+  return cleaned.filter(Boolean);
+}
+
+/** FreePi OAuth tokens are stored in the same SQLite connection rows as other providers. */
+export async function listFreePiSessions() {
+  const connections = await listFreePiConnections();
   const sessions = [];
   const seen = new Set();
 
-  const add = (session) => {
-    if (!session?.token || seen.has(session.token)) return;
-    seen.add(session.token);
-    sessions.push(session);
-  };
-
-  for (const entry of String(process.env.FREEPI_SESSIONS || "").split(",")) {
-    const item = entry.trim();
-    if (!item) continue;
-    const eq = item.indexOf("=");
-    const label = eq > 0 ? item.slice(0, eq).trim() : "";
-    const value = eq > 0 ? item.slice(eq + 1).trim() : item;
-    if (!value) continue;
-    if (value.endsWith(".json")) {
-      const parsed = readTokenFromFile(value);
-      if (parsed) add({ file: value, token: parsed.token, key: `file:${value}`, label });
-    } else {
-      add({ file: null, token: value, key: `env:${safeSlug(label, value.slice(0, 8))}`, label });
-    }
+  for (const connection of connections) {
+    const token = typeof connection.accessToken === "string" ? connection.accessToken.trim() : "";
+    if (!connection.isActive || !token || seen.has(token)) continue;
+    seen.add(token);
+    sessions.push({
+      token,
+      key: `db:${connection.id}`,
+      label: safeSlug(connection.name || connection.email, `freepi-${connection.id.slice(0, 8)}`),
+      connectionId: connection.id,
+    });
   }
-
-  if (process.env.FREEPI_TOKEN) {
-    add({ file: null, token: process.env.FREEPI_TOKEN, key: "env:FREEPI_TOKEN", label: "env" });
-  }
-
-  try {
-    for (const entry of fs.readdirSync(freePiSessionsDir())) {
-      if (!entry.endsWith(".json") || entry.startsWith(".")) continue;
-      const file = path.join(freePiSessionsDir(), entry);
-      const parsed = readTokenFromFile(file);
-      if (parsed) add({ file, token: parsed.token, key: `file:${file}`, label: entry.replace(/\.json$/i, "") });
-    }
-  } catch {}
-
-  const cli = readTokenFromFile(freePiCredentialsPath());
-  if (cli) add({ file: freePiCredentialsPath(), token: cli.token, key: `file:${freePiCredentialsPath()}`, label: "cli" });
 
   return sessions;
 }
 
-export function readFreePiToken() {
-  return listFreePiSessions()[0]?.token || null;
+export async function readFreePiToken() {
+  return (await listFreePiSessions())[0]?.token || null;
 }
 
-/**
- * Persist one account's token as its own session file so a new sign-in adds an
- * account instead of replacing the previous one.
- */
-export function saveFreePiSession(token, label) {
-  if (!token) return null;
-  const dir = freePiSessionsDir();
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const name = safeSlug(label, `account-${Buffer.from(token).toString("base64").slice(0, 8)}`);
-  const file = path.join(dir, `${name}.json`);
-  const payload = { token, issuer: new URL(FREEPI_API).origin, savedAt: new Date().toISOString() };
-  const tempPath = `${file}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(tempPath, JSON.stringify(payload), { mode: 0o600, flag: "wx" });
-    fs.renameSync(tempPath, file);
-  } finally {
-    try { fs.unlinkSync(tempPath); } catch {}
-  }
-
-  // Keep the free-pi CLI usable: only touch its file when it is missing or when
-  // it already holds this same account, never overwrite another account.
-  const cliPath = freePiCredentialsPath();
-  const cli = readTokenFromFile(cliPath);
-  if (!cli || cli.token === token) {
-    try {
-      fs.mkdirSync(path.dirname(cliPath), { recursive: true, mode: 0o700 });
-      const cliTemp = `${cliPath}.${process.pid}.${Date.now()}.tmp`;
-      try {
-        fs.writeFileSync(cliTemp, JSON.stringify({ token, issuer: new URL(FREEPI_API).origin }), { mode: 0o600, flag: "wx" });
-        fs.renameSync(cliTemp, cliPath);
-      } finally {
-        try { fs.unlinkSync(cliTemp); } catch {}
-      }
-    } catch {}
-  }
-
-  return file;
+export async function refreshFreePiSessionEnvironment() {
+  const sessions = await listFreePiSessions();
+  process.env[DB_SESSIONS_ENV] = sessions.map(({ label, token }) => `${label}=${token}`).join(",");
+  return sessions;
 }
 
-export function removeFreePiSessionFile(file, token) {
-  const targets = new Set();
-  if (file) targets.add(file);
-  if (!file && token) {
-    for (const session of listFreePiSessions()) if (session.token === token && session.file) targets.add(session.file);
-  }
-  for (const target of targets) {
-    try { fs.unlinkSync(target); } catch {}
-  }
-  return targets.size;
+export function startFreePiSessionSync() {
+  const state = globalThis.__routermodFreePiSessionSync || (globalThis.__routermodFreePiSessionSync = { timer: null, syncing: false });
+  if (state.timer) return;
+
+  const sync = () => {
+    if (state.syncing) return;
+    state.syncing = true;
+    refreshFreePiSessionEnvironment()
+      .catch((error) => console.error("[FreePi] database session sync failed:", error.message))
+      .finally(() => { state.syncing = false; });
+  };
+
+  sync();
+  state.timer = setInterval(sync, SESSION_SYNC_INTERVAL_MS);
+  if (state.timer.unref) state.timer.unref();
 }
 
-export function clearFreePiTokenFile() {
-  try { fs.unlinkSync(freePiCredentialsPath()); } catch {}
+export async function saveFreePiConnection(token, identity = {}) {
+  if (typeof token !== "string" || !token.trim()) {
+    throw new TypeError("FreePi returned an empty access token");
+  }
+
+  const label = typeof identity.label === "string" ? identity.label.trim() : "";
+  const email = typeof identity.email === "string" ? identity.email.trim() : "";
+  const connections = await listFreePiConnections();
+  const existing = connections.find((connection) => connection.accessToken === token)
+    || (email ? connections.find((connection) => connection.email === email) : null)
+    || null;
+  let connection;
+
+  if (existing) {
+    const providerSpecificData = { ...(existing.providerSpecificData || {}) };
+    delete providerSpecificData.sessionFile;
+    delete providerSpecificData.sessionKey;
+    if (label) providerSpecificData.autoName = label;
+    const ownsName = !existing.name || existing.name === existing.providerSpecificData?.autoName || existing.name === "FreePi";
+    connection = await updateProviderConnection(existing.id, {
+      accessToken: token,
+      testStatus: "active",
+      isActive: true,
+      providerSpecificData,
+      ...(email ? { email } : {}),
+      ...(label && ownsName ? { name: label } : {}),
+    });
+  } else {
+    connection = await createProviderConnection({
+      provider: "freepi",
+      authType: "oauth",
+      accessToken: token,
+      name: label || undefined,
+      email: email || undefined,
+      providerSpecificData: label ? { autoName: label } : undefined,
+      testStatus: "active",
+    });
+  }
+
+  await refreshFreePiSessionEnvironment();
+  return connection;
 }
 
 async function fetchFreePiAccount(token) {
@@ -191,96 +164,18 @@ function pickLabel(account) {
   };
 }
 
-/**
- * Mirror every FreePi account on disk into its own routermod connection, and
- * drop rows whose session file is gone. Rows are keyed by session file so a
- * refreshed token updates the same account instead of adding a duplicate.
- */
-export async function syncFreePiConnections() {
-  const sessions = listFreePiSessions();
-  const rows = await getProviderConnections({ provider: "freepi" }).catch(() => []);
-  const rowKey = (row) => row.providerSpecificData?.sessionFile || (row.providerSpecificData?.sessionKey ?? null);
-
-  const claimed = new Set();
-  const result = [];
-
-  for (const session of sessions) {
-    const identity = pickLabel(await fetchFreePiAccount(session.token));
-    const label = identity.label || session.label || path.basename(session.file || "", ".json") || null;
-    const existing =
-      rows.find((row) => rowKey(row) === session.key) ||
-      rows.find((row) => !claimed.has(row.id) && row.accessToken === session.token) ||
-      null;
-
-    if (existing) {
-      claimed.add(existing.id);
-      const ownsName = !existing.name || existing.name === existing.providerSpecificData?.autoName || existing.name === "FreePi";
-      const patch = { accessToken: session.token, testStatus: "active" };
-      if (existing.providerSpecificData?.sessionKey !== session.key) {
-        patch.providerSpecificData = {
-          ...(existing.providerSpecificData || {}),
-          sessionKey: session.key,
-          ...(session.file ? { sessionFile: session.file } : {}),
-          ...(label ? { autoName: label } : {}),
-        };
-      }
-      if (identity.email && existing.email !== identity.email) patch.email = identity.email;
-      if (label && ownsName && existing.name !== label) patch.name = label;
-      const unchanged =
-        existing.accessToken === session.token &&
-        !patch.email &&
-        !patch.name &&
-        !patch.providerSpecificData;
-      result.push(unchanged ? existing : await updateProviderConnection(existing.id, patch).catch(() => existing));
-      continue;
-    }
-
-    const created = await createProviderConnection({
-      provider: "freepi",
-      authType: "oauth",
-      accessToken: session.token,
-      name: label || undefined,
-      ...(identity.email ? { email: identity.email } : {}),
-      providerSpecificData: {
-        sessionKey: session.key,
-        ...(session.file ? { sessionFile: session.file } : {}),
-        ...(label ? { autoName: label } : {}),
-      },
-      testStatus: "active",
-    }).catch((error) => {
-      console.log("[FreePi] connection sync failed:", error?.message || error);
-      return null;
-    });
-    if (created) {
-      claimed.add(created.id);
-      result.push(created);
-    }
-  }
-
-  const staleTokens = new Set(sessions.map((s) => s.token));
-  for (const row of rows) {
-    if (claimed.has(row.id) || staleTokens.has(row.accessToken)) continue;
-    await deleteProviderConnection(row.id).catch(() => {});
-    console.log("[FreePi] removed connection for a session that is no longer on disk:", row.name || row.id);
-  }
-
-  return result.filter(Boolean);
-}
-
-/** Remove the account behind one connection: session file first, then the row. */
+/** Remove the account behind one connection and update the bridge environment. */
 export async function removeFreePiConnection(connection) {
   if (!connection) return false;
-  removeFreePiSessionFile(connection.providerSpecificData?.sessionFile || null, connection.accessToken);
-  await deleteProviderConnection(connection.id).catch(() => {});
+  await deleteProviderConnection(connection.id);
+  await refreshFreePiSessionEnvironment();
   return true;
 }
 
-/** Full sign-out: every session file plus every connection row. */
+/** Full sign-out: remove every FreePi connection from the database. */
 export async function disconnectFreePi() {
-  const sessions = listFreePiSessions();
-  for (const session of sessions) removeFreePiSessionFile(session.file, session.token);
-  clearFreePiTokenFile();
-  const rows = await getProviderConnections({ provider: "freepi" }).catch(() => []);
-  for (const row of rows) await deleteProviderConnection(row.id).catch(() => {});
-  return sessions.length;
+  const connections = await listFreePiConnections();
+  for (const connection of connections) await deleteProviderConnection(connection.id);
+  await refreshFreePiSessionEnvironment();
+  return connections.length;
 }
