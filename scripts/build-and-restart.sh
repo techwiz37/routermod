@@ -15,4 +15,3 @@ node scripts/deploy.mjs
 
 echo ""
 echo "✅ Done! Public port stayed up during the deploy."
-pm2 list

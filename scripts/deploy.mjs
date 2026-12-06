@@ -67,25 +67,37 @@ function writeState(slot, extra = {}) {
   fs.renameSync(tmp, STATE_FILE);
 }
 
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: ROOT,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-    ...options,
-  });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
+function quoteArg(part) {
+  return /[\s"]/.test(part) ? `"${part.replace(/"/g, '""')}"` : part;
 }
 
-function pm2(args, { quiet = false } = {}) {
-  const result = spawnSync("pm2", args, {
-    cwd: ROOT,
-    shell: process.platform === "win32",
-    stdio: quiet ? "ignore" : "inherit",
-    encoding: "utf8",
-  });
-  return result.status ?? 1;
+// Windows needs a shell for npm.cmd/pm2.cmd. Passing args together with
+// shell: true triggers DEP0190, so build the command line ourselves and run it
+// through cmd.exe instead.
+function runCommand(command, args, options = {}) {
+  if (process.platform === "win32") {
+    const line = [command, ...args].map(quoteArg).join(" ");
+    return spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", line], {
+      cwd: ROOT,
+      shell: false,
+      ...options,
+    });
+  }
+  return spawnSync(command, args, { cwd: ROOT, shell: false, ...options });
+}
+
+function pm2(args, { quiet = false, allowMissing = false } = {}) {
+  const result = runCommand("pm2", args, { encoding: "utf8" });
+  const status = result.status ?? 1;
+  const output = `${result.stdout || ""}${result.stderr || ""}`;
+  // Deleting/stopping an app that is already gone is expected during a
+  // blue/green switch, not an error worth printing.
+  const alreadyGone = /Process or Namespace .* not found/i.test(output);
+  if (!quiet || (status !== 0 && !(allowMissing && alreadyGone))) {
+    if (result.stdout) process.stdout.write(result.stdout);
+    if (result.stderr) process.stderr.write(result.stderr);
+  }
+  return status;
 }
 
 function gatewayIsUp() {
@@ -146,13 +158,29 @@ function writeConfig(fileName, app) {
 function buildSlot(slot) {
   // Stop the idle slot first. Its dist directory (and the bundled bridge
   // executable) must not be in use while Next.js writes the new build.
-  pm2(["delete", slot.name], { quiet: true });
-  log(`building into ${slot.dist}`);
-  const status = run("npm", ["run", "build"], {
+  pm2(["delete", slot.name], { quiet: true, allowMissing: true });
+  log(`building into ${slot.dist} (this can take a few minutes)`);
+  const result = runCommand("npm", ["run", "build"], {
     env: { ...process.env, NEXT_DIST_DIR: slot.dist },
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
   });
-  if (status !== 0) {
+  const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+  if ((result.status ?? 1) !== 0) {
+    process.stdout.write(output);
     fail(`build for ${slot.dist} failed; the active slot is still serving`);
+  }
+
+  // Print the milestones, not the whole Turbopack warning dump and route table.
+  for (const line of output.split(/\r?\n/)) {
+    if (/^(▲|✓|> @|> next)/.test(line)
+      || /Compiled successfully|Generating static pages|Finalizing page optimization/.test(line)) {
+      console.log(`  ${line.trimEnd()}`);
+    }
+  }
+  const warnings = output.match(/Turbopack build encountered (\d+) warnings/);
+  if (warnings) {
+    console.log(`  ⚠ ${warnings[1]} Turbopack warnings suppressed (run "npm run build" to see them)`);
   }
   log(`build for ${slot.dist} completed`);
 }
@@ -189,9 +217,9 @@ function startSlot(slot) {
       STREAM_STALL_TIMEOUT_MS: process.env.STREAM_STALL_TIMEOUT_MS || "360000",
     },
   });
-  pm2(["delete", slot.name], { quiet: true });
+  pm2(["delete", slot.name], { quiet: true, allowMissing: true });
   log(`starting ${slot.name} on port ${slot.port}`);
-  if (pm2(["start", config, "--only", slot.name, "--update-env"]) !== 0) {
+  if (pm2(["start", config, "--only", slot.name, "--update-env"], { quiet: true }) !== 0) {
     fail(`could not start ${slot.name}`);
   }
 }
@@ -215,16 +243,16 @@ function startGateway(fallbackPort) {
       ROUTERMOD_GATEWAY_FALLBACK_PORT: String(fallbackPort),
     },
   });
-  pm2(["delete", "routermod-gateway"], { quiet: true });
+  pm2(["delete", "routermod-gateway"], { quiet: true, allowMissing: true });
   log(`starting routermod-gateway on port ${GATEWAY_PORT}`);
-  if (pm2(["start", config, "--only", "routermod-gateway", "--update-env"]) !== 0) {
+  if (pm2(["start", config, "--only", "routermod-gateway", "--update-env"], { quiet: true }) !== 0) {
     fail("could not start routermod-gateway");
   }
 }
 
 function stopOtherSlots(target) {
   for (const slot of Object.values(SLOTS)) {
-    if (slot.name !== target.name) pm2(["stop", slot.name], { quiet: true });
+    if (slot.name !== target.name) pm2(["stop", slot.name], { quiet: true, allowMissing: true });
   }
 }
 
@@ -250,7 +278,7 @@ async function main() {
   startSlot(target);
   const ok = await waitFor(() => health(target.port), { label: `${target.name} health` });
   if (!ok) {
-    pm2(["delete", target.name], { quiet: true });
+    pm2(["delete", target.name], { quiet: true, allowMissing: true });
     fail(`${target.name} did not become healthy; the previous build is still serving`);
   }
   log(`${target.name} is healthy`);
@@ -260,7 +288,7 @@ async function main() {
   if (!gateway) {
     // First migration: release the public port from the legacy app, then let
     // the gateway own it. The new slot is already healthy at this point.
-    pm2(["stop", "routermod"], { quiet: true });
+    pm2(["stop", "routermod"], { quiet: true, allowMissing: true });
     stopOtherSlots(target);
     writeState(target, { previousPort });
     startGateway(target.port);
@@ -290,11 +318,11 @@ async function main() {
   if (activeSlot && activeSlot.name !== target.name) {
     log(`retiring ${activeSlot.name} after in-flight requests drain`);
     await sleep(15000);
-    pm2(["delete", activeSlot.name], { quiet: true });
+    pm2(["delete", activeSlot.name], { quiet: true, allowMissing: true });
     log(`${activeSlot.name} retired`);
   }
   // The legacy app is no longer needed once the gateway owns the public port.
-  pm2(["delete", "routermod"], { quiet: true });
+  pm2(["delete", "routermod"], { quiet: true, allowMissing: true });
   pm2(["save"], { quiet: true });
 
   log("done — public port stayed up during the deploy");
