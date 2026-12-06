@@ -5,6 +5,12 @@ import { ensureDirs, DATA_FILE } from "./paths.js";
 import { stripNullBytes } from "./helpers/nullBytes.js";
 import { startBackupScheduler } from "./backupScheduler.js";
 
+// Next.js runs this module inside every page-data worker during a build. Backup
+// jobs there would copy the live DB several times in parallel, so only start
+// them in a real serving process.
+const BUILD_PHASES = new Set(["phase-production-build", "phase-export", "phase-static"]);
+const isBuildPhase = BUILD_PHASES.has(process.env.NEXT_PHASE);
+
 if (!global._dbAdapter) global._dbAdapter = { instance: null, initPromise: null, logged: false, replacing: null };
 const state = global._dbAdapter;
 if (!("replacing" in state)) state.replacing = null;
@@ -84,7 +90,7 @@ async function initAdapter() {
   try {
     const { runMigrationOnce } = await import("./migrate.js");
     await runMigrationOnce(adapter);
-    startBackupScheduler();
+    if (!isBuildPhase) startBackupScheduler();
     return adapter;
   } catch (error) {
     try {

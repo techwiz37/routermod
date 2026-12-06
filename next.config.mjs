@@ -14,7 +14,10 @@ const nextConfig = {
     "*.ts.net",
     "*.toolwiz.id",
   ],
-  distDir: process.env.NEXT_DIST_DIR || ".next",
+  // Production slots own .next/.next-green. `next dev` gets its own directory
+  // so starting a dev server can never delete the build a live slot is serving.
+  distDir: process.env.NEXT_DIST_DIR
+    || (process.env.NODE_ENV === "development" ? ".next-dev" : ".next"),
   output: "standalone",
   serverExternalPackages: ["better-sqlite3", "sql.js", "node:sqlite", "bun:sqlite", "open", "@aws-sdk/credential-providers", "puppeteer-core", "wreq-js", "undici"],
   turbopack: {
