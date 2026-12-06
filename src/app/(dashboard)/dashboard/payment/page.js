@@ -74,7 +74,7 @@ export default function PaymentMutasiPage() {
   const fileRef = useRef(null);
 
   const [gopayForm, setGopayForm] = useState({ email: "", password: "" });
-  const [gopayMode, setGopayMode] = useState("otp");
+  const [gopayMode, setGopayMode] = useState("password");
   const [gopayChallenge, setGopayChallenge] = useState(null);
   const [gopayOtp, setGopayOtp] = useState("");
   const [gopayBusy, setGopayBusy] = useState("");

@@ -50,6 +50,7 @@ export async function POST(request) {
         const saved = await saveGopaySession(session);
         return json({ ok: true, gopay: publicGopayStatus(saved) });
       } catch (error) {
+        console.error(`[gopay] login failed for ${email}: ${safeError(error.message || error)}`);
         return json({ error: safeError(error.message || error) || "GoPay Merchant login failed." }, 400);
       }
     }
@@ -79,6 +80,7 @@ export async function POST(request) {
         const saved = await saveGopaySession(session);
         return json({ ok: true, gopay: publicGopayStatus(saved) });
       } catch (error) {
+        console.error(`[gopay] OTP login failed for ${email}: ${safeError(error.message || error)}`);
         return json({ error: safeError(error.message || error) || "The GoPay OTP code is invalid or has expired." }, 400);
       }
     }

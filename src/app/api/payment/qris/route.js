@@ -56,6 +56,7 @@ export async function POST(request) {
       },
     }, { headers: { "Cache-Control": "no-store, private" } });
   } catch (error) {
+    console.error(`[qris] save failed: ${error.message || error}`);
     return NextResponse.json({ error: error.message || "Failed to save QRIS." }, { status: 400 });
   }
 }

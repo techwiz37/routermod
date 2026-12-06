@@ -1,4 +1,4 @@
-import { cpSync, existsSync } from "node:fs";
+import { cpSync, existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
@@ -45,6 +45,20 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
     if (!existsSync(source)) continue;
     cpSync(source, resolve(scriptsDestination, script), { force: true });
     console.log(`[standalone-assets] Copied scripts/${script} to ${scriptsDestination}`);
+  }
+
+  // sharp keeps its libvips shared libraries in a platform package under @img.
+  // Next's tracer copies the .node addon but not the DLLs, so QR decoding and
+  // image processing fail in the standalone bundle. Copy the packages whole.
+  const imgSource = resolve(projectRoot, "node_modules", "@img");
+  if (existsSync(imgSource)) {
+    for (const name of readdirSync(imgSource)) {
+      cpSync(resolve(imgSource, name), resolve(standaloneDir, "node_modules", "@img", name), {
+        recursive: true,
+        force: true,
+      });
+      console.log(`[standalone-assets] Copied @img/${name}`);
+    }
   }
 }
 
