@@ -434,6 +434,7 @@ export default function StatsModels() {
   // per page load; re-running it requires an explicit "re-test" click.
   const [liveRunId, setLiveRunId] = useState(0);
   const startedLiveRunRef = useRef(null);
+  const liveStatusRef = useRef("idle");
   const copyTimer = useRef(0);
 
   useEffect(() => {
@@ -536,6 +537,16 @@ export default function StatsModels() {
               tested: typeof message.done === "number" ? message.done : previous.tested,
               total: typeof message.total === "number" ? message.total : previous.total,
             }));
+            // Keep whatever has been measured so far; a long probe that is
+            // interrupted still leaves useful ping numbers for the next visit.
+            try {
+              localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({
+                at: Date.now(),
+                ok: Object.values(results).filter((item) => item?.status === "ok").length,
+                tested: Object.keys(results).length,
+                data: results,
+              }));
+            } catch {  }
           } else if (message.type === "done") {
             finalPayload = message;
           } else if (message.type === "error") {
@@ -619,11 +630,20 @@ export default function StatsModels() {
   }, [payload]);
 
   // Refresh the live ping every two minutes, and immediately when the tab
-  // comes back into view after the cached snapshot has gone stale.
+  // comes back into view after the cached snapshot has gone stale. Never cut
+  // off a probe that is still streaming: the next tick picks it up instead.
   useEffect(() => {
-    const intervalId = window.setInterval(() => setLiveRunId((current) => current + 1), LIVE_TTL_MS);
+    liveStatusRef.current = liveCheck.status;
+  }, [liveCheck.status]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (liveStatusRef.current === "running") return;
+      setLiveRunId((current) => current + 1);
+    }, LIVE_TTL_MS);
     const onVisibilityChange = () => {
       if (document.visibilityState !== "visible") return;
+      if (liveStatusRef.current === "running") return;
       let stale = true;
       try {
         const raw = localStorage.getItem(LIVE_CACHE_KEY);
