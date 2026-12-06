@@ -92,7 +92,27 @@ async function resolveModelInfo(modelStr) {
     for (const node of providerNodes) {
       if (node?.id && node?.prefix) publicPrefixToProvider.set(String(node.prefix), node.id);
     }
-    const publicCustom = customModels.find((entry) => {
+    const customMatchesProvider = (entry) => {
+      const node = providerNodes.find((candidate) => candidate.id === entry.providerAlias);
+      const publicProvider = node?.prefix || prefixes[entry.providerAlias] || entry.providerAlias;
+      return entry.providerAlias === requestedProvider
+        || publicProvider === requestedProvider
+        || entry.providerAlias === parsed.provider;
+    };
+    // A model id is an exact address; a display name is only a label. When a
+    // mirror reuses another model's public name (e.g. a "free" endpoint), the
+    // literal id must win so requests do not silently change upstream.
+    const customExact = customModels.find((entry) =>
+      entry?.providerAlias && entry?.id
+      && entry.id === requestedModel
+      && customMatchesProvider(entry)
+    );
+    if (customExact) return {
+      provider: canonicalProviderId(customExact.providerAlias),
+      model: customExact.id,
+      ...(customExact.baseUrl ? { baseUrl: customExact.baseUrl } : {}),
+    };
+    const publicCustomMatches = customModels.filter((entry) => {
       if (!entry?.providerAlias || !entry?.id) return false;
       const node = providerNodes.find((candidate) => candidate.id === entry.providerAlias);
       const prefix = node?.prefix || prefixes[entry.providerAlias] || entry.providerAlias;
@@ -100,6 +120,16 @@ async function resolveModelInfo(modelStr) {
         || modelNames[`${entry.providerAlias}/${entry.id}`] || entry.name;
       return publicModelId(prefix, entry.id, name) === modelStr;
     });
+    // Several endpoints can expose the same public model name (for example a
+    // "free" mirror of an upstream model). Prefer the entry whose id matches
+    // the requested model so the request does not silently land on a mirror
+    // that needs different credentials.
+    const publicCustom = publicCustomMatches.find((entry) => {
+      if (entry.id !== requestedModel) return false;
+      const node = providerNodes.find((candidate) => candidate.id === entry.providerAlias);
+      const prefix = node?.prefix || prefixes[entry.providerAlias] || entry.providerAlias;
+      return prefix === requestedProvider || entry.providerAlias === requestedProvider;
+    }) || publicCustomMatches[0];
     if (publicCustom) return {
       provider: canonicalProviderId(publicCustom.providerAlias),
       model: publicCustom.id,

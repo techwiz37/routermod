@@ -8,7 +8,7 @@ import {
   getProviderNodeById,
 } from "@/lib/localDb";
 import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/connectionProxy";
-import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil } from "open-sse/services/accountFallback.js";
+import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil, isModelScopedShedding } from "open-sse/services/accountFallback.js";
 import {
   MAX_RATE_LIMIT_COOLDOWN_MS,
   PERMANENT_AUTH_STATUS,
@@ -99,8 +99,6 @@ function permanentBanResetMs(status, errorText) {
   if (!DEACTIVATE_KEYWORDS.some((k) => lower.includes(k))) return null;
   return Date.now() + PERMANENT_COOLDOWN_MS;
 }
-
-const MODEL_SCOPED_SHEDDING_WORDING = /concurrency capacity|spare capacity|hourly_ceiling|switch model|model .*not (available|supported|found)/i;
 
 const ACCOUNT_SCOPED_STATUSES = new Set([PERMANENT_AUTH_STATUS, 402, 403, 429]);
 
@@ -449,7 +447,7 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
   const accountScoped = permanentBanResetMs(status, errorText) ? true
     : isAccountScopedStatus(status) || ACCOUNT_WIDE_LIMIT_WORDING.test(String(errorText || ""));
-  const modelScopedShedding = MODEL_SCOPED_SHEDDING_WORDING.test(String(errorText || ""));
+  const modelScopedShedding = isModelScopedShedding(errorText);
   const lockUpdate = buildModelLockUpdate(githubResetAtMs || kiroResetAtMs || (accountScoped && !modelScopedShedding) ? null : model, cooldownMs);
 
   const deactivateAtMs = permanentBanResetMs(status, errorText);
