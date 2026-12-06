@@ -13,6 +13,13 @@ export const dynamic = "force-dynamic";
 
 const TELEMETRY_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const DETAIL_SAMPLE_LIMIT = 2000;
+const CATALOGUE_TTL_MS = 60_000;
+
+// Building the catalogue fans out to provider model lists, which can take
+// several seconds. The ping probe needs the same catalogue only to know which
+// ids are LLMs, so a short shared cache keeps both fast.
+let catalogueCache = { at: 0, payload: null };
+let catalogueInFlight = null;
 const KIND_CAPABILITIES = {
   image: { imageOutput: true },
   imageToText: { vision: true },
@@ -182,6 +189,27 @@ function normalizePricing(pricing) {
 }
 
 export async function GET() {
+  if (catalogueCache.payload && Date.now() - catalogueCache.at < CATALOGUE_TTL_MS) {
+    return Response.json(catalogueCache.payload, { headers: { "Cache-Control": "no-store, must-revalidate" } });
+  }
+  if (catalogueInFlight) {
+    const payload = await catalogueInFlight;
+    return Response.json(payload, { headers: { "Cache-Control": "no-store, must-revalidate" } });
+  }
+  catalogueInFlight = buildCatalogue();
+  try {
+    const payload = await catalogueInFlight;
+    catalogueCache = { at: Date.now(), payload };
+    return Response.json(payload, { headers: { "Cache-Control": "no-store, must-revalidate" } });
+  } catch (error) {
+    console.error("Could not load public model catalogue:", error);
+    return Response.json({ error: "catalogue_unavailable" }, { status: 500, headers: { "Cache-Control": "no-store" } });
+  } finally {
+    catalogueInFlight = null;
+  }
+}
+
+async function buildCatalogue() {
   try {
     const [connections, settings, nodes, telemetry, pricingTable, testResults, modelAliases, customModels] = await Promise.all([
       getProviderConnections({ isActive: true }),
@@ -437,16 +465,13 @@ export async function GET() {
       .filter(Boolean)
       .sort((a, b) => a.provider.name.localeCompare(b.provider.name) || a.name.localeCompare(b.name));
 
-    return Response.json(
-      {
-        models: data,
-        providers: [...activeProviders.values()]
-          .sort((a, b) => a.name.localeCompare(b.name)),
-      },
-      { headers: { "Cache-Control": "no-store, must-revalidate" } },
-    );
+    return {
+      models: data,
+      providers: [...activeProviders.values()]
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    };
   } catch (error) {
-    console.error("Could not load public model catalogue:", error);
-    return Response.json({ error: "catalogue_unavailable" }, { status: 500, headers: { "Cache-Control": "no-store" } });
+    console.error("Could not build public model catalogue:", error);
+    throw error;
   }
 }
