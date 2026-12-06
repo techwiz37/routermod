@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findWarpCli, warpStatus, warpHop, WARP_PROXY_PORT } from "@/lib/network/warpRotator";
+import { findWarpCli, warpStatus, warpProxyReachable, warpHop, WARP_PROXY_PORT } from "@/lib/network/warpRotator";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,11 +9,17 @@ const headers = { "Cache-Control": "no-store" };
 export async function GET() {
   const bin = findWarpCli();
   const status = await warpStatus();
+  // A userspace WARP tunnel (wireproxy/warp-plus) exposes the same port without
+  // warp-cli, so a reachable proxy counts as connected for UI/health purposes.
+  const userspace = !bin && await warpProxyReachable();
+  const connected = status.connected || userspace;
   return NextResponse.json({
     ...status,
-    available: !!bin,
+    available: !!bin || userspace,
+    connected,
+    userspace,
     binary: bin || "",
-    proxyUrl: status.connected ? `http://127.0.0.1:${WARP_PROXY_PORT}` : "",
+    proxyUrl: connected ? `http://127.0.0.1:${WARP_PROXY_PORT}` : "",
   }, { headers });
 }
 

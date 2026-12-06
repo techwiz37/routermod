@@ -98,6 +98,15 @@ export function startWarpAutoStart() {
 
   const tick = async () => {
     if (process.env.ROUTERMOD_WARP_DISABLE === "1") return;
+    // A userspace tunnel (wireproxy/warp-plus) already owns the proxy port, so
+    // there is nothing to install or supervise here.
+    if (await warpProxyReachable()) {
+      if (lastTickState !== "userspace") {
+        lastTickState = "userspace";
+        console.log("[WarpAutoStart] ready · userspace WARP proxy is listening on 127.0.0.1:40000");
+      }
+      return;
+    }
     let bin = findWarpCli();
     if (!bin) {
       const installed = await installWarpCli();

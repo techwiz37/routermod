@@ -471,7 +471,8 @@ export class OpenCodeExecutor extends BaseExecutor {
       if (maxHops > 0 && rotationAttempts >= maxHops) return false;
       if (Date.now() >= hopDeadline) return false;
       if (!(await warpAvailable())) {
-        console.log(`[HOP] WARP status temporarily unavailable — attempting hop ${rotationAttempts + 1}/${maxHops} anyway`);
+        console.log("[HOP] WARP rotation unavailable (tunnel not managed by warp-cli) — returning upstream response without hopping");
+        return false;
       }
 
       result.response?.body?.cancel?.().catch?.(() => {});
@@ -485,7 +486,8 @@ export class OpenCodeExecutor extends BaseExecutor {
 
       rotationAttempts++;
       const hop = await hopAndReset(args);
-      if (hop) rotations++;
+      if (!hop) return false;
+      rotations++;
       return true;
     };
 
@@ -510,7 +512,9 @@ export class OpenCodeExecutor extends BaseExecutor {
           type: "error",
           error: {
             type: "opencode_free_quota_exhausted",
-            message: `Kuota gratis OpenCode untuk model "${modelId}" sedang habis di sisi penyedia (bukan batas RouterMod/proxy). RouterMod sudah mencoba ${rotationAttempts}× rotasi IP WARP (${rotations}× ganti IP) selama ${elapsedS} detik namun tetap menerima 429. Silakan pakai model gratis lain, tunggu reset kuota OpenCode, atau upgrade ke OpenCode Go.`,
+            message: rotationAttempts === 0
+              ? `Kuota gratis OpenCode untuk model "${modelId}" sedang habis di sisi penyedia (429). Tunnel WARP aktif, tetapi rotasi IP otomatis butuh warp-cli yang tidak tersedia di mesin ini. Coba lagi nanti, pakai model gratis lain, atau upgrade ke OpenCode Go.`
+              : `Kuota gratis OpenCode untuk model "${modelId}" sedang habis di sisi penyedia (bukan batas RouterMod/proxy). RouterMod sudah mencoba ${rotationAttempts}× rotasi IP WARP (${rotations}× ganti IP) selama ${elapsedS} detik namun tetap menerima 429. Silakan pakai model gratis lain, tunggu reset kuota OpenCode, atau upgrade ke OpenCode Go.`,
             provider: "opencode",
             model: modelId,
             upstream_status: 429,
