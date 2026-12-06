@@ -9,7 +9,7 @@ export const maxDuration = 300;
 const MAX_MODELS = 200;
 const CONCURRENCY = Number(process.env.MODEL_HEALTH_CONCURRENCY) || 16;
 const TIMEOUT_MS = Number(process.env.MODEL_HEALTH_TIMEOUT_MS) || 40_000;
-const CACHE_TTL_MS = 5 * 60_000;
+const CACHE_TTL_MS = Number(process.env.MODEL_HEALTH_CACHE_MS) || 2 * 60_000;
 const TEST_PROMPT = "Hi";
 
 let cached = { key: "", at: 0, payload: null };

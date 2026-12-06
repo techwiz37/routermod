@@ -4,11 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import AntaresSelect from "@/shared/components/AntaresSelect";
 import { useLandingT } from "../LandingLocaleContext";
-import { liveProbeCandidates, recommendationScore, selectRecommendedModels } from "./modelFiltering";
+import { liveProbeCandidates } from "./modelFiltering";
 
 const PAGE_SIZE = 10;
 const EMPTY_LIVE_CHECK = { status: "idle", data: {}, ok: 0, tested: 0, total: 0, current: "", error: null, at: null, usedFallback: false };
-const REFRESH_INTERVAL_MS = 10 * 60_000;
+const REFRESH_INTERVAL_MS = 2 * 60_000;
+const LIVE_CACHE_KEY = "routermod.models.ping.v1";
+const LIVE_TTL_MS = 2 * 60_000;
 
 function kindKey(kind) {
   return `modelsKind${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
@@ -73,6 +75,70 @@ function formatLatency(value, locale) {
     }).format(value / 1000)}s`;
   }
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)}ms`;
+}
+
+function formatPingMs(value, locale) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return "—";
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value)}ms`;
+}
+
+const PING_TONES = {
+  fast: {
+    chip: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    dot: "bg-emerald-500",
+    pulse: true,
+  },
+  medium: {
+    chip: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    dot: "bg-amber-500",
+    pulse: true,
+  },
+  slow: {
+    chip: "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400",
+    dot: "bg-orange-500",
+    pulse: false,
+  },
+  failed: {
+    chip: "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400",
+    dot: "bg-rose-500",
+    pulse: false,
+  },
+  pending: {
+    chip: "border-[var(--l-line)] bg-[var(--l-raised)] text-[var(--l-muted)]",
+    dot: "bg-[var(--l-dim)]",
+    pulse: true,
+  },
+};
+
+function pingTone(ms) {
+  if (ms < 400) return "fast";
+  if (ms < 1000) return "medium";
+  return "slow";
+}
+
+// Live ping chip. Uses only the probe result so the number is always current
+// (cached for two minutes), never a lifetime average.
+function PingBadge({ result, locale, t }) {
+  const ok = result?.status === "ok" && typeof result.ttft === "number";
+  const tone = ok ? pingTone(result.ttft) : result ? "failed" : "pending";
+  const style = PING_TONES[tone];
+  const label = ok
+    ? formatPingMs(result.ttft, locale)
+    : result
+      ? t("modelsPingFailed")
+      : t("modelsPingPending");
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums sm:text-[11px] ${style.chip}`}
+      title={result?.error || (ok ? `${formatPingMs(result.ttft, locale)} time to first token` : "")}
+    >
+      <span className="relative flex size-1.5 shrink-0" aria-hidden="true">
+        {style.pulse && <span className={`absolute inline-flex size-full animate-ping rounded-full opacity-70 ${style.dot}`} />}
+        <span className={`relative inline-flex size-1.5 rounded-full ${style.dot}`} />
+      </span>
+      {label}
+    </span>
+  );
 }
 
 function formatTps(value, locale) {
@@ -213,7 +279,9 @@ function ModelCard({ model, copied, onCopy, locale, t, healthCheck }) {
   const pricing = model.pricing || {};
   const rate = typeof stats.successRate === "number" ? stats.successRate : null;
   const statusLabel = rate == null ? t("modelsNoData") : `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(rate)}%`;
-  const showLatency = typeof stats.latencyMs === "number" && stats.latencyMs >= 0;
+  const liveTtft = healthCheck?.status === "ok" && typeof healthCheck.ttft === "number" ? healthCheck.ttft : null;
+  const latencyMs = liveTtft ?? stats.latencyMs;
+  const showLatency = typeof latencyMs === "number" && latencyMs >= 0;
   const showTps = model.kind === "llm" && typeof stats.tps === "number" && stats.tps >= 0;
   const metricCount = 1 + (showLatency ? 1 : 0) + (showTps ? 1 : 0);
   const priceRows = [
@@ -232,7 +300,6 @@ function ModelCard({ model, copied, onCopy, locale, t, healthCheck }) {
       : []),
   ];
   const key = `${model.provider.id}|${model.id}`;
-  const ttft = healthCheck?.ttft;
 
   return (
     <li className="flex min-w-0 flex-col rounded-xl border border-[var(--l-line)] bg-[var(--l-card)] p-3.5 transition-[border-color,background] duration-200 hover:border-[color-mix(in_srgb,var(--l-accent)_32%,transparent)] hover:bg-[var(--l-raised)] sm:p-4">
@@ -243,25 +310,9 @@ function ModelCard({ model, copied, onCopy, locale, t, healthCheck }) {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="break-words text-sm font-semibold leading-snug sm:text-[15px] text-[var(--l-ink)]">
-                {model.name}
-                {healthCheck && (
-                  <span
-                    className={`ml-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      healthCheck.status === "ok"
-                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                        : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                    }`}
-                    title={healthCheck.error || ""}
-                  >
-                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
-                      {healthCheck.status === "ok" ? "bolt" : "error_outline"}
-                    </span>
-                    {healthCheck.status === "ok"
-                      ? formatLatency(ttft, locale)
-                      : (locale === "id" ? "Gagal" : "Failed")}
-                  </span>
-                )}
+              <h3 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold leading-snug sm:text-[15px] text-[var(--l-ink)]">
+                <span className="min-w-0 break-words">{model.name}</span>
+                {(model.kind || "llm") === "llm" || healthCheck ? <PingBadge result={healthCheck} locale={locale} t={t} /> : null}
               </h3>
               <p className="mt-0.5 text-[11px] text-[var(--l-muted)] sm:mt-1 sm:text-xs">{model.provider.name}</p>
             </div>
@@ -322,7 +373,7 @@ function ModelCard({ model, copied, onCopy, locale, t, healthCheck }) {
         {showLatency && (
           <div className="min-w-0">
             <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--l-dim)]">{t("modelsLatency")}</p>
-            <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--l-ink)] sm:mt-1 sm:text-xs">{formatLatency(stats.latencyMs, locale)}</p>
+            <p className="mt-0.5 font-mono text-[11px] font-semibold text-[var(--l-ink)] sm:mt-1 sm:text-xs">{formatLatency(latencyMs, locale)}</p>
           </div>
         )}
         {showTps && (
@@ -372,8 +423,7 @@ export default function StatsModels() {
   const [providerFilter, setProviderFilter] = useState("");
   const [kindFilter, setKindFilter] = useState("");
   const [capabilityFilter, setCapabilityFilter] = useState("");
-  const [recommendationsOnly, setRecommendationsOnly] = useState(false);
-  const [sortBy, setSortBy] = useState("provider");
+  const [sortBy, setSortBy] = useState("ping");
   const [showUnverified, setShowUnverified] = useState(true);
   const [page, setPage] = useState(1);
   const [copiedId, setCopiedId] = useState("");
@@ -439,7 +489,7 @@ export default function StatsModels() {
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
-    if (!recommendationsOnly || !payload?.models?.length) return undefined;
+    if (!payload?.models?.length) return undefined;
     if (startedLiveRunRef.current === liveRunId) return undefined;
     startedLiveRunRef.current = liveRunId;
 
@@ -524,6 +574,14 @@ export default function StatsModels() {
           at: Date.now(),
           usedFallback: ok === 0,
         });
+        try {
+          localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({
+            at: Date.now(),
+            ok,
+            tested: finalPayload.results.length,
+            data: finalResults,
+          }));
+        } catch {  }
       } catch (error) {
         if (disposed || error?.name === "AbortError") return;
         setLiveCheck({ ...EMPTY_LIVE_CHECK, status: "error", error: error?.message || "health_check_failed", at: Date.now(), usedFallback: true });
@@ -534,7 +592,52 @@ export default function StatsModels() {
       disposed = true;
       controller.abort();
     };
-  }, [recommendationsOnly, payload, liveRunId]);
+  }, [payload, liveRunId]);
+
+  // Show the previous probe instantly when it is younger than two minutes, then
+  // let the run effect below decide whether it needs a refresh.
+  useEffect(() => {
+    if (!payload?.models?.length) return;
+    try {
+      const raw = localStorage.getItem(LIVE_CACHE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved?.at || Date.now() - saved.at > LIVE_TTL_MS || !saved.data) return;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLiveCheck((current) => (current.status === "ready" ? current : {
+        status: "ready",
+        data: saved.data,
+        ok: Number(saved.ok) || 0,
+        tested: Number(saved.tested) || 0,
+        total: Number(saved.tested) || 0,
+        current: "",
+        error: null,
+        at: saved.at,
+        usedFallback: false,
+      }));
+    } catch {  }
+  }, [payload]);
+
+  // Refresh the live ping every two minutes, and immediately when the tab
+  // comes back into view after the cached snapshot has gone stale.
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setLiveRunId((current) => current + 1), LIVE_TTL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      let stale = true;
+      try {
+        const raw = localStorage.getItem(LIVE_CACHE_KEY);
+        const saved = raw ? JSON.parse(raw) : null;
+        stale = !saved?.at || Date.now() - saved.at >= LIVE_TTL_MS;
+      } catch {  }
+      if (stale) setLiveRunId((id) => id + 1);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   const providers = useMemo(() => {
     const withModels = new Set(
@@ -562,7 +665,7 @@ export default function StatsModels() {
     }));
   }, [payload, t]);
 
-  const { models: filteredModels, usedFallback: recommendationFallback } = useMemo(() => {
+  const { models: filteredModels } = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const priceOf = (model) => (typeof model.pricing?.input === "number" && Number.isFinite(model.pricing.input) ? model.pricing.input : null);
     const costOf = (model) => (typeof model.pricing?.output === "number" && Number.isFinite(model.pricing.output) ? model.pricing.output : null);
@@ -589,22 +692,20 @@ export default function StatsModels() {
       return matchesProvider && matchesKind && matchesCapability && matchesQuery;
     });
 
-    const selected = recommendationsOnly
-      ? selectRecommendedModels(base, liveCheck)
-      : { models: base, usedFallback: false };
-    const sorted = selected.models.slice().sort((a, b) => {
-      if (recommendationsOnly) {
-        const ta = liveCheck.data?.[a.id]?.status === "ok" ? (liveCheck.data[a.id].ttft ?? Infinity) : Infinity;
-        const tb = liveCheck.data?.[b.id]?.status === "ok" ? (liveCheck.data[b.id].ttft ?? Infinity) : Infinity;
-        if (ta !== tb) return ta - tb;
-        const aRequests = Number(a.stats?.requests) || 0;
-        const bRequests = Number(b.stats?.requests) || 0;
-        const aSuccesses = Number(a.stats?.successes) || 0;
-        const bSuccesses = Number(b.stats?.successes) || 0;
-        return recommendationScore(b) - recommendationScore(a)
-          || bRequests - aRequests
-          || bSuccesses - aSuccesses
-          || a.name.localeCompare(b.name);
+    // Fastest live ping first; models that failed or were not probed sink to
+    // the bottom, still ordered by name so the list stays stable.
+    const pingOf = (model) => {
+      const result = liveCheck.data?.[model.id];
+      return result?.status === "ok" && typeof result.ttft === "number" ? result.ttft : null;
+    };
+    const sorted = base.slice().sort((a, b) => {
+      if (sortBy === "ping") {
+        const pa = pingOf(a);
+        const pb = pingOf(b);
+        if (pa == null && pb == null) return a.name.localeCompare(b.name);
+        if (pa == null) return 1;
+        if (pb == null) return -1;
+        return pa - pb || a.name.localeCompare(b.name);
       }
       if (sortBy === "name") return a.name.localeCompare(b.name);
       if (sortBy === "price-asc") return byNumber(priceOf, 1)(a, b);
@@ -613,8 +714,8 @@ export default function StatsModels() {
       if (sortBy === "cost-desc") return byNumber(costOf, -1)(a, b);
       return a.provider.name.localeCompare(b.provider.name) || a.name.localeCompare(b.name);
     });
-    return { models: sorted, usedFallback: selected.usedFallback };
-  }, [payload, providerFilter, kindFilter, capabilityFilter, query, sortBy, showUnverified, recommendationsOnly, liveCheck]);
+    return { models: sorted, usedFallback: false };
+  }, [payload, providerFilter, kindFilter, capabilityFilter, query, sortBy, showUnverified, liveCheck]);
 
   const pages = Math.max(1, Math.ceil(filteredModels.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
@@ -732,6 +833,7 @@ export default function StatsModels() {
                   value={sortBy}
                   onChange={resetPage(setSortBy)}
                   options={[
+                    { value: "ping", label: t("modelsSortPing") },
                     { value: "provider", label: t("modelsSortProvider") },
                     { value: "name", label: t("modelsSortName") },
                     { value: "price-asc", label: t("modelsSortPriceCheapest") },
@@ -747,56 +849,18 @@ export default function StatsModels() {
                   onChange={(event) => { setShowUnverified(event.target.checked); setPage(1); }}
                   label={t("modelsShowUnverified")}
                 />
-                <FilterCheckbox
-                  checked={recommendationsOnly}
-                  onChange={(event) => {
-                    setRecommendationsOnly(event.target.checked);
-                    if (!event.target.checked && liveCheck.status === "running") {
-                      // Discard only an in-flight probe; finished results are
-                      // kept so re-enabling does not fire the probe again.
-                      setLiveCheck(EMPTY_LIVE_CHECK);
-                      startedLiveRunRef.current = null;
-                    }
-                    setPage(1);
-                  }}
-                  label={t("modelsRecommendationsOnly")}
-                />
-                {recommendationsOnly && liveCheck.status === "running" && (
-                  <div className="ml-2 flex items-center gap-2 rounded-full bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
-                    <span className="material-symbols-outlined animate-spin text-[14px]">sync</span>
-                    {t("modelsLiveProgress")
+                <span className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-[var(--l-line)] bg-[var(--l-raised)] px-2.5 py-1 font-mono text-[11px] text-[var(--l-muted)]">
+                  <span className={`size-1.5 rounded-full ${liveCheck.status === "running" ? "animate-pulse bg-blue-500" : liveCheck.status === "error" ? "bg-rose-500" : liveCheck.status === "ready" ? "bg-emerald-500" : "bg-[var(--l-dim)]"}`} aria-hidden="true" />
+                  {liveCheck.status === "running"
+                    ? t("modelsLiveProgress")
                       .replace("{done}", String(liveCheck.tested || 0))
-                      .replace("{total}", String(liveCheck.total || liveCheck.tested || 0))}
-                  </div>
-                )}
-                {recommendationsOnly && liveCheck.status === "ready" && liveCheck.ok > 0 && (
-                  <div className="ml-2 flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">bolt</span>
-                    {t("modelsLiveOk").replace("{count}", String(liveCheck.ok))}
-                  </div>
-                )}
-                {recommendationsOnly && (liveCheck.status === "ready" || liveCheck.status === "error") && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLiveCheck(EMPTY_LIVE_CHECK);
-                      setLiveRunId((current) => current + 1);
-                    }}
-                    className="landing-btn landing-btn-ghost ml-1 h-8 gap-1.5 px-2.5 text-xs"
-                  >
-                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
-                    {t("modelsLiveReload")}
-                  </button>
-                )}
+                      .replace("{total}", String(liveCheck.total || liveCheck.tested || 0))
+                    : liveCheck.status === "ready" && liveCheck.at
+                      ? `${t("modelsPing")} · ${new Date(liveCheck.at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}`
+                      : t("modelsPingPending")}
+                </span>
               </div>
             </div>
-          </div>
-        )}
-
-        {status === "ready" && recommendationsOnly && recommendationFallback && (
-          <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-700 dark:text-amber-300" role="status">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">info</span>
-            <span>{t("modelsLiveFallback")}</span>
           </div>
         )}
 
@@ -820,60 +884,22 @@ export default function StatsModels() {
             <p className="text-xs text-[var(--l-muted)]">{t("modelsEmptyHint")}</p>
           </div>
         )}
-        {status === "ready" && recommendationsOnly && (liveCheck.status === "running" || liveCheck.status === "idle") && (
-          <div className="landing-card flex min-h-36 flex-col items-center justify-center gap-2.5 p-6 text-center" role="status">
-            <span className="material-symbols-outlined animate-spin text-2xl text-blue-500" aria-hidden="true">sync</span>
-            <p className="text-sm text-[var(--l-ink)]" aria-live="polite">
-              {t("modelsLiveProgressTitle")
-                .replace("{done}", String(liveCheck.tested || 0))
-                .replace("{total}", String(liveCheck.total || liveCheck.tested || 0))}
-            </p>
-            {liveCheck.current ? (
-              <p className="max-w-[22rem] truncate font-mono text-[11px] text-[var(--l-muted)]" title={liveCheck.current}>
-                {t("modelsLiveCurrentModel").replace("{model}", liveCheck.current)}
-              </p>
-            ) : null}
-            <div
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={liveCheck.total || 0}
-              aria-valuenow={liveCheck.tested || 0}
-              aria-label={t("modelsLiveProgressTitle")
-                .replace("{done}", String(liveCheck.tested || 0))
-                .replace("{total}", String(liveCheck.total || liveCheck.tested || 0))}
-              className="h-1.5 w-56 max-w-full overflow-hidden rounded-full bg-[var(--l-raised)]"
-            >
-              <div
-                className="h-full rounded-full bg-blue-500 transition-[width] duration-300"
-                style={{ width: liveCheck.total > 0 ? `${Math.min(100, Math.round(((liveCheck.tested || 0) / liveCheck.total) * 100))}%` : "0%" }}
-              />
-            </div>
-            <p className="text-xs text-[var(--l-muted)]">{t("modelsLiveProgressHint")}</p>
-          </div>
-        )}
-        {status === "ready" && payload.models.length > 0 && filteredModels.length === 0
-          && !(recommendationsOnly && (liveCheck.status === "running" || liveCheck.status === "idle")) && (
+        {status === "ready" && payload.models.length > 0 && filteredModels.length === 0 && (
           <div className="landing-card flex flex-col items-center gap-3 p-6 text-center">
-            <p className="text-sm text-[var(--l-muted)]">
-              {recommendationsOnly ? t("modelsNoRecommendations") : t("modelsNoResults")}
-            </p>
+            <p className="text-sm text-[var(--l-muted)]">{t("modelsNoResults")}</p>
             <button
               type="button"
               className="landing-btn landing-btn-ghost min-h-11"
               onClick={() => {
-                if (recommendationsOnly) {
-                  setRecommendationsOnly(false);
-                } else {
-                  setQuery("");
-                  setProviderFilter("");
-                  setKindFilter("");
-                  setSortBy("provider");
-                  setShowUnverified(true);
-                }
+                setQuery("");
+                setProviderFilter("");
+                setKindFilter("");
+                setSortBy("ping");
+                setShowUnverified(true);
                 setPage(1);
               }}
             >
-              {recommendationsOnly ? t("modelsShowAllModels") : t("modelsClearFilters")}
+              {t("modelsClearFilters")}
             </button>
           </div>
         )}
