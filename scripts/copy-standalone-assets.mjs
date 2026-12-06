@@ -38,7 +38,7 @@ export function copyStandaloneAssets({ projectRoot = process.cwd(), distDir = pr
   }
 
   // Runtime scripts the standalone server spawns itself.
-  const runtimeScripts = ["freepi-fleet.mjs"];
+  const runtimeScripts = ["freepi-fleet.mjs", "solana2api.py"];
   const scriptsDestination = resolve(standaloneDir, "scripts");
   for (const script of runtimeScripts) {
     const source = resolve(projectRoot, "scripts", script);

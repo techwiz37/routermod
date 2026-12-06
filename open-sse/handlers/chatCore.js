@@ -9,7 +9,7 @@ import { isKiroSuspension, kiroSuspensionError } from "../shared/kiroSuspension.
 import { createRequestLogger } from "../utils/requestLogger.js";
 import { getModelTargetFormat, getModelSupportedFormats, getModelStrip, getModelUpstreamId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
-import { createErrorResult, parseUpstreamError, formatProviderError, isCustomProvider, getMaskedProviderErrorMessage } from "../utils/error.js";
+import { createErrorResult, parseUpstreamError, formatProviderError, localBridgeUnavailable, isCustomProvider, getMaskedProviderErrorMessage } from "../utils/error.js";
 import { upstreamResponseHeaders } from "../utils/upstreamHeaders.js";
 import { HTTP_STATUS, TOKEN_SAVER_HEADER } from "../config/runtimeConfig.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
@@ -512,11 +512,14 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       streamController.handleError(error);
       return createErrorResult(499, "Request aborted");
     }
-    const errMsg = formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
+    const bridgeMessage = localBridgeUnavailable(error, provider);
+    const errMsg = bridgeMessage || formatProviderError(error, provider, model, HTTP_STATUS.BAD_GATEWAY);
     if (log?.errorLine) {
-      log.errorLine(reqTag, "✗", `ERROR 502 · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errMsg}${error.stack ? `\n    ${error.stack}` : ""}`);
+      const status = bridgeMessage ? HTTP_STATUS.SERVICE_UNAVAILABLE : HTTP_STATUS.BAD_GATEWAY;
+      // A stopped local bridge is a configuration issue, not a crash: no stack.
+      log.errorLine(reqTag, "✗", `ERROR ${status} · ${provider}/${model} · ${Date.now() - requestStartTime}ms\n    ${errMsg}${!bridgeMessage && error.stack ? `\n    ${error.stack}` : ""}`);
     }
-    return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg, undefined, null, maskedClientError);
+    return createErrorResult(bridgeMessage ? HTTP_STATUS.SERVICE_UNAVAILABLE : HTTP_STATUS.BAD_GATEWAY, errMsg, undefined, null, maskedClientError);
   }
 
   if (!providerResponse.ok && (providerResponse.status === 400 || providerResponse.status === 403)

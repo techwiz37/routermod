@@ -241,7 +241,42 @@ export function unavailableResponse(statusCode, message, retryAfter, retryAfterH
   );
 }
 
+// Local providers are served by a sidecar process on loopback. When that
+// process is not running, a raw "fetch failed (ECONNREFUSED)" tells the user
+// nothing, so name the bridge and how to fix it instead.
+const LOCAL_BRIDGES = {
+  solana: {
+    name: "Solana bridge (solana2api)",
+    env: "SOLANA2API_BASE_URL",
+    url: "http://127.0.0.1:18620",
+    fix: "install Python 3 + the bridge dependencies (scripts/solana2api.py) or disable the solana provider",
+  },
+  freepi: {
+    name: "FreePi bridge",
+    env: "FREEPI_BRIDGE_BASE_URL",
+    url: "http://127.0.0.1:8787",
+    fix: "start the FreePi bridge binary or disable the freepi provider",
+  },
+};
+
+export function isLocalBridgeConnectionError(error) {
+  const code = error?.cause?.code || error?.code;
+  if (code && ["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND", "EAI_AGAIN"].includes(code)) return true;
+  return /fetch failed/i.test(String(error?.message || "")) && /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH/i.test(String(error?.cause?.message || ""));
+}
+
+export function localBridgeUnavailable(error, provider) {
+  const bridge = LOCAL_BRIDGES[provider];
+  if (!bridge || !isLocalBridgeConnectionError(error)) return null;
+  let url = bridge.url;
+  try { url = new URL(process.env[bridge.env] || bridge.url).origin; } catch { }
+  return `[503]: ${bridge.name} is not running at ${url}. Start the bridge, or ${bridge.fix}.`;
+}
+
 export function formatProviderError(error, provider, model, statusCode) {
+  const bridge = localBridgeUnavailable(error, provider);
+  if (bridge) return bridge;
+
   const code = statusCode || error.code || "FETCH_FAILED";
   let message = String(error?.message || "Unknown error");
 

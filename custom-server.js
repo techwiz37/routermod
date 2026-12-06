@@ -201,6 +201,41 @@ function startBackupSchedulerFromCustomServer() {
     });
 }
 
+function findPython() {
+  const candidates = [
+    process.env.SOLANA2API_PYTHON,
+    "/root/.solana2api-venv/bin/python",
+    "/usr/bin/python3",
+    path.join(process.env.SOLANA2API_VENV || "", "bin", "python"),
+    path.join(process.env.SOLANA2API_VENV || "", "Scripts", "python.exe"),
+    path.join(process.env.LOCALAPPDATA || "", "Programs", "Python"),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (candidate.endsWith("Python")) {
+        // Windows installs live in Programs/Python/Python3xx/python.exe
+        for (const entry of fs.readdirSync(candidate)) {
+          const exe = path.join(candidate, entry, "python.exe");
+          if (fs.existsSync(exe)) return { python: exe, args: [] };
+        }
+        continue;
+      }
+      if (fs.existsSync(candidate)) return { python: candidate, args: [] };
+    } catch { }
+  }
+  // Fall back to PATH (python.exe / py.exe on Windows).
+  const names = process.platform === "win32" ? ["python.exe", "py.exe", "python3.exe"] : ["python3", "python"];
+  for (const dir of String(process.env.PATH || "").split(path.delimiter)) {
+    for (const name of names) {
+      const exe = path.join(dir, name);
+      if (!fs.existsSync(exe)) continue;
+      // The Windows "py" launcher needs -3 to pick Python 3.
+      return { python: exe, args: path.basename(exe).startsWith("py.") ? ["-3"] : [] };
+    }
+  }
+  return { python: null, args: [] };
+}
+
 function solanaBridgeConfig() {
   const baseUrl = process.env.SOLANA2API_BASE_URL || "http://127.0.0.1:18620/v1/chat/completions";
   let healthUrl = baseUrl;
@@ -214,9 +249,8 @@ function solanaBridgeConfig() {
   const script = [path.join(__dirname, "scripts", "solana2api.py"), path.join(repoRoot, "scripts", "solana2api.py")]
     .find((p) => fs.existsSync(p)) || path.join(repoRoot, "scripts", "solana2api.py");
   // venv lives outside the repo: a symlink inside the project makes Turbopack
-  const python = [process.env.SOLANA2API_PYTHON, "/root/.solana2api-venv/bin/python", "/usr/bin/python3"]
-    .find((p) => p && fs.existsSync(p));
-  return { healthUrl, script, python, cwd: path.dirname(script) };
+  const { python, args } = findPython();
+  return { healthUrl, script, python, pythonArgs: args, cwd: path.dirname(script) };
 }
 
 function isSolanaBridgeHealthy(healthUrl) {
@@ -233,14 +267,20 @@ function isSolanaBridgeHealthy(healthUrl) {
 async function spawnSolanaBridge() {
   const cfg = solanaBridgeConfig();
   if (!cfg.python || !fs.existsSync(cfg.script)) {
-    console.error("[SolanaBridge] python or script missing — bridge not started");
+    const missing = [
+      !cfg.python ? "python (set SOLANA2API_PYTHON)" : null,
+      !fs.existsSync(cfg.script) ? cfg.script : null,
+    ].filter(Boolean).join(" + ");
+    console.error(`[SolanaBridge] not started — missing ${missing}. The solana provider will return 503 until this is fixed.`);
     return;
   }
-  const hasXvfb = process.env.SOLANA2API_HEADLESS !== "1"
+  const hasXvfb = process.platform !== "win32"
+    && process.env.SOLANA2API_HEADLESS !== "1"
     && (fs.existsSync("/usr/bin/xvfb-run") || fs.existsSync("/usr/local/bin/xvfb-run"));
+  const args = [...cfg.pythonArgs, cfg.script];
   const child = hasXvfb
-    ? spawn("xvfb-run", ["-a", cfg.python, cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false, windowsHide: true })
-    : spawn(cfg.python, [cfg.script], { cwd: cfg.cwd, stdio: "ignore", detached: false, env: { ...process.env, SOLANA2API_HEADLESS: "1" }, windowsHide: true });
+    ? spawn("xvfb-run", ["-a", cfg.python, ...args], { cwd: cfg.cwd, stdio: "ignore", detached: false, windowsHide: true })
+    : spawn(cfg.python, args, { cwd: cfg.cwd, stdio: "ignore", detached: false, env: { ...process.env, SOLANA2API_HEADLESS: "1" }, windowsHide: true });
   solanaBridgeChild = child;
   console.log(`[SolanaBridge] starting ${cfg.script} (pid ${child.pid || "?"})`);
   child.on("error", (err) => console.error("[SolanaBridge] spawn failed:", err.message));
