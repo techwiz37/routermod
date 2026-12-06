@@ -138,6 +138,22 @@ function health(port) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// The solana provider is served by a local Python bridge. Provision its
+// runtime before the build so a fresh machine is ready after the deploy. This
+// is idempotent and never blocks the deploy.
+function ensureSolanaBridge() {
+  if (process.env.SKIP_SOLANA_SETUP === "1" || process.env.DISABLE_SOLANA_BRIDGE === "1") return;
+  log("checking the Solana bridge runtime");
+  const result = spawnSync(process.execPath, [path.join(ROOT, "scripts", "setup-solana-bridge.mjs")], {
+    cwd: ROOT,
+    stdio: "inherit",
+    windowsHide: true,
+  });
+  if ((result.status ?? 1) !== 0) {
+    log("Solana bridge is not ready; the solana provider will answer 503 until it is");
+  }
+}
+
 async function waitFor(check, { timeoutMs = 180000, intervalMs = 1000, label = "service" } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -272,6 +288,7 @@ async function main() {
   if (SKIP_BUILD) {
     log("skipping build (--skip-build)");
   } else {
+    ensureSolanaBridge();
     buildSlot(target);
   }
 

@@ -62,8 +62,9 @@
     "start:bun": "bun ./.next/standalone/custom-server.js",
     "cli:pack": "npm --prefix cli run pack:cli",
     "cli:publish": "npm --prefix cli run publish:cli",
-    "postinstall": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs",
-    "setup": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs",
+    "postinstall": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs && node scripts/setup-solana-bridge.mjs",
+    "setup": "node scripts/install-freepi-bridge.mjs && node scripts/install-warp.mjs && node scripts/setup-solana-bridge.mjs",
+    "setup:solana": "node scripts/setup-solana-bridge.mjs --strict",
     "prepublishOnly": "npm run build",
     "test": "node --test --test-timeout=30000 tests/**/*.test.mjs"
   },

@@ -204,6 +204,9 @@ function startBackupSchedulerFromCustomServer() {
 function findPython() {
   const candidates = [
     process.env.SOLANA2API_PYTHON,
+    // venv provisioned by scripts/setup-solana-bridge.mjs
+    path.join(process.env.SOLANA2API_VENV || path.join(os.homedir(), ".routermod", "solana2api-venv"), "Scripts", "python.exe"),
+    path.join(process.env.SOLANA2API_VENV || path.join(os.homedir(), ".routermod", "solana2api-venv"), "bin", "python"),
     "/root/.solana2api-venv/bin/python",
     "/usr/bin/python3",
     path.join(process.env.SOLANA2API_VENV || "", "bin", "python"),
