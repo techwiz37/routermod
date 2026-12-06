@@ -14,6 +14,8 @@ import { dbg } from "./debugLog.js";
 import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
 import {
   warpHop,
+  warpStatus,
+  warpProxyReachable,
   whenWarpStable,
   beginWarpRequest,
   releaseWarpRequest,
@@ -568,6 +570,31 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
 
   const once = () => proxyAwareFetchOnce(url, options, proxyOptions);
   if (!proxyUrl || !isRouterModWarpProxy(proxyUrl)) return await once();
+
+  // Without a working tunnel every attempt is refused, and the hop loop below
+  // would retry up to 100 times before failing. Detect a missing/closed tunnel
+  // up front so callers get a useful error instead of minutes of spinning. A
+  // reachable port is enough: userspace WARP clients do not ship warp-cli.
+  const reachable = await warpProxyReachable();
+  if (!reachable) {
+    try {
+      const status = await warpStatus();
+      if (!status.available) {
+        throw Object.assign(
+          new Error("[WARP] WARP proxy is not running: warp-cli is not installed and 127.0.0.1:40000 is closed. Start Cloudflare WARP or remove the WARP proxy from this provider."),
+          { code: "WARP_UNAVAILABLE" },
+        );
+      }
+      if (!status.connected) {
+        throw Object.assign(
+          new Error("[WARP] WARP tunnel is not connected and 127.0.0.1:40000 is closed. Reconnect WARP (mode proxy) before using this provider."),
+          { code: "WARP_UNAVAILABLE" },
+        );
+      }
+    } catch (error) {
+      if (error?.code === "WARP_UNAVAILABLE") throw error;
+    }
+  }
 
   await new Promise((resolve) => {
     const timer = setTimeout(resolve, 20_000);

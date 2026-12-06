@@ -14,8 +14,18 @@ async function installWarpCli() {
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const path = await import("node:path");
+    const fs = await import("node:fs");
     const { pathToFileURL } = await import("node:url");
-    const script = pathToFileURL(path.join(process.cwd(), "scripts", "install-warp.mjs")).href;
+    const roots = [process.env.ROUTERMOD_ROOT, process.cwd(), path.resolve(process.cwd(), "..", "..")]
+      .filter(Boolean);
+    const scriptPath = roots
+      .map((root) => path.join(root, "scripts", "install-warp.mjs"))
+      .find((candidate) => fs.existsSync(candidate));
+    if (!scriptPath) {
+      console.warn("[WarpAutoStart] install script not found; set ROUTERMOD_ROOT or install WARP manually");
+      return false;
+    }
+    const script = pathToFileURL(scriptPath).href;
     await promisify(execFile)(process.execPath, [script], { timeout: 360000, windowsHide: true });
     return !!findWarpCli();
   } catch (error) {
@@ -91,7 +101,13 @@ export function startWarpAutoStart() {
     let bin = findWarpCli();
     if (!bin) {
       const installed = await installWarpCli();
-      if (!installed) return;
+      if (!installed) {
+        if (lastTickState !== "no-cli") {
+          lastTickState = "no-cli";
+          console.warn("[WarpAutoStart] degraded · warp-cli unavailable (WARP is not installed)");
+        }
+        return;
+      }
       bin = findWarpCli();
       if (!bin) return;
       console.log("[WarpAutoStart] warp-cli installed automatically");
