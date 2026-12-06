@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -222,23 +222,6 @@ function startGateway(fallbackPort) {
   }
 }
 
-function scheduleRetire(name) {
-  // Give the gateway time to stop routing new requests to the old slot, then
-  // retire it. PM2 sends SIGINT/SIGTERM; custom-server drains in-flight
-  // responses (including streams) before exiting.
-  const code = `
-    setTimeout(() => {
-      const { spawnSync } = require("node:child_process");
-      const run = (args) => spawnSync("pm2", args, { stdio: "ignore", shell: process.platform === "win32" });
-      run(["delete", ${JSON.stringify(name)}]);
-      run(["save"]);
-    }, 15000);
-  `;
-  const child = spawn(process.execPath, ["-e", code], { detached: true, stdio: "ignore", cwd: ROOT });
-  child.unref();
-  log(`will retire ${name} after in-flight requests drain`);
-}
-
 function stopOtherSlots(target) {
   for (const slot of Object.values(SLOTS)) {
     if (slot.name !== target.name) pm2(["stop", slot.name], { quiet: true });
@@ -304,7 +287,12 @@ async function main() {
   }
   log(`traffic switched to ${target.name} on port ${target.port}`);
 
-  if (activeSlot && activeSlot.name !== target.name) scheduleRetire(activeSlot.name);
+  if (activeSlot && activeSlot.name !== target.name) {
+    log(`retiring ${activeSlot.name} after in-flight requests drain`);
+    await sleep(15000);
+    pm2(["delete", activeSlot.name], { quiet: true });
+    log(`${activeSlot.name} retired`);
+  }
   // The legacy app is no longer needed once the gateway owns the public port.
   pm2(["delete", "routermod"], { quiet: true });
   pm2(["save"], { quiet: true });

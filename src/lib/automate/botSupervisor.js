@@ -6,9 +6,18 @@ import { getDataDir } from "@/lib/dataDir";
 let started = false;
 let child = null;
 let restartTimer = null;
+let syncTimer = null;
 let stopping = false;
+let standby = false;
+let consecutiveFastExits = 0;
+let restartSuspended = false;
+let wasActive = null;
 
 const PIDFILE = path.join(getDataDir(), "whatsapp-bot.pid");
+const FAST_EXIT_MS = 20_000;
+const STABLE_RUN_MS = 60_000;
+const MAX_FAST_EXITS = 8;
+const MAX_RESTART_DELAY_MS = 5 * 60_000;
 
 function cmdlineOf(pid) {
   try {
@@ -80,64 +89,181 @@ function resolveBotScript() {
   return null;
 }
 
+// Blue/green deploys keep two Next.js processes alive briefly. Only the slot
+// the gateway currently routes to may own the WhatsApp session, otherwise the
+// two bots fight over the same session, get logged out, and their supervisors
+// respawn them every few seconds forever.
+function gatewayStateCandidates() {
+  const candidates = process.env.ROUTERMOD_GATEWAY_STATE
+    ? [process.env.ROUTERMOD_GATEWAY_STATE]
+    : [];
+  const fromStandalone = path.resolve(process.cwd(), "..", "..");
+  candidates.push(
+    path.join(fromStandalone, ".routermod-gateway.json"),
+    path.join(process.cwd(), "..", "..", ".routermod-gateway.json"),
+    path.join(process.cwd(), ".routermod-gateway.json"),
+  );
+  return [...new Set(candidates)];
+}
+
+function readActivePort() {
+  for (const file of gatewayStateCandidates()) {
+    try {
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const port = Number(data?.activePort);
+      if (Number.isInteger(port) && port > 0) return port;
+    } catch {}
+  }
+  return null;
+}
+
+function isActiveSlot() {
+  if (process.env.NODE_ENV !== "production") return true;
+  const activePort = readActivePort();
+  if (!activePort) return true; // no gateway (legacy/single process)
+  const ownPort = Number(process.env.ROUTERMOD_APP_PORT || process.env.PORT);
+  return !Number.isInteger(ownPort) || ownPort === activePort;
+}
+
+function stopChildForStandby() {
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
+  if (!child) return;
+  standby = true;
+  try { child.kill("SIGTERM"); } catch { standby = false; }
+}
+
+function launch() {
+  if (stopping || standby || restartSuspended) return;
+  if (process.env.ROUTERMOD_WA_DISABLE === "1") return;
+  if (!isActiveSlot()) return;
+
+  const resolved = resolveBotScript();
+  if (!resolved) {
+    console.error("[BotSupervisor] whatsapp-bot.mjs or its dependencies not found; bot disabled");
+    return;
+  }
+
+  try {
+    const startedAt = Date.now();
+    child = spawn(process.execPath, [resolved.script], {
+      cwd: resolved.root,
+      env: {
+        ...process.env,
+        ROUTERMOD_WA_DIR: process.env.ROUTERMOD_WA_DIR || path.join(getDataDir(), "whatsapp"),
+        ROUTERMOD_WA_DB: process.env.ROUTERMOD_WA_DB || path.join(getDataDir(), "db", "whatsapp.sqlite"),
+        ROUTERMOD_WA_SOCKET: process.env.ROUTERMOD_WA_SOCKET || (
+          process.platform === "win32"
+            ? "\\\\.\\pipe\\routermod-whatsapp-control"
+            : path.join(getDataDir(), "whatsapp", "control.sock")
+        ),
+      },
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    fs.writeFileSync(PIDFILE, String(child.pid));
+    console.log(`[BotSupervisor] WhatsApp bot started (pid=${child.pid})`);
+
+    child.on("exit", (code, signal) => {
+      child = null;
+      fs.rmSync(PIDFILE, { force: true });
+      if (stopping || standby) {
+        standby = false;
+        return;
+      }
+      if (!isActiveSlot()) return; // became the standby slot mid-run
+
+      const livedMs = Date.now() - startedAt;
+      if (livedMs >= STABLE_RUN_MS) consecutiveFastExits = 0;
+      else if (livedMs < FAST_EXIT_MS) consecutiveFastExits += 1;
+      else consecutiveFastExits = 0;
+
+      if (consecutiveFastExits >= MAX_FAST_EXITS) {
+        restartSuspended = true;
+        console.error(
+          `[BotSupervisor] WhatsApp bot exited ${consecutiveFastExits} times almost immediately — ` +
+          "restarting stopped until the app restarts. Another bot may still own the session.",
+        );
+        return;
+      }
+
+      const delayMs = Math.min(
+        3000 * 2 ** Math.max(0, consecutiveFastExits - 1),
+        MAX_RESTART_DELAY_MS,
+      );
+      console.warn(
+        `[BotSupervisor] WhatsApp bot exited (${signal || code}) — restarting in ${Math.round(delayMs / 1000)}s`,
+      );
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        launch();
+      }, delayMs);
+      restartTimer.unref?.();
+    });
+
+    child.on("error", (error) => {
+      console.error(`[BotSupervisor] WhatsApp bot spawn failed: ${error.message}`);
+      child = null;
+      fs.rmSync(PIDFILE, { force: true });
+    });
+  } catch (error) {
+    console.error(`[BotSupervisor] cannot start WhatsApp bot: ${error.message}`);
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      launch();
+    }, 10_000);
+    restartTimer.unref?.();
+  }
+}
+
+function syncActiveSlot() {
+  if (stopping) return;
+  const active = isActiveSlot();
+  if (wasActive === false && active) {
+    // We just became the live slot: clear any suspension from the overlap period.
+    restartSuspended = false;
+    consecutiveFastExits = 0;
+  }
+  wasActive = active;
+
+  if (!active) {
+    stopChildForStandby();
+    return;
+  }
+  if (!restartSuspended && !child && !restartTimer) launch();
+}
+
 export function startBotSupervisor() {
   if (started) return;
   started = true;
-  clearOrphan();
+  stopping = false;
 
-  const launch = () => {
-    if (stopping || process.env.ROUTERMOD_WA_DISABLE === "1") return;
-    const resolved = resolveBotScript();
-    if (!resolved) {
-      console.error("[BotSupervisor] whatsapp-bot.mjs or its dependencies not found; bot disabled");
-      return;
-    }
-    try {
-      child = spawn(process.execPath, [resolved.script], {
-        cwd: resolved.root,
-        env: {
-          ...process.env,
-          ROUTERMOD_WA_DIR: process.env.ROUTERMOD_WA_DIR || path.join(getDataDir(), "whatsapp"),
-          ROUTERMOD_WA_DB: process.env.ROUTERMOD_WA_DB || path.join(getDataDir(), "db", "whatsapp.sqlite"),
-          ROUTERMOD_WA_SOCKET: process.env.ROUTERMOD_WA_SOCKET || (
-            process.platform === "win32"
-              ? "\\\\.\\pipe\\routermod-whatsapp-control"
-              : path.join(getDataDir(), "whatsapp", "control.sock")
-          ),
-        },
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      fs.writeFileSync(PIDFILE, String(child.pid));
-      console.log(`[BotSupervisor] WhatsApp bot started (pid=${child.pid})`);
-      child.on("exit", (code, signal) => {
-        child = null;
-        fs.rmSync(PIDFILE, { force: true });
-        if (stopping) return;
-        console.warn(`[BotSupervisor] WhatsApp bot exited (${signal || code}) — restarting in 3s`);
-        restartTimer = setTimeout(launch, 3000);
-        restartTimer.unref?.();
-      });
-      child.on("error", (error) => {
-        console.error(`[BotSupervisor] WhatsApp bot spawn failed: ${error.message}`);
-        fs.rmSync(PIDFILE, { force: true });
-      });
-    } catch (error) {
-      console.error(`[BotSupervisor] cannot start WhatsApp bot: ${error.message}`);
-      restartTimer = setTimeout(launch, 10_000);
-      restartTimer.unref?.();
-    }
-  };
+  if (isActiveSlot()) clearOrphan();
+  syncActiveSlot();
 
-  launch();
+  syncTimer = setInterval(syncActiveSlot, 5000);
+  syncTimer.unref?.();
 
   const stop = () => {
     stopping = true;
-    if (restartTimer) clearTimeout(restartTimer);
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+    if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
     if (child && !child.killed) child.kill("SIGTERM");
     fs.rmSync(PIDFILE, { force: true });
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   process.once("beforeExit", stop);
+}
+
+export function stopBotSupervisor() {
+  stopping = true;
+  started = false;
+  if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+  if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  if (child && !child.killed) child.kill("SIGTERM");
+  child = null;
+  fs.rmSync(PIDFILE, { force: true });
 }
