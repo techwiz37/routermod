@@ -84,7 +84,7 @@ export function formatRetryAfter(rateLimitedUntil) {
 // Load-shedding errors mean "this model/endpoint is full right now", not "the
 // account is out of quota". They must only lock the model that failed so the
 // other models served by the same key stay usable.
-export const MODEL_SCOPED_SHEDDING_WORDING = /concurrency capacity|spare capacity|hourly_ceiling|switch model|provider capacity is exhausted|provider_overloaded|capacity is exhausted|admission queue is full|model .*not (available|supported|found)/i;
+export const MODEL_SCOPED_SHEDDING_WORDING = /concurrency capacity|spare capacity|hourly_ceiling|switch model|provider capacity is exhausted|provider_overloaded|capacity is exhausted|admission queue is full|model .*not (available|supported|found)|opencode_free_quota_exhausted|kuota gratis opencode/i;
 
 export function isModelScopedShedding(errorText) {
   return MODEL_SCOPED_SHEDDING_WORDING.test(String(errorText || ""));
